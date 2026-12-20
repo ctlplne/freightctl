@@ -150,7 +150,8 @@
         "docs/qualification/evidence/F798-batch-upload.json",
         "docs/qualification/evidence/F805-batch-resume.json",
         "docs/qualification/evidence/F951-package-files-from-files.json",
-        "docs/qualification/evidence/F955-guest-inviter-chooser.json"
+        "docs/qualification/evidence/F955-guest-inviter-chooser.json",
+        "docs/qualification/evidence/F959-form-choosers.json"
       ],
       "failures": [],
       "limits": [
@@ -161,7 +162,8 @@
         "F798: several files can be dropped or chosen at once in the Files tab and are uploaded one by one as durable uploads, refusing over-limit, invalid, duplicate and existing names per file. Owed: an interrupted-batch resume walk and native Linux/Windows browser runs.",
         "F805: a batch upload interrupted by a page reload in the middle of a chunk continues when the same files are chosen again: the unfinished file continues its own saved upload from the confirmed byte, a finished file is reported as uploaded, and no byte is stored twice. Owed: native Linux/Windows browser runs.",
         "F951: a guest package's files are chosen from Files (a file row's Guest package, and a picker per file) instead of typed IDs; the approver is still typed.",
-        "F955: the guest inviter is chosen by name in the browser (first 50 accounts; typing still works); package approvers are still typed."
+        "F955: the guest inviter is chosen by name in the browser (first 50 accounts; typing still works); package approvers are still typed.",
+        "F959: a secure form's inbox and workflow are chosen from Files and the approved workflows in the browser; typing still works."
       ]
     },
     {

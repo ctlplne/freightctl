@@ -921,7 +921,8 @@
         "docs/qualification/evidence/F947-held-deliveries-together.json",
         "docs/qualification/evidence/F951-package-files-from-files.json",
         "docs/qualification/evidence/F955-guest-inviter-chooser.json",
-        "docs/qualification/evidence/F957-rising-signup-proof.json"
+        "docs/qualification/evidence/F957-rising-signup-proof.json",
+        "docs/qualification/evidence/F959-form-choosers.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1054,7 +1055,8 @@
         "F947: bulk release or cancellation of held deliveries in the browser, with per-delivery outcomes; no CLI or agent bulk command.",
         "F951: guest package files are chosen from Files in the browser; the approver is still a typed account ID.",
         "F955: guest inviters are chosen by name in the browser.",
-        "F957: rising sign-up proof-of-work difficulty under load."
+        "F957: rising sign-up proof-of-work difficulty under load.",
+        "F959: secure form inbox and workflow are chosen from lists in the browser."
       ]
     },
     {

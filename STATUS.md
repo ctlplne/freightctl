@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F959](docs/qualification/evidence/F959-form-choosers.json)
+chooses a secure form's inbox and workflow instead of typing them.
+
 [F958](docs/qualification/evidence/F958-cancel-from-runs.json)
 cancels a workflow run from the browser's Runs list.
 

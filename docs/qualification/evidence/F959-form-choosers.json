@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F959",
+  "observed_at": "2026-12-20",
+  "base_candidate": "cdb784da",
+  "qualification_claim": false,
+  "scope": "GOAL §9 secure forms and §16 operator experience (the forms guide's 'picking the inbox and workflow from lists instead of typing them'): a form's inbox and workflow are chosen, not typed.",
+  "first_failures": [
+    "Recorded by the forms guide: building a form meant typing the inbox path and a workflow's ID and version, copied from elsewhere."
+  ],
+  "contract": "The Forms builder offers Choose the inbox from Files (the existing folder picker, filling Inbox folder) and Choose the workflow (the account's approved workflows from GET workflow-schedule-workflows, those without a source of their own, each by name and version), which fills the workflow ID and version and runs the ordinary check at once. An account that may not list workflows sees no list and types the ID as before; the server checks everything when the form is published.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; embedded browser served by the real HTTPS API; sandboxed Brave 159. No inference.",
+    "journey": "TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses: the owner chooses /forms from Files and the approved workflow from the list (the ID field then holds it and the check confirms it), with nothing typed; the rest of the walk passes as before.",
+    "regression": "The browser typecheck, build, built-asset check and 421 browser tests pass.",
+    "red": "With the workflow chooser filling nothing, the walk fails at the owner's publish step.",
+    "log": {
+      "sha256": "0d0ace41510b2b3f96768a3231402b09472b47dabcbd30172c5801c3be0cf378",
+      "bytes": 541
+    },
+    "first_log": {
+      "sha256": "f6396d69e9697563db3a7902b43a8cb83c28f9b0113bba02e7fa678440f8ea38",
+      "bytes": 543
+    },
+    "red_log": {
+      "sha256": "e3eb3684fd39f5f19c3d1e6ed0a8f086b1b1760968ceb568be9fe5ccc86bdb4c",
+      "bytes": 375
+    }
+  },
+  "limits": "The workflow list shows the first 100 approved workflows; the guest and sign-up docs' stale 'not yet' entries are corrected in the same change."
+}

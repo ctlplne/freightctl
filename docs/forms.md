@@ -84,7 +84,11 @@ file's fingerprint, so the submitter can prove exactly what they sent.
 **Browser.** The **Forms** tab has a form builder, your forms with their
 status and counts, and each form's submissions with **Start workflow** for a
 stored submission whose run has not started, **Download all as CSV** and
-**Close**. The link opens a page with no sign-in that shows the questions,
+**Close**. In the builder, **Choose the inbox from Files** browses folders
+and fills **Inbox folder**, and **Choose the workflow** lists the approved
+workflows your account may start (not those that read from a source of
+their own, which cannot take a submitted file) and checks the one chosen at
+once; typing a folder or workflow ID still works. The link opens a page with no sign-in that shows the questions,
 marks each answer that needs attention, and shows a receipt.
 
 **HTTPS API** (see [api.md](api.md) and `docs/api/forms.openapi.json`):
@@ -193,14 +197,14 @@ fingerprint, and only as the owner whose live credential it names.
   publishes a form, the submitter has a wrong answer refused, then sends
   answers and a file whose fingerprint the receipt shows; the owner sees the
   run start, downloads the CSV natively and closes the form, and the link
-  stops working. Four axe checks pass, and the database event history must
+  stops working. The owner chooses the inbox from Files and the workflow
+  from the approved list, typing neither. Four axe checks pass, and the database event history must
   match the screens.
 
 Not yet done:
 
 - freightctl sending the form link by email;
 - a passcode or sign-in on top of the link;
-- picking the inbox and workflow from lists instead of typing them;
 - files over 1 GiB from the browser page (the HTTPS route takes up to 10 GiB);
 - more than one file per submission, or resumable uploads;
 - runs on native Linux and Windows browsers, owed by CI;

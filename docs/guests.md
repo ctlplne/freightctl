@@ -213,7 +213,8 @@ Not yet done:
 - freightctl sending the invitation link or passcode by email (self-service
   sign-up is in [guest-sign-up.md](guest-sign-up.md));
 - guest sign-in through an external identity provider (SSO);
-- picking the inviter and folder from lists instead of typing them;
+- picking a delegation's folders from a list (the inviter is chosen by
+  name, and an invitation's folder is offered from the delegated ones);
 - a test of an SFTP or FTPS session that is already open when its guest
   is suspended or revoked;
 - runs on native Linux and Windows browsers, owed by CI;

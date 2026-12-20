@@ -4,6 +4,8 @@ import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { digestFile, operationKey } from "./crypto";
+import { FolderPicker } from "./folder-picker";
+import { asSchedulableWorkflows, type SchedulableWorkflow } from "./schedules-types";
 import {
   collectAnswers,
   fieldIDFor,
@@ -96,7 +98,12 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
     [issued, setIssued] = useState<FormIssue | null>(null),
     [selected, setSelected] = useState<FormSubmissionPage | null>(null),
     [busy, setBusy] = useState(false),
-    [reload, setReload] = useState(0);
+    [reload, setReload] = useState(0),
+    // Choosing instead of typing: the inbox from Files, and the workflow
+    // from the approved workflows the account may start (those that read
+    // from a source of their own cannot take a submitted file).
+    [choosingInbox, setChoosingInbox] = useState(false),
+    [choices, setChoices] = useState<SchedulableWorkflow[]>([]);
   const nonce = useRef(operationKey());
   const stamp = auditHistorySessionStamp(session),
     owner = useRef(stamp);
@@ -118,15 +125,23 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
     api.forms(c.signal).then((f) => current() && setForms(f)).catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
+  useEffect(() => {
+    const c = new AbortController();
+    // A convenience: an account that may not list workflows types the ID.
+    api.request(`${api.prefix}/workflow-schedule-workflows?limit=100`, { signal: c.signal }, asSchedulableWorkflows)
+      .then((p) => current() && setChoices(p.workflows.filter((w) => !w.source)))
+      .catch(() => undefined);
+    return () => c.abort();
+  }, [api, session]);
   const fields: FormField[] = [];
   for (const d of drafts) if (d.label.trim() !== "") fields.push(toField(d, fields.map((f) => f.id)));
   const extensions = normalizeExtensions(types);
   const input = workflow && extensions ? { title: title.trim(), instructions, fields, inbox, max_bytes: maxBytes, extensions, workflow: { id: workflow.id, version: workflow.version, hash: workflow.hash }, max_submissions: limit, expires_in_seconds: lifetime } : null;
   const valid = input !== null && validFormInput(input);
   const change = (n: number, patch: Partial<Draft>) => setDrafts((list) => list.map((d, i) => (i === n ? { ...d, ...patch } : d)));
-  function check() {
+  function check(id = workflowID, version = workflowVersion) {
     setWorkflow(null);
-    void run(() => api.formWorkflow(workflowID, workflowVersion), (w) => {
+    void run(() => api.formWorkflow(id, version), (w) => {
       setWorkflow(w);
       onNotice(`Each submission will start “${w.name}”, version ${w.version}.`);
     });
@@ -188,6 +203,10 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
           ))}
           {drafts.length < maxFormFields && <button type="button" className="secondary" onClick={() => setDrafts((list) => [...list, { label: "", kind: "text", required: false, options: "" }])}>Add a question</button>}
         </fieldset>
+        <button type="button" className="secondary" aria-expanded={choosingInbox} onClick={() => setChoosingInbox(!choosingInbox)}>Choose the inbox from Files</button>
+        {choosingInbox && (
+          <FolderPicker api={api} start="/" exclude={[]} onPick={(path) => { setInbox(path); setChoosingInbox(false); }} />
+        )}
         <label>Inbox folder<input value={inbox} onChange={(e) => setInbox(e.target.value.trim())} placeholder="/forms/invoices" spellCheck={false} autoComplete="off" aria-describedby="form-inbox-help" /></label>
         <p id="form-inbox-help" className="help">An existing folder you can write to. Each file is stored there as its submission number, a short ID and its own name.</p>
         <label>Allowed file types<input value={types} onChange={(e) => setTypes(e.target.value)} placeholder=".pdf, .csv" spellCheck={false} autoComplete="off" /></label>
@@ -199,9 +218,26 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
         </label>
         <fieldset>
           <legend>Workflow each submission starts</legend>
+          {choices.length > 0 && (
+            <label>Choose the workflow
+              <select value={choices.some((w) => w.id === workflowID && w.version === workflowVersion) ? `${workflowID}/${workflowVersion}` : ""}
+                onChange={(e) => {
+                  const w = choices.find((c) => `${c.id}/${c.version}` === e.target.value);
+                  if (!w) return;
+                  setWorkflowID(w.id);
+                  setWorkflowVersion(w.version);
+                  check(w.id, w.version);
+                }}>
+                <option value="">Choose an approved workflow…</option>
+                {choices.map((w) => (
+                  <option key={`${w.id}/${w.version}`} value={`${w.id}/${w.version}`}>{`${w.name}, version ${w.version}`}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>Workflow ID<input value={workflowID} onChange={(e) => { setWorkflowID(e.target.value.trim()); setWorkflow(null); }} spellCheck={false} autoComplete="off" /></label>
           <label>Workflow version<input type="number" min={1} value={workflowVersion} onChange={(e) => { setWorkflowVersion(Number(e.target.value)); setWorkflow(null); }} /></label>
-          <button type="button" className="secondary" disabled={busy || workflowID === ""} onClick={check}>Check workflow</button>
+          <button type="button" className="secondary" disabled={busy || workflowID === ""} onClick={() => check()}>Check workflow</button>
           {workflow && <p role="status">Approved: “{workflow.name}”, version {workflow.version}.</p>}
         </fieldset>
         <label>Link stops working after

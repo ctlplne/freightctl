@@ -239,7 +239,8 @@ Not yet done:
   [attention digest](attention-digests.md) mailed as counts only; the
   request's own words are never mailed;
 - anti-automation beyond the link secret, the request cap, the shared
-  request slots and the 16-bit proof of work (for example a difficulty
-  that rises under load, or a CAPTCHA);
+  request slots and the proof of work that rises under load (16 to 22
+  bits): for example a CAPTCHA, or a difficulty per sender rather than per
+  form;
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed product's self-registration.

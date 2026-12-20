@@ -93,14 +93,19 @@ try {
   await publish.getByLabel("Question 3", { exact: true }).fill("I may share this file");
   await publish.getByLabel("Answer type for question 3").selectOption({ label: "Tick box" });
   await publish.getByLabel("Question 3 is required", { exact: false }).check();
-  await publish.getByLabel("Inbox folder").fill("/forms");
+  // The inbox is chosen from Files and the workflow from the approved
+  // ones: nothing is typed or copied.
+  await publish.getByRole("button", { name: "Choose the inbox from Files" }).click();
+  const picker = publish.getByRole("group", { name: "Choose a folder" });
+  await picker.getByRole("button", { name: "Open forms" }).click();
+  await picker.getByRole("button", { name: "Use /forms" }).click();
+  assert.equal(await publish.getByLabel("Inbox folder").inputValue(), "/forms");
   await publish.getByLabel("Allowed file types").fill(".csv");
   await publish.getByLabel("Largest file").selectOption({ label: "1 MiB" });
   assert.ok(await publish.getByRole("button", { name: "Publish form" }).isDisabled(), "publishing waits for a checked workflow");
-  await publish.getByLabel("Workflow ID").fill(config.workflow_id);
-  await publish.getByLabel("Workflow version").fill(String(config.workflow_version));
-  await publish.getByRole("button", { name: "Check workflow" }).click();
+  await publish.getByLabel("Choose the workflow").selectOption({ label: config.workflow_name + ", version " + config.workflow_version });
   await publish.getByText("Approved: “" + config.workflow_name + "”", { exact: false }).waitFor();
+  assert.equal(await publish.getByLabel("Workflow ID").inputValue(), config.workflow_id);
   await publish.getByLabel("Most submissions").fill("5");
   await publish.getByRole("button", { name: "Publish form" }).click();
   const fresh = panel.getByRole("region", { name: "New form link" });
