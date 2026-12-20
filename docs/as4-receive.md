@@ -391,10 +391,12 @@ path.
 
 ## Not yet
 
-- Pull response: a partner pulling messages from freightctl (freightctl
-  pulls from a partner's MPC; the reverse is not built).
+A partner pulling messages from freightctl is the other direction and is
+built: see [letting the partner pull](as4-delivery.md#letting-the-partner-pull).
+Username-token pull authorisation is above.
+
 - Receipts bundled with the next PullRequest (freightctl sends them as a
-  separate callback), and pull authorisation by username token.
+  separate callback).
 - Asynchronous receipts are posted once per acknowledged message; a failed
   post relies on the partner's resend, and errors are never sent by
   callback.
