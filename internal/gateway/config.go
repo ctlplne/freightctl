@@ -46,6 +46,11 @@ type EdgeRoute struct {
 	Name        string `json:"name"`
 	Listen      string `json:"listen"`
 	MaxSessions int    `json:"max_sessions"`
+	// Ports > 1 makes the route a run of consecutive ports starting at
+	// Listen's port, such as an FTPS server's passive data ports: port k of
+	// the run is the route name-k, and the link's route of the same name
+	// and size carries it to its own port k.
+	Ports int `json:"ports,omitempty"`
 }
 
 // EdgeConfig configures the perimeter process. It holds file references and
@@ -69,6 +74,60 @@ type EdgeConfig struct {
 type LinkRoute struct {
 	Name   string `json:"name"`
 	Target string `json:"target"`
+	// Ports > 1: a run of consecutive target ports matching the edge's.
+	Ports int `json:"ports,omitempty"`
+}
+
+// MaxRoutePorts bounds one port-range route; MaxListeners bounds every
+// port the edge opens for client routes.
+const (
+	MaxRoutePorts = 64
+	MaxListeners  = 128
+)
+
+// shift returns address with its port moved up by k, or "" if that leaves
+// the port range or the address has no fixed port.
+func shift(address string, k int) string {
+	host, port, err := net.SplitHostPort(address)
+	n, perr := strconv.Atoi(port)
+	if err != nil || perr != nil || n < 1 || n+k > 65535 {
+		return ""
+	}
+	return net.JoinHostPort(host, strconv.Itoa(n+k))
+}
+
+// portName is the route name of port k of a port-range route.
+func portName(name string, k int) string { return name + "-" + strconv.Itoa(k) }
+
+// expandEdge turns each port-range route into one route per port; other
+// routes are kept as they are.
+func expandEdge(routes []EdgeRoute) []EdgeRoute {
+	var out []EdgeRoute
+	for _, r := range routes {
+		if r.Ports <= 1 {
+			out = append(out, r)
+			continue
+		}
+		for k := range r.Ports {
+			out = append(out, EdgeRoute{Name: portName(r.Name, k), Listen: shift(r.Listen, k), MaxSessions: r.MaxSessions})
+		}
+	}
+	return out
+}
+
+// expandLink is expandEdge for the link's targets.
+func expandLink(routes []LinkRoute) []LinkRoute {
+	var out []LinkRoute
+	for _, r := range routes {
+		if r.Ports <= 1 {
+			out = append(out, r)
+			continue
+		}
+		for k := range r.Ports {
+			out = append(out, LinkRoute{Name: portName(r.Name, k), Target: shift(r.Target, k)})
+		}
+	}
+	return out
 }
 
 // LinkConfig configures the internal process.
@@ -170,7 +229,21 @@ func (c *EdgeConfig) validate() error {
 	}
 	for i := range c.Routes {
 		r := &c.Routes[i]
-		if !routeName.MatchString(r.Name) || !listenAddress(r.Listen) || names[r.Name] || listens[r.Listen] || !bounded(&r.MaxSessions, c.MaxSessions, 1, c.MaxSessions) {
+		// A port range needs a fixed first port and room for every port.
+		if r.Ports < 0 || r.Ports > MaxRoutePorts || r.Ports > 1 && (!fixedPort(r.Listen) || shift(r.Listen, r.Ports-1) == "") {
+			return ErrConfig
+		}
+		if !routeName.MatchString(r.Name) || !listenAddress(r.Listen) || !bounded(&r.MaxSessions, c.MaxSessions, 1, c.MaxSessions) {
+			return ErrConfig
+		}
+	}
+	// Every port, named and expanded, is distinct from every other.
+	expanded := expandEdge(c.Routes)
+	if len(expanded) > MaxListeners {
+		return ErrConfig
+	}
+	for _, r := range expanded {
+		if !routeName.MatchString(r.Name) || names[r.Name] || listens[r.Listen] {
 			return ErrConfig
 		}
 		names[r.Name], listens[r.Listen] = true, fixedPort(r.Listen)
@@ -211,8 +284,17 @@ func (c *LinkConfig) validate() error {
 		!bounded(&c.IdleLinks, 4, 1, 64) || !bounded(&c.MaxSessions, 256, 1, 4096) || !bounded(&c.IdleTimeoutSeconds, 300, 10, 3600) {
 		return ErrConfig
 	}
-	seen := map[string]bool{}
 	for _, r := range c.Routes {
+		if r.Ports < 0 || r.Ports > MaxRoutePorts || r.Ports > 1 && shift(r.Target, r.Ports-1) == "" || !routeName.MatchString(r.Name) {
+			return ErrConfig
+		}
+	}
+	seen := map[string]bool{}
+	expanded := expandLink(c.Routes)
+	if len(expanded) > MaxListeners {
+		return ErrConfig
+	}
+	for _, r := range expanded {
 		if !routeName.MatchString(r.Name) || !address(r.Target) || seen[r.Name] {
 			return ErrConfig
 		}

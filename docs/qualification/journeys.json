@@ -516,7 +516,8 @@
         "docs/qualification/evidence/F947-held-deliveries-together.json",
         "docs/qualification/evidence/F961-gateway-live-rotation.json",
         "docs/qualification/evidence/F962-agent-rotation-live-job.json",
-        "docs/qualification/evidence/F963-gateway-health.json"
+        "docs/qualification/evidence/F963-gateway-health.json",
+        "docs/qualification/evidence/F974-ftps-through-gateway.json"
       ],
       "failures": [],
       "limits": [
@@ -543,7 +544,8 @@
         "F947: in the browser, several deliveries held after a restore can be reviewed and released or cancelled together, each by its own ordinary decision.",
         "F961: gateway edge and link identities rotate with SIGHUP while a stock-curl download runs (one machine); multi-host rotation and redundant edges remain owed.",
         "F962: an agent rotated in the middle of a 160 MiB upload finishes the job on its first lease (one machine).",
-        "F963: the gateway edge serves loopback-only readiness (no_link) and Prometheus metrics; no view in the internal server."
+        "F963: the gateway edge serves loopback-only readiness (no_link) and Prometheus metrics; no view in the internal server.",
+        "F974: FTPS control and passive data cross the gateway (port-range routes) for stock curl on one machine; active mode does not."
       ]
     },
     {

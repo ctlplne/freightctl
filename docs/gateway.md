@@ -93,6 +93,51 @@ Both write JSON log lines to standard error and stop on SIGINT or SIGTERM.
 Unknown configuration fields are refused, so a misplaced `target` in the edge
 file stops startup instead of being ignored.
 
+## FTPS through the gateway
+
+FTPS uses one control connection and a separate data connection for each
+listing or file, on a port the server names (PASV names an address and a
+port; EPSV only a port, so the client reuses the address it dialled). For
+the edge to carry those, the FTPS server's passive ports are fixed and the
+edge carries a matching run of ports, like a hotel switchboard whose public
+extensions each ring the same-numbered room inside:
+
+- Start `serve-ftps` with `--ftps-passive-ports 51000-51015` (the ports it
+  listens on inside, at most 64), `--ftps-passive-exposed 50000` (the first
+  port it tells clients, the edge's) and `--ftps-public-host` set to the
+  edge's IPv4 address for PASV replies.
+- Give the edge a control route and a range route, and the link the same
+  two with the same `ports`:
+
+  ```json
+  {"routes": [{"name": "ftps", "listen": "0.0.0.0:990"},
+              {"name": "ftps-data", "listen": "0.0.0.0:50000", "ports": 16}]}
+  ```
+
+  ```json
+  {"routes": [{"name": "ftps", "target": "10.0.0.5:2990"},
+              {"name": "ftps-data", "target": "10.0.0.5:51000", "ports": 16}]}
+  ```
+
+  Port k of the range is the route `ftps-data-k` on both sides, so edge
+  port 50000+k reaches internal port 51000+k and no other. Each port is its
+  own route in `/metrics` and the logs.
+
+TLS still runs end to end between the client and the FTPS server, so each
+data connection resumes the control connection's TLS session as freightctl
+requires, through the edge. Size the range for the sessions you expect: each
+session holds at most two data ports at a time.
+
+`TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl` runs separate edge
+and link processes in front of the product FTPS server: stock curl built on
+OpenSSL uploads 3 MiB over EPSV and downloads it over PASV through the edge
+with the exact bytes, and the edge logs the data routes but never the
+credential. With the link mapping each port to its neighbour's target, the
+data connections miss and the session fails.
+`TestGatewayCarriesAPortRangeRoutePortForPort` checks the mapping and refuses
+ranges over 64 ports, on port 0, past 65535, with clashing names or
+overlapping ports.
+
 ## The edge's own health
 
 Give the edge a `health_listen` address and it serves its own gauges there,
@@ -164,6 +209,7 @@ compromised, restart the edge as well to end every session at once.
 | `idle_timeout_seconds` | 300 | 10–3600 | A session with no bytes in either direction closes. |
 | `idle_links` (link) | 4 | 1–64 | Connections the link keeps waiting at the edge. |
 | `health_listen` (edge) | none | a loopback address | Where `/readyz` and `/metrics` answer (see [the edge's own health](#the-edges-own-health)). |
+| route `ports` (edge and link) | 1 | 1–64 | A run of consecutive ports starting at `listen` (edge) or `target` (link), carried port for port (see [FTPS through the gateway](#ftps-through-the-gateway)). At most 128 client ports in all. |
 | `max_sessions` (link) | 256 | 1–4096 | Concurrent internal connections the link opens. |
 
 At most 16 unauthenticated link handshakes run at once, each limited to five
@@ -213,8 +259,8 @@ process, that only the two paths answer, and that a health address that is
 not loopback is refused.
 
 Not yet done: the internal server sees the link's address rather than the
-partner's (no PROXY protocol yet), FTPS data channels (passive ports) are not
-routed, rotation was proven on one machine (not across hosts), the edge's
+partner's (no PROXY protocol yet), active-mode FTPS (PORT/EPRT) through the
+gateway, rotation was proven on one machine (not across hosts), the edge's
 health is served only on its own loopback address (no view in the internal
 server's browser or API), redundant edges and multi-host operation are untested, and
 there is no comparison with a licensed JSCAPE, MOVEit or GoAnywhere gateway.

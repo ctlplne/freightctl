@@ -37,7 +37,7 @@ func NewLink(cfg *LinkConfig, log *slog.Logger) (*Link, error) {
 		return nil, err
 	}
 	l := &Link{cfg: cfg, tls: t, log: log, targets: map[string]string{}, sessions: make(chan struct{}, cfg.MaxSessions), waiting: map[net.Conn]bool{}}
-	for _, r := range cfg.Routes {
+	for _, r := range expandLink(cfg.Routes) {
 		l.targets[r.Name] = r.Target
 	}
 	return l, nil

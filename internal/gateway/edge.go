@@ -26,6 +26,7 @@ type Edge struct {
 	mu         sync.Mutex
 	listeners  []net.Listener
 	stats      edgeStats
+	clients    []EdgeRoute
 }
 
 // NewEdge loads the identity and prepares the bounded pools.
@@ -36,7 +37,9 @@ func NewEdge(cfg *EdgeConfig, log *slog.Logger) (*Edge, error) {
 	}
 	e := &Edge{cfg: cfg, tls: t, log: log, idle: newPool(cfg.MaxIdleLinks), sessions: make(chan struct{}, cfg.MaxSessions),
 		handshakes: make(chan struct{}, 16), routes: map[string]chan struct{}{}, ready: make(chan struct{})}
-	for _, r := range cfg.Routes {
+	// A port-range route listens on each of its ports as its own route.
+	e.clients = expandEdge(cfg.Routes)
+	for _, r := range e.clients {
 		e.routes[r.Name] = make(chan struct{}, r.MaxSessions)
 	}
 	return e, nil
@@ -81,7 +84,7 @@ func (e *Edge) Addresses() []string {
 func (e *Edge) Run(ctx context.Context) error {
 	var lc net.ListenConfig
 	addresses := []string{e.cfg.LinkListen}
-	for _, r := range e.cfg.Routes {
+	for _, r := range e.clients {
 		addresses = append(addresses, r.Listen)
 	}
 	if e.cfg.HealthListen != "" {
@@ -98,12 +101,12 @@ func (e *Edge) Run(ctx context.Context) error {
 		e.mu.Unlock()
 	}
 	close(e.ready)
-	e.log.Info("gateway edge ready", "event", "edge_ready", "routes", len(e.cfg.Routes))
+	e.log.Info("gateway edge ready", "event", "edge_ready", "routes", len(e.clients))
 	context.AfterFunc(ctx, e.closeListeners)
 	var wg sync.WaitGroup
-	wg.Add(1 + len(e.cfg.Routes))
+	wg.Add(1 + len(e.clients))
 	go func() { defer wg.Done(); e.acceptLinks(ctx, e.listeners[0]) }()
-	for i, r := range e.cfg.Routes {
+	for i, r := range e.clients {
 		go func() { defer wg.Done(); e.acceptClients(ctx, r, e.listeners[i+1]) }()
 	}
 	if e.cfg.HealthListen != "" {

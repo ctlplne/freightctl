@@ -75,7 +75,7 @@ func (e *Edge) serveHealth(ctx context.Context, l net.Listener) {
 		var b strings.Builder
 		fmt.Fprintf(&b, "# HELP freightctl_gateway_idle_links Authenticated link connections waiting at the edge.\n# TYPE freightctl_gateway_idle_links gauge\nfreightctl_gateway_idle_links %d\n", e.IdleLinks())
 		b.WriteString("# HELP freightctl_gateway_active_sessions Client sessions crossing the edge now, by route.\n# TYPE freightctl_gateway_active_sessions gauge\n")
-		for _, r := range e.cfg.Routes {
+		for _, r := range e.clients {
 			fmt.Fprintf(&b, "freightctl_gateway_active_sessions{route=%q} %d\n", r.Name, len(e.routes[r.Name]))
 		}
 		b.WriteString("# HELP freightctl_gateway_sessions_total Client sessions that ended, by route and outcome.\n# TYPE freightctl_gateway_sessions_total counter\n")

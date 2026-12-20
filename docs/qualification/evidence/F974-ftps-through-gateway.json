@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F974",
+  "observed_at": "2026-12-20",
+  "base_candidate": "f9109968",
+  "qualification_claim": false,
+  "scope": "GOAL §6 FTPS 'correct passive and active data-channel handling ... gateway and firewall operation' and §7 gateway: docs/gateway.md listed 'FTPS data channels (passive ports) are not routed'.",
+  "first_failures": [
+    "Recorded by docs/gateway.md: only the FTPS control connection could cross the gateway; passive data connections went to ephemeral internal ports the edge never opened."
+  ],
+  "contract": "Gateway routes gain ports (1-64, at most 128 client ports in all): a run of consecutive ports from listen (edge) or target (link), expanded into routes name-k on both sides, so edge port base+k reaches target port base'+k; the edge/link protocol is unchanged and each port is its own route in logs and metrics; changing ports needs a restart. serve-ftps gains --ftps-passive-ports FIRST-LAST, --ftps-passive-exposed and --ftps-public-host, set through ftpsd.PassiveRange into the FTP engine's port mapping and public host. TLS stays end to end, so data connections still resume the control session's TLS session.",
+  "focused_green": {
+    "environment": "Development Mac; separate gateway edge and link processes built from the source; the product FTPS server on real PostgreSQL and custody; stock curl 8.23.0 on OpenSSL (Homebrew). No inference.",
+    "process": "TestGatewayCarriesFTPSControlAndPassiveDataToStockCurl: a control route and a 4-port data range carry a listing, a 3 MiB upload over EPSV and its download over PASV with exact bytes; the edge logs ftps-data-k routes and never the credential.",
+    "unit": "TestGatewayCarriesAPortRangeRoutePortForPort (race detector clean): each edge port reaches only its matching target port and counts as its own route; ranges over 64 ports, on port 0, past 65535, with a negative count, with clashing names or overlapping ports are refused at the edge and the link.",
+    "regression": "The gateway package (all tests, -race), TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys, the ftpsd integration tests, TestServeFTPSReloadsItsCertificateWhileATransferRuns and TestNativeAS3FTPSReceive (cmspeer) pass; go vet (also for Windows) passes.",
+    "red": "With the link mapping each port to its neighbour's target, the unit test reaches the wrong target and the process test gets no listing through the gateway.",
+    "log": {
+      "sha256": "1b56d962927674ec51dc25bc5e1370b3c9db6cf892587df62433351980215ab0",
+      "bytes": 4417
+    },
+    "first_log": {
+      "sha256": "646ac4cccdaf2bd54e071e5a9a084dd02703a616c00ed697f2d9094e35c5a319",
+      "bytes": 363
+    },
+    "red_log": {
+      "sha256": "91be4dc58125c9a8712734974bbb8d8a53bf50e57d8432a60492ff5f6b88518c",
+      "bytes": 537
+    }
+  },
+  "limits": "Active-mode FTPS (PORT/EPRT) does not cross the gateway; one machine (edge, link and server on loopback, ports mapped by offset); no licensed gateway comparison."
+}

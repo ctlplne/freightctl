@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -371,6 +372,9 @@ func run(args []string) error {
 	sshSession := f.Duration("ssh-session-limit", 5*time.Minute, "absolute SSH connection lifetime")
 	sshIdle := f.Duration("ssh-idle-limit", 30*time.Second, "maximum SSH inactivity")
 	ftpsImplicit := f.Bool("ftps-implicit", false, "begin TLS before the FTP greeting; default uses explicit AUTH TLS")
+	ftpsPassivePorts := f.String("ftps-passive-ports", "", "serve-ftps: fixed passive data ports FIRST-LAST (at most 64), so a firewall or the gateway can carry them; empty uses ephemeral ports")
+	ftpsPassiveExposed := f.Int("ftps-passive-exposed", 0, "serve-ftps: the first passive port clients are told, when a gateway or NAT maps ports (default: the first of -ftps-passive-ports)")
+	ftpsPublicHost := f.String("ftps-public-host", "", "serve-ftps: the IPv4 address PASV replies name, such as the gateway edge's (default: the listen address)")
 	ftpsActive := f.Bool("ftps-active", false, "allow encrypted active callbacks only to the control peer's numeric address and unprivileged ports")
 	ftpsConnections := f.Int("ftps-max-connections", 16, "maximum concurrent FTPS control connections in the initial pool profile")
 	ftpsWriters := f.Int("ftps-max-writers", 2, "maximum open FTPS custody writers")
@@ -923,6 +927,10 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		passive, err := ftpsPassiveRange(*ftpsPassivePorts, *ftpsPassiveExposed, *ftpsPublicHost, host)
+		if err != nil {
+			return err
+		}
 		var as3 []ftpsd.AS3Route
 		if *requestFile != "" {
 			// The AS3 route file holds references and pins, never key values.
@@ -946,7 +954,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3})
+		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive})
 		if err != nil {
 			return err
 		}
@@ -1270,4 +1278,33 @@ func (r *repeatedFlag) Set(value string) error {
 	}
 	*r = append(*r, value)
 	return nil
+}
+
+// ftpsPassiveRange reads the fixed passive port options: "FIRST-LAST" the
+// server listens on, the first port clients are told (a gateway or NAT may
+// map them) and the address PASV replies name.
+func ftpsPassiveRange(ports string, exposed int, public, listenHost string) (*ftpsd.PassiveRange, error) {
+	if ports == "" {
+		if exposed != 0 || public != "" {
+			return nil, errors.New("-ftps-passive-exposed and -ftps-public-host need -ftps-passive-ports")
+		}
+		return nil, nil
+	}
+	first, last, ok := strings.Cut(ports, "-")
+	a, errA := strconv.Atoi(first)
+	b, errB := strconv.Atoi(last)
+	if !ok || errA != nil || errB != nil || b < a {
+		return nil, errors.New("-ftps-passive-ports must be FIRST-LAST")
+	}
+	if exposed == 0 {
+		exposed = a
+	}
+	if public == "" {
+		public = listenHost
+	}
+	r := &ftpsd.PassiveRange{Host: public, Exposed: exposed, Listened: a, Count: b - a + 1}
+	if ip := net.ParseIP(public); ip == nil || ip.To4() == nil || r.Count > ftpsd.MaxPassivePorts || a < 1024 || b > 65535 || exposed < 1024 || exposed+r.Count-1 > 65535 {
+		return nil, errors.New("FTPS passive ports must be 1024-65535, at most 64, with an IPv4 public host")
+	}
+	return r, nil
 }

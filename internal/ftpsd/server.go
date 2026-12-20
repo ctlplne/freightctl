@@ -29,6 +29,30 @@ type Options struct {
 	// AS3 makes route folders AS3 receiving points. Plain sessions may never
 	// use them: RFC 4823 requires AUTH TLS.
 	AS3 []AS3Route
+	// Passive, when set, fixes the passive data ports so a firewall or the
+	// gateway can carry them (docs/gateway.md). Nil keeps ephemeral ports.
+	Passive *PassiveRange
+}
+
+// PassiveRange is a run of passive data ports. The server listens on
+// Listened..Listened+Count-1 and tells clients Host and the same position in
+// Exposed..Exposed+Count-1, like a hotel switchboard that gives callers the
+// public extension and rings the matching room inside. EPSV replies carry
+// only the port, so clients reuse the address they reached the control
+// connection on.
+type PassiveRange struct {
+	Host              string
+	Exposed, Listened int
+	Count             int
+}
+
+// MaxPassivePorts bounds a passive range.
+const MaxPassivePorts = 64
+
+func (r *PassiveRange) valid() bool {
+	ip := net.ParseIP(r.Host)
+	return ip != nil && ip.To4() != nil && r.Count >= 1 && r.Count <= MaxPassivePorts &&
+		r.Exposed >= 1024 && r.Exposed+r.Count-1 <= 65535 && r.Listened >= 1024 && r.Listened+r.Count-1 <= 65535
 }
 
 // PlainPolicy is the explicit opt-in for plain FTP: a session that skips AUTH
@@ -69,6 +93,9 @@ func New(service *custody.Service, options Options) (*Server, error) {
 		return nil, errSession
 	}
 	if !ValidAS3Routes(options.AS3) {
+		return nil, errSession
+	}
+	if options.Passive != nil && !options.Passive.valid() {
 		return nil, errSession
 	}
 	if options.Plain != nil {
@@ -199,7 +226,12 @@ func (d *sessionDriver) GetSettings() (*ftp.Settings, error) {
 	if local.IP.To4() != nil {
 		public = local.IP.String()
 	}
-	return &ftp.Settings{Listener: d.listener, PublicHost: public, PassiveTransferListenIP: local.IP.String(), Banner: "freightctl custody",
+	var passive ftp.PasvPortGetter
+	if r := d.server.options.Passive; r != nil {
+		public = r.Host
+		passive = ftp.PortMappingRange{ExposedStart: r.Exposed, ListenedStart: r.Listened, Count: r.Count}
+	}
+	return &ftp.Settings{Listener: d.listener, PublicHost: public, PassiveTransferListenIP: local.IP.String(), PassiveTransferPortRange: passive, Banner: "freightctl custody",
 		TLSRequired: mode, IdleTimeout: int(d.server.options.IdleLimit / time.Second), ConnectionTimeout: 5,
 		DisableSite: true, DisableSTAT: true, DisableMFMT: true, DisableLISTArgs: true, DisableActiveMode: !d.server.options.EnableActive,
 		DefaultTransferType: ftp.TransferTypeBinary, ActiveTransferPortNon20: true,
