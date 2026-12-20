@@ -271,7 +271,6 @@ Not yet done:
 - resuming in a browser's own download manager: the page drops the secret
   cookie once the download starts, so only clients that send the secret
   header (such as `curl -C -`) can resume;
-- freightctl emailing package, form or guest links (share links: above);
 - links that collect files from outsiders (upload requests);
 - recipient identity checks beyond the passcode (guest accounts, SSO);
 - runs on native Linux and Windows browsers, owed by CI;
