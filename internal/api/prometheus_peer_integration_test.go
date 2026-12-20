@@ -117,10 +117,10 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		}
 		return cmd.CombinedOutput()
 	}
-	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 11 rules found") {
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 13 rules found") {
 		t.Fatalf("promtool check rules: %v\n%s", err, out)
 	}
-	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 16 rules found") {
+	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/attention.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 17 rules found") {
 		t.Fatalf("promtool check attention rules: %v\n%s", err, out)
 	}
 	if out, err := docker(ctx, nil, "promtool", "check", "rules", "/work/freightctl-canary.rules.yml"); err != nil || !strings.Contains(string(out), "SUCCESS: 5 rules found") {

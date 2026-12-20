@@ -23,5 +23,5 @@
       "bytes": 13872
     }
   },
-  "limits": "The stock Prometheus, Grafana and Alertmanager peer job (observability workflow) replays this in CI; locally only promtool ran. A physical restore keeps the database identity, so it is not detected (F935)."
+  "limits": "The stock Prometheus, Grafana and Alertmanager peer test (observability workflow) replays this in CI; locally only stock promtool ran. Its pinned rule counts were already stale (11 alerting and 16 attention rules against 12 and 17 shipped) and now say 13 and 17, as promtool counts them; its other expectations are unchanged and unverified here. A physical restore keeps the database identity, so it is not detected (F935)."
 }
