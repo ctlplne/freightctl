@@ -99,6 +99,10 @@ type SAMLAssertion struct {
 	// only if every list names it.
 	Audiences     [][]string
 	Authenticated bool
+	// AuthnContexts lists, for each AuthnStatement, the authentication
+	// context class the IdP states for it (its AuthnContextClassRef), "" for
+	// a statement that names none.
+	AuthnContexts []string
 	Attributes    map[string][]string
 }
 
@@ -339,6 +343,13 @@ func samlReadAssertion(a *etree.Element) (*SAMLAssertion, error) {
 				return nil, err
 			}
 			out.Authenticated = true
+			class := ""
+			if c := samlChild(s, samlAssertion, "AuthnContext"); c != nil {
+				if ref := samlChild(c, samlAssertion, "AuthnContextClassRef"); ref != nil {
+					class = strings.TrimSpace(ref.Text())
+				}
+			}
+			out.AuthnContexts = append(out.AuthnContexts, class)
 		case samlIs(s, samlAssertion, "AttributeStatement"):
 			for _, attr := range s.ChildElements() {
 				if !samlIs(attr, samlAssertion, "Attribute") {

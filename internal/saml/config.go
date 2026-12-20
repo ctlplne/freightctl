@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ctlplne/freightctl/internal/delegation"
@@ -58,6 +59,12 @@ type Config struct {
 	EmailAttribute  string `json:"email_attribute,omitempty"`
 	Roles           []Role `json:"roles"`
 	AccountLifetime int    `json:"account_lifetime_seconds,omitempty"`
+	// RequireAuthnContext makes sign-in need an extra step at the IdP, such
+	// as an authenticator code: freightctl asks for these authentication
+	// context classes (RequestedAuthnContext, exact) and refuses an
+	// assertion whose authentication statement names none of them, whatever
+	// the IdP did. Empty: any context is accepted.
+	RequireAuthnContext []string `json:"require_authn_context,omitempty"`
 }
 
 var (
@@ -103,6 +110,14 @@ func ParseConfig(r io.Reader) (*Config, error) {
 	}
 	if delegation.ValidateRoles(c.Roles) != nil {
 		return nil, ErrConfiguration
+	}
+	if len(c.RequireAuthnContext) > 8 {
+		return nil, ErrConfiguration
+	}
+	for i, class := range c.RequireAuthnContext {
+		if !entityPattern.MatchString(class) || len(class) > 1024 || strings.ContainsAny(class, "<>&\"'") || slices.Contains(c.RequireAuthnContext[:i], class) {
+			return nil, ErrConfiguration
+		}
 	}
 	return &c, nil
 }

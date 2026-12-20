@@ -105,7 +105,7 @@ func (s *Server) samlACS(w http.ResponseWriter, r *http.Request) {
 		refuseSignIn(w, r, code, reason)
 		return
 	}
-	s.log.InfoContext(r.Context(), "saml_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions))
+	s.log.InfoContext(r.Context(), "saml_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions), "authn_context", signIn.AuthnContext)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -116,6 +116,8 @@ func (s *Server) samlFailure(w http.ResponseWriter, r *http.Request, err error) 
 		code, reason = 400, "saml_state_invalid"
 	case errors.Is(err, saml.ErrResponse):
 		code, reason = 401, "saml_response_rejected"
+	case errors.Is(err, saml.ErrMFA):
+		code, reason = 403, "saml_mfa_required"
 	case errors.Is(err, saml.ErrNoRole), errors.Is(err, saml.ErrAmbiguousRole):
 		code, reason = 403, "saml_no_delegated_role"
 	case errors.Is(err, saml.ErrRevoked):

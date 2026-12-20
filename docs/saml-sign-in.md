@@ -145,6 +145,7 @@ strict and refuses unknown fields.
   "groups_attribute": "groups",                                     // default "groups"
   "email_attribute": "email",                                       // default "email"; account label only
   "account_lifetime_seconds": 900,                                  // 10 to 86400
+  "require_authn_context": ["https://refeds.org/profile/mfa"],      // optional; see below
   "roles": [
     {"group": "freightctl-operators", "permissions": ["list", "read", "write"], "namespace_root": "/"}
   ]
@@ -173,6 +174,37 @@ strict and refuses unknown fields.
   - a group membership attribute named like `groups_attribute`, with plain
     group names.
 
+## Requiring the IdP's extra step (MFA)
+
+`require_authn_context` lists 1 to 8 authentication context class URIs
+(no spaces, no XML markup, no duplicates). Every sign-in then needs an
+extra step at the IdP, such as a code from an authenticator app.
+
+**ELI5:** the front desk asks the passport office for a passport stamped
+"checked twice". It then reads the stamp on the passport itself. A passport
+stamped only "checked once" is turned away, even if someone tore the
+request off the envelope on its way to the office.
+
+- **Asking.** The `AuthnRequest` carries `<samlp:RequestedAuthnContext
+  Comparison="exact">` with the listed classes. Keycloak, for example,
+  steps up to the level its client maps the class to, and refuses a class
+  it does not know as an invalid request.
+- **Checking.** freightctl does not trust that it asked. The `AuthnRequest`
+  is unsigned, so anyone in the browser's path could strip the request.
+  Every `AuthnStatement` in the signed assertion must name one of the
+  listed classes in its `AuthnContextClassRef`. Otherwise sign-in is
+  refused with `403 saml_mfa_required`, before any account is created,
+  changed or disabled. The `saml_sign_in` log line records the accepted
+  class.
+- **Classes are the IdP's names.** In Keycloak, use the step-up browser
+  flow, with "Condition - Level of Authentication" sub-flows (level 2 adding
+  **OTP Form**), and give the SAML client an ACR-to-level map such as
+  `{"urn:example:loa:silver":1,"urn:example:loa:gold":2}`. Keycloak then
+  states the class that matches the level reached.
+
+Without `require_authn_context`, freightctl asks for nothing and accepts any
+class.
+
 ## Refusals
 
 | Status | Code | Meaning and next step |
@@ -180,6 +212,7 @@ strict and refuses unknown fields.
 | 404 | `saml_not_configured` | `serve` was started without `--saml-config`. |
 | 400 | `invalid_saml_request` | The ACS form is not exactly one bounded `SAMLResponse` (and optional `RelayState`), or start carried a body or query. |
 | 400 | `saml_state_invalid` | The attempt cookie is missing, expired, already used or sealed for another deployment. Start again from `/v1/saml/start`. |
+| 403 | `saml_mfa_required` | `require_authn_context` is set and an authentication statement names no listed class: the IdP did not confirm the extra step. Complete it at the IdP, or fix the IdP's flow or the list. |
 | 401 | `saml_response_rejected` | The response failed parsing, the pinned-certificate signature, or a profile rule (issuer, audience, recipient, destination, request ID, time window, NameID). Check the pin, the IdP client settings and clocks. |
 | 403 | `saml_no_delegated_role` | None of the person's groups map to a role, or the groups name different roots. |
 | 403 | `permission_denied` | A role delegates more than the manager credential holds. |
@@ -244,6 +277,27 @@ contacted, no password appears in an address, axe finds no WCAG 2.2 AA
 violation, and PostgreSQL records exactly one session, opened and then
 revoked.
 
+`TestSAMLStepUpThroughStockKeycloakNativeBrowser` (build tags
+`integration samlpeer sharebrowser`) runs the same Keycloak with its
+documented step-up flow. Level 1 is the password, and level 2 adds the code
+from an authenticator app (RFC 6238). The SAML client maps a silver and a
+gold class to the two levels. freightctl requires gold:
+
+- **The request.** freightctl's `AuthnRequest` carries exactly the gold
+  class.
+- **The ordinary sign-in.** Keycloak asks Ana for the password and then
+  the code, which the script computes from the realm's secret. The signed
+  assertion names gold, and freightctl opens the workspace.
+- **The stripped request.** In a fresh browser, the script starts the
+  sign-in itself (trusting only freightctl's certificate) and strips the
+  `RequestedAuthnContext` before going on to Keycloak. Keycloak stops at
+  the password and signs a silver assertion. freightctl refuses it with
+  the reason in words on a clean sign-in page.
+
+Only freightctl and Keycloak are contacted, and neither the password nor
+the code appears in an address. axe finds no violation. PostgreSQL records
+exactly one browser session, the gold one.
+
 ## Limits
 
 - One tenant, partner and IdP per `serve`.
@@ -253,4 +307,5 @@ revoked.
   encryption off for this SP.
 - No signed `AuthnRequest`, and no SAML single logout (SLO).
 - No SCIM or other pre-provisioning: accounts appear at first sign-in.
-- The IdP's MFA is trusted; there is no step-up.
+- Only Keycloak's step-up flow ran here; other IdPs' class URIs (such as
+  REFEDS MFA) are configuration.

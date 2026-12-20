@@ -74,6 +74,7 @@ export const signInMessages: Record<string, string> = {
   oidc_state_invalid: "That sign-in took too long or was opened twice. Start again with the button below.",
   saml_state_invalid: "That sign-in took too long or was opened twice. Start again with the button below.",
   oidc_token_rejected: "Your organization's sign-in answer could not be verified. Start again; if it keeps happening, tell your administrator.",
+  saml_mfa_required: "This workspace needs the extra sign-in step at your organization, such as a code from your authenticator app, and your organization did not confirm it. Start again and complete that step; if you were not asked for one, tell your administrator.",
   oidc_mfa_required: "This workspace needs the extra sign-in step at your organization, such as a code from your authenticator app, and your organization did not confirm it. Start again and complete that step; if you were not asked for one, tell your administrator.",
   saml_response_rejected: "Your organization's sign-in answer could not be verified. Start again; if it keeps happening, tell your administrator.",
   oidc_provider_unavailable: "Your organization's sign-in service did not answer. Try again in a few minutes, or use your account credential file.",

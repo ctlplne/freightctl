@@ -33,30 +33,34 @@ func TestParseConfigIsStrict(t *testing.T) {
 		t.Fatalf("defaults not applied: %+v", c)
 	}
 	refused := map[string][2]string{
-		"unknown field":       {`"schema_version":1,`, `"schema_version":1,"extra":1,`},
-		"schema":              {`"schema_version":1,`, `"schema_version":2,`},
-		"http sso":            {`"https://idp.example.test/realms/freightctl/protocol/saml"`, `"http://idp.example.test/realms/freightctl/protocol/saml"`},
-		"sso query":           {`/protocol/saml"`, `/protocol/saml?x=1"`},
-		"acs path":            {`/v1/saml/acs"`, `/v1/saml/other"`},
-		"http acs":            {`"https://files.example.test/v1/saml/acs"`, `"http://files.example.test/v1/saml/acs"`},
-		"acs user":            {`"https://files.example.test/v1/saml/acs"`, `"https://u@files.example.test/v1/saml/acs"`},
-		"short pin":           {`0123456789abcdef"`, `0123456789abcde"`},
-		"upper pin":           {`"0123456789abcdef`, `"0123456789ABCDEF`},
-		"no certificate":      {`"/s/idp.pem"`, `""`},
-		"same entity":         {`"https://files.example.test/saml"`, `"https://idp.example.test/realms/freightctl"`},
-		"entity markup":       {`"https://files.example.test/saml"`, `"https://files.example.test/<x>"`},
-		"entity space":        {`"https://files.example.test/saml"`, `"https://files example"`},
-		"tenant":              {`"11111111-1111-4111-8111-111111111111"`, `"tenant"`},
-		"no manager":          {`"/s/m"`, `""`},
-		"no cookie key":       {`"/s/k"`, `""`},
-		"groups is email":     {`"roles"`, `"groups_attribute":"email","roles"`},
-		"bad attribute":       {`"roles"`, `"groups_attribute":"a b","roles"`},
-		"lifetime":            {`"roles"`, `"account_lifetime_seconds":5,"roles"`},
-		"unknown permission":  {`"write","read","list"`, `"write","root"`},
-		"no roles":            {`[{"group":"operators","permissions":["write","read","list"],"namespace_root":"/ops"}]`, `[]`},
-		"trailing document":   {`"/ops"}]}`, `"/ops"}]}{}`},
-		"control-plane root":  {`"/ops"`, `"/.freightctl"`},
-		"duplicate attribute": {`"schema_version":1,`, `"schema_version":1,"schema_version":1,`},
+		"unknown field":        {`"schema_version":1,`, `"schema_version":1,"extra":1,`},
+		"schema":               {`"schema_version":1,`, `"schema_version":2,`},
+		"http sso":             {`"https://idp.example.test/realms/freightctl/protocol/saml"`, `"http://idp.example.test/realms/freightctl/protocol/saml"`},
+		"sso query":            {`/protocol/saml"`, `/protocol/saml?x=1"`},
+		"acs path":             {`/v1/saml/acs"`, `/v1/saml/other"`},
+		"http acs":             {`"https://files.example.test/v1/saml/acs"`, `"http://files.example.test/v1/saml/acs"`},
+		"acs user":             {`"https://files.example.test/v1/saml/acs"`, `"https://u@files.example.test/v1/saml/acs"`},
+		"short pin":            {`0123456789abcdef"`, `0123456789abcde"`},
+		"upper pin":            {`"0123456789abcdef`, `"0123456789ABCDEF`},
+		"no certificate":       {`"/s/idp.pem"`, `""`},
+		"same entity":          {`"https://files.example.test/saml"`, `"https://idp.example.test/realms/freightctl"`},
+		"entity markup":        {`"https://files.example.test/saml"`, `"https://files.example.test/<x>"`},
+		"entity space":         {`"https://files.example.test/saml"`, `"https://files example"`},
+		"tenant":               {`"11111111-1111-4111-8111-111111111111"`, `"tenant"`},
+		"no manager":           {`"/s/m"`, `""`},
+		"no cookie key":        {`"/s/k"`, `""`},
+		"groups is email":      {`"roles"`, `"groups_attribute":"email","roles"`},
+		"bad attribute":        {`"roles"`, `"groups_attribute":"a b","roles"`},
+		"lifetime":             {`"roles"`, `"account_lifetime_seconds":5,"roles"`},
+		"unknown permission":   {`"write","read","list"`, `"write","root"`},
+		"no roles":             {`[{"group":"operators","permissions":["write","read","list"],"namespace_root":"/ops"}]`, `[]`},
+		"trailing document":    {`"/ops"}]}`, `"/ops"}]}{}`},
+		"control-plane root":   {`"/ops"`, `"/.freightctl"`},
+		"duplicate attribute":  {`"schema_version":1,`, `"schema_version":1,"schema_version":1,`},
+		"context with a space": {`"roles":`, `"require_authn_context":["urn:example:gold standard"],"roles":`},
+		"context with markup":  {`"roles":`, `"require_authn_context":["urn:example:<gold>"],"roles":`},
+		"duplicate context":    {`"roles":`, `"require_authn_context":["urn:example:gold","urn:example:gold"],"roles":`},
+		"empty context":        {`"roles":`, `"require_authn_context":[""],"roles":`},
 	}
 	for name, edit := range refused {
 		if !strings.Contains(goodConfig, edit[0]) {
@@ -261,4 +265,61 @@ func editMiddle(sealed string) string {
 		c = 'B'
 	}
 	return sealed[:i] + string(c) + sealed[i+1:]
+}
+
+func TestRequiredAuthnContextIsAskedForAndChecked(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	h := testHandler(t, now)
+	cfg, err := ParseConfig(strings.NewReader(strings.Replace(goodConfig, `"roles":`, `"require_authn_context":["urn:example:gold","urn:example:platinum"],"roles":`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.cfg = cfg
+	target, _, err := h.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(target)
+	compressed, _ := base64.StdEncoding.DecodeString(u.Query().Get("SAMLRequest"))
+	raw, err := io.ReadAll(flate.NewReader(bytes.NewReader(compressed)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req struct {
+		Context struct {
+			Comparison string   `xml:"Comparison,attr"`
+			Classes    []string `xml:"urn:oasis:names:tc:SAML:2.0:assertion AuthnContextClassRef"`
+		} `xml:"urn:oasis:names:tc:SAML:2.0:protocol RequestedAuthnContext"`
+	}
+	if err = xml.Unmarshal(raw, &req); err != nil || req.Context.Comparison != "exact" || strings.Join(req.Context.Classes, " ") != "urn:example:gold urn:example:platinum" {
+		t.Fatalf("requested context %+v %v in %s", req, err, raw)
+	}
+	// The plain configuration asks for nothing.
+	plain := testHandler(t, now)
+	if strings.Contains(plain.requestedContext(), "Requested") || plain.requestedContext() != "" {
+		t.Fatal("a configuration without require_authn_context asked for a context")
+	}
+	response := func(classes ...string) *secure.SAMLResponse {
+		return &secure.SAMLResponse{Destination: h.cfg.ACSURL, InResponseTo: "_r", Issuer: h.cfg.IdPEntityID, Success: true, Assertion: secure.SAMLAssertion{
+			ID: "_a", Issuer: h.cfg.IdPEntityID, IssueInstant: now.Add(-time.Second), NameID: "ada", NameIDFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified",
+			Recipient: h.cfg.ACSURL, InResponseTo: "_r", ConfirmationExpires: now.Add(5 * time.Minute), NotBefore: now.Add(-time.Minute), NotOnOrAfter: now.Add(5 * time.Minute),
+			Audiences: [][]string{{h.cfg.SPEntityID}}, Authenticated: true, AuthnContexts: classes, Attributes: map[string][]string{"groups": {"operators"}}}}
+	}
+	if id, err := h.check(response("urn:example:gold"), "_r", now); err != nil || id.AuthnContext != "urn:example:gold" {
+		t.Fatal("a listed class was refused", id, err)
+	}
+	for name, classes := range map[string][]string{
+		"no class":                 {""},
+		"another class":            {"urn:example:silver"},
+		"one listed, one not":      {"urn:example:gold", "urn:example:silver"},
+		"no authentication record": nil,
+	} {
+		if id, err := h.check(response(classes...), "_r", now); !errors.Is(err, ErrMFA) || id != nil {
+			t.Fatal("accepted:", name, err)
+		}
+	}
+	// Without the requirement, any class (or none) is accepted.
+	if id, err := plain.check(response("urn:example:silver"), "_r", now); err != nil || id.AuthnContext != "urn:example:silver" {
+		t.Fatal("a configuration without require_authn_context refused a class", err)
+	}
 }

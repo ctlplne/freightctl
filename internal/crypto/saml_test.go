@@ -51,7 +51,9 @@ type samlParts struct {
 	signatureMethod                                                   string
 	// digest, when set, is the reference digest under an RSA-SHA256
 	// signature (the library otherwise ties the two together).
-	digest     crypto.Hash
+	digest crypto.Hash
+	// authnClass, when set, is the AuthnStatement's AuthnContextClassRef.
+	authnClass string
 	beforeSign func(assertion *etree.Element)
 	afterSign  func(response, assertion *etree.Element)
 }
@@ -82,6 +84,9 @@ func samlAssertionElement(p samlParts) *etree.Element {
 	}
 	authn := a.CreateElement("saml:AuthnStatement")
 	authn.CreateAttr("AuthnInstant", samlNow.Format(time.RFC3339))
+	if p.authnClass != "" {
+		authn.CreateElement("saml:AuthnContext").CreateElement("saml:AuthnContextClassRef").SetText(p.authnClass)
+	}
 	attrs := a.CreateElement("saml:AttributeStatement")
 	groups := attrs.CreateElement("saml:Attribute")
 	groups.CreateAttr("Name", "groups")
@@ -202,6 +207,21 @@ func TestSAMLReadsClaimsOnlyFromTheVerifiedAssertion(t *testing.T) {
 		!a.NotOnOrAfter.Equal(samlNow.Add(5*time.Minute)) || len(a.Audiences) != 1 || len(a.Audiences[0]) != 1 || a.Audiences[0][0] != "https://freightctl.example.test/saml" ||
 		!a.Authenticated || strings.Join(a.Attributes["groups"], ",") != "freightctl-operators,freightctl-auditors" || !a.IssueInstant.Equal(samlNow) {
 		t.Fatalf("verified assertion = %+v", got)
+	}
+	if len(a.AuthnContexts) != 1 || a.AuthnContexts[0] != "" {
+		t.Fatalf("a statement without a context class: %q", a.AuthnContexts)
+	}
+	// The context class is read from the signed statement.
+	gold, err := trust.VerifySAMLResponse(idp.response(t, samlParts{authnClass: "urn:example:gold"}), samlNow)
+	if err != nil || len(gold.Assertion.AuthnContexts) != 1 || gold.Assertion.AuthnContexts[0] != "urn:example:gold" {
+		t.Fatalf("context class: %+v %v", gold, err)
+	}
+	// Raising it after signing breaks the signature.
+	raised := samlParts{authnClass: "urn:example:silver", afterSign: func(_, a *etree.Element) {
+		a.FindElement("./AuthnStatement/AuthnContext/AuthnContextClassRef").SetText("urn:example:gold")
+	}}
+	if _, err = trust.VerifySAMLResponse(idp.response(t, raised), samlNow); !errors.Is(err, ErrSAMLSignature) {
+		t.Fatal("a context class raised after signing was accepted", err)
 	}
 	// A SHA-512 reference digest under an RSA-SHA256 signature is accepted;
 	// this also shows the mixed-algorithm signer below is sound.

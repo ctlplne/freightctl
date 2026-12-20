@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F995",
+  "observed_at": "2026-12-20",
+  "base_candidate": "cf20c114",
+  "qualification_claim": false,
+  "scope": "GOAL §11 (support SAML and multi-factor authentication) and parity row I-SAML: after F987 and F988 for OIDC, an operator still could not require the SAML identity provider's extra step; docs/saml-sign-in.md listed 'The IdP's MFA is trusted; there is no step-up' and docs/mfa.md listed requiring an MFA step at a SAML identity provider as not done.",
+  "first_failures": [
+    "Recorded by docs/saml-sign-in.md and docs/mfa.md: SAML sign-in trusted whatever the IdP did.",
+    "A web search reported that Keycloak answers every SAML request with an unspecified authentication context and that SAML step-up was an open request upstream; no such claim was written into the docs. A short-lived task-owned Keycloak 26.8.2 container (loopback, removed afterwards), driven through its admin API and its real login and OTP forms, showed the opposite: with an ACR-to-level map on the SAML client, a RequestedAuthnContext for gold made it ask for the code and state gold, and no request or silver gave silver.",
+    "The first journey asked for an unknown class on a second server, as the OIDC journey does; Keycloak's SAML endpoint refused it outright as an invalid request (LOGIN_ERROR invalid_request, 'Invalid RequestedAuthnContext'), so that phase never reached freightctl. The journey now strips the request in the browser instead, the downgrade an unsigned AuthnRequest allows.",
+    "Playwright's route did not intercept the redirected request to Keycloak (Keycloak still received gold, asked for the code again and refused the reused one as invalid_user_credentials), and its APIRequestContext refused the self-signed development certificate. The script now starts the sign-in with Node's https trusting only freightctl's own certificate and hands the attempt cookie to the browser context.",
+    "A crypto unit expectation named the generic ErrSAML where the reader reports ErrSAMLSignature for an assertion changed after signing; the expectation was corrected."
+  ],
+  "contract": "The SAML configuration's optional require_authn_context lists 1 to 8 class URIs (printable ASCII, no spaces, no XML markup, no duplicates). /v1/saml/start then sends RequestedAuthnContext Comparison=\"exact\" with them after the Issuer. The signed-assertion reader in internal/crypto records each AuthnStatement's AuthnContextClassRef from the signed bytes only, and the ACS refuses an assertion in which any authentication statement names no listed class (or which has none) with 403 saml_mfa_required, before any account is created, changed or disabled; a page navigation gets the refusal in words. The accepted class is logged. Without the list, freightctl asks for nothing and accepts any class.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API served as localhost; stock Keycloak 26.8.2 pinned by digest (127.0.0.1) with its documented step-up browser flow and a SAML client mapping a silver and a gold class to levels 1 and 2; Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "journey": "TestSAMLStepUpThroughStockKeycloakNativeBrowser (tags integration samlpeer sharebrowser, 52 s): the AuthnRequest carries exactly the gold class; Keycloak asks Ana for the password and the RFC 6238 code and signs gold, and freightctl opens the workspace; in a fresh browser the script starts the sign-in itself, strips the RequestedAuthnContext and goes on to Keycloak, which stops at the password and signs silver, and freightctl refuses with the reason in words on a clean sign-in page; two axe checks; only freightctl and Keycloak contacted; no password or code in an address; PostgreSQL records exactly one browser session.",
+    "unit": "internal/crypto: the context class is read from the signed statement, absent is empty, and a class raised after signing fails the signature. internal/saml: config strictness (space, markup, duplicate, empty), the exact RequestedAuthnContext in the request and none without the list, and refusals for no class, another class, one listed plus one not, and no authentication statement.",
+    "regression": "TestSAMLSignInThroughStockKeycloak, TestSAMLSignInNativeBrowserFollowsTheProviderButton and TestOIDCStepUpThroughStockKeycloakNativeBrowser (now on the shared startStepUpKeycloak and scripts/provider-step-up-browser.mjs) pass; 437 web tests.",
+    "red": "Without freightctl's class check, the stripped request signs Ana in and the journey fails at that phase; the file was restored and compared byte for byte.",
+    "log": {
+      "sha256": "63a31d3c2432a438970d00dc4a9283ebf4f2d60088efed0b739c8197c635adf4",
+      "bytes": 1885
+    },
+    "red_log": {
+      "sha256": "2ac96f4f3c9f83dfd5de9790db42af5ea02c50ab81c0174b2c772736a6d68771",
+      "bytes": 4297
+    }
+  },
+  "limits": "Only Keycloak's flow ran; REFEDS MFA or other IdPs' class URIs are configuration, not observed here. The AuthnRequest stays unsigned (the check on the signed assertion is what holds). No licensed product comparison."
+}

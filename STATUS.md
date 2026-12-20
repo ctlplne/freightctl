@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F995](docs/qualification/evidence/F995-saml-step-up.json)
+lets SAML sign-in require the identity provider's extra step.
+
 [F994](docs/qualification/evidence/F994-file-request-drop.json)
 lets people drop files onto a file request.
 

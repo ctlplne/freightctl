@@ -179,14 +179,18 @@ codes. The `mfabrowser` build tag runs
 Chromium-family browser drives the served UI, and Node's own HMAC computes the
 codes from the key shown on the page.
 
+**MFA at an identity provider.** People who sign in through an identity
+provider pass its own extra step, and freightctl can require it. OIDC
+sign-in uses
+[`require_acr` and `require_amr`](oidc-sign-in.md#requiring-the-idps-extra-step-mfa),
+and SAML sign-in uses
+[`require_authn_context`](saml-sign-in.md#requiring-the-idps-extra-step-mfa).
+Both check the signed answer, not just the request. RADIUS sign-in relays
+the RADIUS server's own code step ([RADIUS sign-in](radius-sign-in.md)).
+
 Not yet done:
 
 - WebAuthn and passkeys;
-- requiring an MFA step at a SAML identity provider (authentication
-  context). OIDC sign-in can require `acr` classes and `amr` methods
-  ([`require_acr`, `require_amr`](oidc-sign-in.md#requiring-the-idps-extra-step-mfa)),
-  and [RADIUS sign-in](radius-sign-in.md) relays the RADIUS server's own
-  code step;
 - MFA for SFTP, FTPS and API credentials;
 - rotating the MFA key across every partner of a deployment in one command
   (`mfa-rekey` runs per partner, as a root account manager of each);

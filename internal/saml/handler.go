@@ -23,6 +23,7 @@ import (
 var (
 	ErrState         = errors.New("sign-in attempt expired or does not belong to this browser")
 	ErrResponse      = errors.New("SAML response not accepted")
+	ErrMFA           = errors.New("the identity provider did not confirm the sign-in step this workspace requires")
 	ErrNoRole        = delegation.ErrNoRole
 	ErrAmbiguousRole = delegation.ErrAmbiguousRole
 	ErrRevoked       = delegation.ErrRevoked
@@ -112,7 +113,7 @@ func (h *Handler) Start() (string, string, error) {
 	request := `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"` +
 		` ID="` + id + `" Version="2.0" IssueInstant="` + now.Format("2006-01-02T15:04:05Z") + `" Destination="` + escape(h.cfg.IdPSSOURL) +
 		`" AssertionConsumerServiceURL="` + escape(h.cfg.ACSURL) + `" ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST">` +
-		`<saml:Issuer>` + escape(h.cfg.SPEntityID) + `</saml:Issuer></samlp:AuthnRequest>`
+		`<saml:Issuer>` + escape(h.cfg.SPEntityID) + `</saml:Issuer>` + h.requestedContext() + `</samlp:AuthnRequest>`
 	var compressed bytes.Buffer
 	w, err := flate.NewWriter(&compressed, flate.BestCompression)
 	if err != nil {
@@ -128,6 +129,22 @@ func (h *Handler) Start() (string, string, error) {
 	defer secure.Clear(plain)
 	q := url.Values{"SAMLRequest": {base64.StdEncoding.EncodeToString(compressed.Bytes())}}
 	return h.cfg.IdPSSOURL + "?" + q.Encode(), h.sealer.Seal(plain, h.binding()), nil
+}
+
+// requestedContext asks the IdP for exactly the required authentication
+// context classes, after the Issuer as the AuthnRequest schema orders it.
+// Asking is a request; check refuses an assertion that does not meet it.
+func (h *Handler) requestedContext() string {
+	if len(h.cfg.RequireAuthnContext) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<samlp:RequestedAuthnContext Comparison="exact">`)
+	for _, class := range h.cfg.RequireAuthnContext {
+		b.WriteString(`<saml:AuthnContextClassRef>` + escape(class) + `</saml:AuthnContextClassRef>`)
+	}
+	b.WriteString(`</samlp:RequestedAuthnContext>`)
+	return b.String()
 }
 
 // Metadata describes this service provider for the IdP's administrator:
@@ -148,6 +165,8 @@ type SignIn struct {
 	Permissions []string
 	Root        string
 	Key         string
+	// AuthnContext is the authentication context class the IdP stated.
+	AuthnContext string
 }
 
 // Identity is what a verified, policy-checked assertion says.
@@ -155,6 +174,9 @@ type Identity struct {
 	Subject string
 	Email   string
 	Groups  []string
+	// AuthnContext is the class of the assertion's first authentication
+	// statement, "" when it names none.
+	AuthnContext string
 }
 
 // check applies the Web Browser SSO profile (SAML profiles 4.1.4.3) to a
@@ -187,6 +209,22 @@ func (h *Handler) check(r *secure.SAMLResponse, request string, now time.Time) (
 	id := &Identity{Subject: a.NameID, Groups: a.Attributes[h.cfg.GroupsAttribute]}
 	if emails := a.Attributes[h.cfg.EmailAttribute]; len(emails) == 1 {
 		id.Email = emails[0]
+	}
+	if len(a.AuthnContexts) > 0 {
+		id.AuthnContext = a.AuthnContexts[0]
+	}
+	// The required step is judged on the signed statements, before any
+	// account is touched: every authentication statement must name one of
+	// the required classes.
+	if len(h.cfg.RequireAuthnContext) > 0 {
+		if len(a.AuthnContexts) == 0 {
+			return nil, ErrMFA
+		}
+		for _, class := range a.AuthnContexts {
+			if !slices.Contains(h.cfg.RequireAuthnContext, class) {
+				return nil, ErrMFA
+			}
+		}
 	}
 	return id, nil
 }
@@ -226,5 +264,5 @@ func (h *Handler) Finish(ctx context.Context, response, cookie string) (*SignIn,
 		return nil, err
 	}
 	return &SignIn{Credential: credential, Scope: store.Scope{Tenant: h.cfg.Tenant, Partner: h.cfg.Partner, TokenHash: secure.Digest(credential.Bytes)},
-		AccountID: account, Subject: id.Subject, Permissions: perms, Root: root, Key: key}, nil
+		AccountID: account, Subject: id.Subject, Permissions: perms, Root: root, Key: key, AuthnContext: id.AuthnContext}, nil
 }
