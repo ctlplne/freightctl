@@ -66,6 +66,7 @@ import { OutputPolicies } from "./output-policies";
 import { outputPolicyAllowed } from "./output-policy-api";
 import { Partners } from "./partners";
 import { Schedules } from "./schedules";
+import { WorkflowRuns } from "./runs";
 import { Collections } from "./collections";
 import { OutboundDispatchApprovals } from "./outbound-approvals";
 import { OnboardingApprovals } from "./onboarding-approvals";
@@ -245,6 +246,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
       | "onboarding"
       | "approvals"
       | "schedules"
+      | "runs"
       | "collections"
       | "processing"
     >("files"),
@@ -1061,6 +1063,17 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 Schedules
               </button>
             )}
+            {allowed("read") &&
+              (allowed("workflow_manage") ||
+                allowed("workflow_approve") ||
+                allowed("workflow_execute")) && (
+                <button
+                  aria-current={tab === "runs" ? "page" : undefined}
+                  onClick={() => setTab("runs")}
+                >
+                  Runs
+                </button>
+              )}
             {(allowed("workflow_manage") ||
               allowed("workflow_approve") ||
               allowed("workflow_execute")) && (
@@ -1568,6 +1581,9 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                   setTab("processing");
                 }}
               />
+            )}
+            {tab === "runs" && (
+              <WorkflowRuns api={api} refresh={refresh} onError={reportError} />
             )}
             {tab === "approvals" &&
               (allowed("workflow_manage") ||

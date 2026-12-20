@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F926",
+  "observed_at": "2026-12-20",
+  "base_candidate": "9cf7592",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J03 (observe runs) and §16 (the browser offers what the CLI and API do): the browser lists the account's own workflow runs and opens each one's timeline.",
+  "first_failures": [
+    "The browser showed a run only from the schedule occurrence, collection or processing view that started it; there was no list of one's runs.",
+    "The first walk failed its own axe check: the row button's accessible name ('Show the timeline of run …') did not contain its visible label ('Show timeline'), a label-in-name fault (WCAG 2.5.3); the name is now 'Show timeline of run …'."
+  ],
+  "contract": "For an account with read and a workflow permission, a Runs tab shows 'Your workflow runs' from GET workflow-runs, twenty a page with First, Next and Refresh: each run's ID, workflow and version, input file, recorded state in words with its reason, and latest change, and a Show timeline button that opens the run's timeline under a focused heading. A note explains blocked_by_access_change. The decoder accepts only the expected fields at every level, refuses rows out of ID order, repeated or before after, more than the limit, an unknown state, a reason that is not plain words, an unreadable time, a bad workflow hash or version, and a next that is not the last row of a full page.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177; embedded UI from the real HTTPS API; Brave 159 (Chromium) sandboxed and headless. No inference; nothing listens at the receiver address and no worker runs.",
+    "journey": "TestWorkflowRunsNativeBrowser: an account with two runs of an approved delivery workflow opens Runs, finds both listed (two rows) as waiting, opens the second's timeline from its row and reads its recorded moments; two axe checks pass; no request leaves the served origin; both runs are still queued afterwards.",
+    "unit": "416 web tests pass, including the run page decoder's accepted and refused shapes.",
+    "regression": "TestDeliveryCancelNativeBrowser passes on the rebuilt bundle; internal/browser asset checks and API unit tests pass; the built bundle verifies.",
+    "red": "With the list never rendered, the walk fails at its list phase; the source was restored and the bundle rebuilt and verified.",
+    "log": {
+      "sha256": "28faa067ba572ae9d8eb609ed11ecc1ab61182de782839e8f8c81aa95982685b",
+      "bytes": 998
+    }
+  },
+  "limits": "The list shows the recorded projection, not the live observation; acting on a run (work, cancel) still happens in the view that started it."
+}

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F926](docs/qualification/evidence/F926-browser-runs.json)
+lists your own workflow runs in the browser.
+
 [F925](docs/qualification/evidence/F925-estate-run-histories.json)
 moves workflow run histories with the estate.
 
