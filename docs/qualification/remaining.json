@@ -1907,7 +1907,8 @@
         "F888: Attention's delivery section names each waiting delivery's closed reason code (for example retry after 2 attempt(s): receiver_host_key_changed), in the browser, over HTTPS and the CLI, closing F887's owed item.",
         "F894 (migration 175): AS1 deliveries keep the partner mail server certificate's expiry from the handoff and record it on the signed receipt, and Attention lists AS1 destinations; proven with stock nginx/Python smtpd, OpenSSL and curl. Owed: a real Microsoft 365 tenant; native Linux CI.",
         "F896: certificate-report also reads the certificates recent AS2 preparations pin, counting preparations beside deliveries, closing F839's owed AS2 preparation certificates. Owed: the stock Prometheus peer run on CI.",
-        "F950: SFTP collection sources and arrival probes name a changed partner host key (source_host_key_changed), and Attention ends their entries with the reason."
+        "F950: SFTP collection sources and arrival probes name a changed partner host key (source_host_key_changed), and Attention ends their entries with the reason.",
+        "Gap recorded 2026-12-20 (GOAL §12 'customer-managed KMS or HSM backends'; 'a separate narrow key-operation service where custody requires it'): private keys used by freightctl's own transfers (AS2 and OFTP2 signing and decryption, PGP decryption, TLS server identities) are protected files read into bounded buffers; no KMS or HSM backend exists. Choosing the boundary needs an owner decision: PKCS#11 through cgo (SoftHSM2 as the stock test peer; changes the static, reproducible build), a cloud KMS (needs accounts), or a separate narrow key-operation service freightctl talks to over a local socket."
       ],
       "current_item": {
         "id": "F425",
