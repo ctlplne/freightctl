@@ -568,6 +568,23 @@ var ErrUnauthorized = errors.New("unauthorized")
 // ErrRestoreUnacknowledged: the database was restored from a backup and
 // restore-hold has not run, so no delivery may start.
 var ErrRestoreUnacknowledged = errors.New("this database was restored from a backup and no delivery may start until an operator runs freightctl restore-hold --admin-dsn-file <admin reference>")
+
+// ErrTemporaryTables: the runtime role may create temporary tables in this
+// database. A session's temporary tables are searched before public, and
+// even before pg_catalog, for every table name written without a schema,
+// and the guard triggers name their tables that way; so a runtime session
+// that could CREATE TEMP TABLE events(...) would have the guards read its
+// look-alike rows instead of the real ledger, like a forged page slipped in
+// front of the book a clerk checks. freightctl never uses temporary tables.
+var ErrTemporaryTables = errors.New("the runtime database role may create temporary tables in this database; run freightctl init (or freightctl restore-hold after a restore) with the administrator reference, which must own the database or be a superuser")
+
+// ErrRuntimeCreate: the runtime role may create schemas (CREATE on the
+// database) or objects in a schema. freightctl's sessions set their search
+// path to public, but any session may set its own, for example back to the
+// default "$user", public, where "$user" is a schema named after the role;
+// so a runtime that could create that schema and an events table in it
+// would shadow the real one the same way.
+var ErrRuntimeCreate = errors.New("the runtime database role may create schemas or objects in this database; revoke CREATE on the database and on every schema from it and from PUBLIC (freightctl init does so for the database and the public schema)")
 var ErrNotFound = errors.New("not found")
 var ErrConflict = errors.New("idempotency key has different meaning")
 var ErrLimit = errors.New("operation exceeds configured evidence bounds")
@@ -689,13 +706,20 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // echoing database text that could carry private detail.
 func verifyRuntime(ctx context.Context, p *pgxpool.Pool) (string, error) {
 	var err error
-	var unsafe bool
-	err = p.QueryRow(ctx, `SELECT r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member=r.oid) OR EXISTS (SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relowner=r.oid) FROM pg_roles r WHERE rolname=current_user`).Scan(&unsafe)
+	var unsafe, temporary, creates bool
+	err = p.QueryRow(ctx, `SELECT r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member=r.oid) OR EXISTS (SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relowner=r.oid),
+		has_database_privilege(r.oid,current_database(),'TEMPORARY'),`+runtimeCreates+` FROM pg_roles r WHERE rolname=current_user`).Scan(&unsafe, &temporary, &creates)
 	if err != nil {
 		return "database", errors.New("database unavailable")
 	}
 	if unsafe {
 		return "runtime_role", errors.New("runtime database role must be non-owner without elevated privileges or memberships")
+	}
+	if temporary {
+		return "runtime_role", ErrTemporaryTables
+	}
+	if creates {
+		return "runtime_role", ErrRuntimeCreate
 	}
 	var protected int
 	err = p.QueryRow(ctx, `SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1) AND relrowsecurity AND relforcerowsecurity`, domainTables).Scan(&protected)
@@ -783,6 +807,9 @@ func Migrate(ctx context.Context, adminPath, passwordPath string) error {
 	if _, err = tx.Exec(ctx, `REVOKE CREATE ON SCHEMA public FROM PUBLIC; CREATE TABLE IF NOT EXISTS freightctl_schema(version integer PRIMARY KEY, digest text NOT NULL); GRANT SELECT ON freightctl_schema TO freightctl_runtime`); err != nil {
 		return err
 	}
+	if err = revokeShadowing(ctx, tx); err != nil {
+		return err
+	}
 	var latest int
 	if err = tx.QueryRow(ctx, `SELECT coalesce(max(version),0) FROM freightctl_schema`).Scan(&latest); err != nil {
 		return err
@@ -812,6 +839,39 @@ func Migrate(ctx context.Context, adminPath, passwordPath string) error {
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// runtimeCreates is true when role r may create schemas in this database
+// or objects in any schema (see ErrRuntimeCreate).
+const runtimeCreates = `(has_database_privilege(r.oid,current_database(),'CREATE') OR EXISTS (SELECT 1 FROM pg_namespace n WHERE has_schema_privilege(r.oid,n.oid,'CREATE')))`
+
+// revokeShadowing takes from every role but the owner the database
+// privileges that would let a runtime session put a look-alike in front of
+// freightctl's tables: TEMPORARY (see ErrTemporaryTables) and CREATE on the
+// database and the public schema (see ErrRuntimeCreate). It then checks the
+// runtime role holds none of them anywhere. A database's own privileges are
+// not part of a dump, and a new or copied database grants TEMPORARY to every
+// role again, so init runs this every time and restore-hold runs it after a
+// restore.
+func revokeShadowing(ctx context.Context, tx pgx.Tx) error {
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT current_database()`).Scan(&name); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `REVOKE CREATE, TEMPORARY ON DATABASE `+pgx.Identifier{name}.Sanitize()+` FROM PUBLIC, freightctl_runtime; REVOKE CREATE ON SCHEMA public FROM PUBLIC, freightctl_runtime`); err != nil {
+		return err
+	}
+	var temporary, creates bool
+	if err := tx.QueryRow(ctx, `SELECT has_database_privilege(r.oid,current_database(),'TEMPORARY'),`+runtimeCreates+` FROM pg_roles r WHERE rolname='freightctl_runtime'`).Scan(&temporary, &creates); err != nil {
+		return err
+	}
+	if temporary {
+		return ErrTemporaryTables
+	}
+	if creates {
+		return ErrRuntimeCreate
+	}
+	return nil
 }
 
 func Provision(ctx context.Context, adminPath, tenant, partner, tokenPath string) error {

@@ -140,20 +140,10 @@ func TestScheduledDeliveryRestoredFromBackupDoesNotSendASecondCopy(t *testing.T)
 	if e = os.WriteFile(restoredRef, []byte(u.String()), 0o600); e != nil {
 		t.Fatal(e)
 	}
-	db, e := store.Open(f.ctx, restoredRef)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(db.Pool.Close)
-	disk, e := custody.Open(custodyCopy)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(func() { disk.Close() })
-	g := &Service{Custody: &custody.Service{DB: db, Disk: disk, MaxFile: f.s.Custody.MaxFile, MaxStored: f.s.Custody.MaxStored, NamespaceMaxEntries: 1000}}
-	// The documented step after any restore, before anything works: the
-	// backup listed nothing in flight, so restore-hold holds nothing and
-	// acknowledges the restored database (migration 179).
+	// The documented step after any restore, before anything starts: the
+	// backup listed nothing in flight, so restore-hold holds nothing, takes
+	// back the temporary-table privilege a restored database grants every
+	// role, and acknowledges the restored database (migration 179).
 	adminSecret, e := secure.ReadSecret(f.adminPath, 4096)
 	if e != nil {
 		t.Fatal(e)
@@ -171,6 +161,17 @@ func TestScheduledDeliveryRestoredFromBackupDoesNotSendASecondCopy(t *testing.T)
 	if held, e := store.HoldAfterRestore(f.ctx, restoredAdmin); e != nil || held.Held != 0 || !held.Restored {
 		t.Fatalf("restore-hold on the restored database: %+v %v", held, e)
 	}
+	db, e := store.Open(f.ctx, restoredRef)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(db.Pool.Close)
+	disk, e := custody.Open(custodyCopy)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { disk.Close() })
+	g := &Service{Custody: &custody.Service{DB: db, Disk: disk, MaxFile: f.s.Custody.MaxFile, MaxStored: f.s.Custody.MaxStored, NamespaceMaxEntries: 1000}}
 
 	// The restored schedule is due again and runs again.
 	again, e := g.TickSchedule(f.ctx, f.scope, schedule.ID, schedule.Version, "tick-after-restore", ScheduleTickRequest{Limit: 1})

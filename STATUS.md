@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F936](docs/qualification/evidence/F936-runtime-shadowing.json)
+stops runtime sessions from creating look-alike tables.
+
 [F935](docs/qualification/evidence/F935-restore-acknowledgement.json)
 refuses deliveries in a restored database until restore-hold runs.
 

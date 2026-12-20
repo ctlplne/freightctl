@@ -61,6 +61,11 @@ func HoldAfterRestore(ctx context.Context, adminPath string) (*RestoreHold, erro
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815033)`); err != nil {
 		return nil, err
 	}
+	// A restored database grants TEMPORARY to every role again; take it back
+	// before any runtime process starts (see ErrTemporaryTables).
+	if err = revokeShadowing(ctx, tx); err != nil {
+		return nil, err
+	}
 	type held struct {
 		tenant, partner, actor string
 		d                      Delivery

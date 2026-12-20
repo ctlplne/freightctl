@@ -104,7 +104,10 @@ refuses every new delivery attempt with `restore_not_acknowledged` (409
 over HTTPS; the CLI names `restore-hold`). Drafts, status, releases and
 cancellations still work. `restore-hold` reports `"restored": true`, holds
 what was in flight and records the new identity, which acknowledges the
-restore; running `init` again does not. A database copied with
+restore; running `init` again does not. A dump also carries no
+database-level privileges, so a restored database lets every role create
+temporary tables again and the runtime refuses to start there (`/readyz`
+says `runtime_role`) until `restore-hold` or `init` takes that back. A database copied with
 `CREATE DATABASE ... TEMPLATE` counts as restored too. Only these logical
 copies are detected. A physical restore (a base backup replayed from WAL)
 and a promoted replica keep every identity, so after a physical restore run

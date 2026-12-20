@@ -87,7 +87,7 @@ func TestRetentionRestoreDrillReappliesTheLedger(t *testing.T) {
 		})
 	}
 	adminA, runtimeA := refsFor(original)
-	_, runtimeB := refsFor(restored)
+	adminB, runtimeB := refsFor(restored)
 	if err = store.Migrate(ctx, adminA, filepath.Join(filepath.Dir(adminRef), "pg-runtime-password")); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,13 @@ func TestRetentionRestoreDrillReappliesTheLedger(t *testing.T) {
 	}
 	restoredStorage := filepath.Join(dir, "custody-restored")
 	copyTree(t, backupStorage, restoredStorage)
-	rdb, err := store.Open(ctx, runtimeB) // the full startup gate: roles, forced RLS, migration ledger
+	// The documented step after any restore: hold in-flight deliveries (none
+	// here), take back the temporary-table privilege the restored database
+	// grants every role, and acknowledge the restore.
+	if held, err := store.HoldAfterRestore(ctx, adminB); err != nil || held.Held != 0 || !held.Restored {
+		t.Fatalf("restore-hold: %+v %v", held, err)
+	}
+	rdb, err := store.Open(ctx, runtimeB) // the full startup gate: roles, temporary tables, forced RLS, migration ledger
 	if err != nil {
 		t.Fatalf("restored database failed the runtime gate: %v", err)
 	}

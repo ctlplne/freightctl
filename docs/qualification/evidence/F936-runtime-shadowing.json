@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "F936",
+  "observed_at": "2026-12-20",
+  "base_candidate": "5e4f9050",
+  "qualification_claim": false,
+  "scope": "GOAL §10–12 and AGENTS.md row-level security with non-owner runtime roles: a runtime session cannot put a look-alike table in front of the tables freightctl's guard triggers read.",
+  "first_failures": [
+    "The runtime role could create temporary tables in every freightctl database: PostgreSQL grants TEMPORARY to PUBLIC by default, and on the development database has_database_privilege(freightctl_runtime, freightctl, TEMPORARY) was true. The guard trigger functions name their tables without a schema and run with the session's search path, and a session's temporary tables are searched first, so a temporary look-alike of events would be read instead of the real ledger.",
+    "The startup gate and readiness checked superuser, bypass-RLS, ownership and memberships, but not create rights: a runtime role an operator gave CREATE on the database, the public schema or a \"$user\" schema named after it (the first search-path entry) would also have been accepted. The test shows that look-alike resolving first once such a schema exists.",
+    "A first focused run was stopped by hand when the slice widened from TEMPORARY to CREATE; the one test database it left behind (task-owned) was dropped.",
+    "In the workflow subset, TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes failed: the worker cut off from PostgreSQL printed a bare 'unexpected EOF' instead of the lost-connection explanation; four reruns on this code failed three times (bare 'unexpected EOF' or 'connection reset by peer') while another project's tests loaded the machine. The cause is outside this slice: pgx returns the socket's own error, unwrapped, when a connection breaks while it waits for an answer, and IsDatabaseUnreachable accepts only errors pgx wrapped, so the outcome depends on whether the cut is noticed while sending or receiving (it passed in F935's full run). It also makes HTTPS answer an internal error instead of 503 database_unavailable for such a loss. F937 fixes the classification; the worker's other checks (it stopped writing and published nothing) passed before the explanation check."
+  ],
+  "contract": "init (every run) and restore-hold revoke CREATE and TEMPORARY on the current database and CREATE on public from PUBLIC and freightctl_runtime, then verify the runtime role holds TEMPORARY nowhere and CREATE on no database or schema, refusing with ErrTemporaryTables or ErrRuntimeCreate otherwise (the administrator reference must own the database or be a superuser; CREATE on another schema must be revoked by the administrator). The runtime startup gate and /readyz refuse such a role as runtime_role with the specific reason. No migration: database privileges are not part of a dump and a new or copied database grants TEMPORARY to every role again, so they are re-applied by init and restore-hold rather than recorded once.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179 with init re-run; stock pg_dump and pg_restore 16.15 in the task container; task-owned stock OpenSSH sshd on loopback. No inference.",
+    "journey": "TestRuntimeSessionsCannotShadowTablesWithTemporaryOnes: after init a runtime session is refused (42501) creating a temporary events table, a freightctl_runtime schema and a table in public; for TEMPORARY granted to PUBLIC or to the runtime, and CREATE on the database or on public, readiness names runtime_role with the specific error, a new runtime process is refused at its startup gate, and init or restore-hold takes the privilege back; a writable \"$user\" schema lets the look-alike resolve first, readiness and init refuse until the administrator drops it. TestRestoredDatabaseRefusesDeliveriesUntilRestoreHold now shows the runtime refused on a freshly restored database (ErrTemporaryTables) until init.",
+    "regression": "The whole internal/store integration package, the restore, retention drill, exit, estate, activity, exchange and processing CLI journeys, the readiness, held-release, cancel and route-wide stranger HTTPS tests, a workflow subset whose fixtures clone databases and start CLI processes on them (except the cut-off explanation check above, a pre-existing classification gap fixed in F937), and CLI, store, delivery, API, architecture and workflow unit tests pass.",
+    "red": "Without the revoke in init, the runtime creates the temporary look-alike after init; without the TEMPORARY gate, readiness stays ready after TEMPORARY is granted to PUBLIC; without the CREATE gate, readiness stays ready after CREATE on the database is granted to the runtime. Each fails the journey.",
+    "log": {
+      "sha256": "158a05a8d34aa675e636936fd1a17e35f9514de1dcf98f3f68f5976947b57d4a",
+      "bytes": 48192
+    },
+    "cutoff_reruns_log": {
+      "sha256": "7e2d18afedb478642fc61df59797d80b2f557aaa010e1c2b6780abc36bc740f6",
+      "bytes": 1370
+    },
+    "red_logs": {
+      "no_revoke": {
+        "sha256": "f73abd7d2081b0228b6e88bc8786dfe452c95f1e8135ff00cf340656c1ee8c90",
+        "bytes": 419
+      },
+      "no_temporary_gate": {
+        "sha256": "c7205ec847b2fd1c6ca26bb7d3d90138bc086f6c996b767f8813b7ca6ee395fe",
+        "bytes": 370
+      },
+      "no_create_gate": {
+        "sha256": "3f85cf0c49ff2e62559d1bdb57f131411bc03ffe22a0ca1e525662cdbc535444",
+        "bytes": 379
+      }
+    }
+  },
+  "limits": "The guard functions still resolve names through the session's search path; with no create rights anywhere a runtime session cannot add a look-alike, but a role the administrator lets create (other schemas, later grants) is caught only at startup and by readiness, not per statement. Schema-qualifying every guard function remains a deeper fix. Upgraded installations need init re-run before the runtime starts, as every upgrade already does."
+}

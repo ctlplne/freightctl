@@ -24,11 +24,12 @@ import (
 // TestRestoredDatabaseRefusesDeliveriesUntilRestoreHold backs up a clean
 // installation with a queued delivery (stock pg_dump and a copy of its
 // custody folder that keeps modes), restores it with stock pg_restore into
-// a new database, and starts work there without the restore step: the
-// delivery guard refuses every new attempt (restore_not_acknowledged), for
-// the restored delivery and for one approved after the restore, and the
-// task-owned stock OpenSSH receiver gets nothing. Running init (migrations)
-// again does not acknowledge the restore. restore-hold holds both,
+// a new database. The runtime first refuses to start there (the restored
+// database lets every role create temporary tables again) until init runs;
+// init does not acknowledge the restore, so work without the restore step
+// is refused by the delivery guard (restore_not_acknowledged), for the
+// restored delivery and for one approved after the restore, and the
+// task-owned stock OpenSSH receiver gets nothing. restore-hold holds both,
 // reports the database as restored and acknowledges it; once their owner
 // releases one, it is delivered.
 func TestRestoredDatabaseRefusesDeliveriesUntilRestoreHold(t *testing.T) {
@@ -135,6 +136,19 @@ func TestRestoredDatabaseRefusesDeliveriesUntilRestoreHold(t *testing.T) {
 		}
 		refs[name] = path
 	}
+	// A dump carries no database-level privileges, so the restored database
+	// lets every role create temporary tables again: the runtime's startup
+	// gate refuses it until init (or restore-hold) takes that back.
+	if early, err := store.Open(ctx, refs["runtime"]); !errors.Is(err, store.ErrTemporaryTables) {
+		if early != nil {
+			early.Pool.Close()
+		}
+		t.Fatal("the runtime started on a freshly restored database", err)
+	}
+	// init, as after any upgrade: it does not acknowledge the restore.
+	if err = store.Migrate(ctx, refs["admin"], filepath.Join(filepath.Dir(adminRef), "pg-runtime-password")); err != nil {
+		t.Fatal("init on the restored database", err)
+	}
 	db, err := store.Open(ctx, refs["runtime"])
 	if err != nil {
 		t.Fatal(err)
@@ -147,12 +161,9 @@ func TestRestoredDatabaseRefusesDeliveriesUntilRestoreHold(t *testing.T) {
 	defer disk.Close()
 	engine := &delivery.Service{Custody: &custody.Service{DB: db, Disk: disk, MaxFile: 8 << 20, MaxStored: 64 << 20}}
 
-	// Work without the restore step is refused; so is a delivery approved
-	// after the restore, and migrating again does not acknowledge it.
+	// Work without the restore step is refused, also for a delivery approved
+	// after the restore.
 	later := queue(engine, "later.csv")
-	if err = store.Migrate(ctx, refs["admin"], filepath.Join(filepath.Dir(adminRef), "pg-runtime-password")); err != nil {
-		t.Fatal("init on the restored database", err)
-	}
 	for _, d := range []*store.Delivery{backedUp, later} {
 		if _, err = engine.Work(ctx, in.scope, d.ID); !errors.Is(err, store.ErrRestoreUnacknowledged) {
 			t.Fatalf("work on %s before restore-hold: %v", d.ID, err)

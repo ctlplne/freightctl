@@ -409,7 +409,31 @@ Find files by name with `namespace-search --path /inbox --query invoice` or `GET
 
 ## Liveness and readiness
 
-`GET /healthz` is liveness: it only says the process is running. `GET /readyz` is readiness: it asks whether the things a transfer needs answer right now. It reruns the startup gate against PostgreSQL within two seconds: reachable database, a runtime role without superuser, bypass-RLS or ownership powers, forced row security on every domain table, the exact migration ledger digests, and writer isolation. It also checks that the custody storage root still carries the identity this process opened. It does not write a probe file into custody. A `200` returns `"status":"ready"` with each check `ready`. A failure returns `503` with `"status":"not_ready"`. The failed check reads `not_ready`; checks after a failed database step read `not_checked` instead of implying they passed. Database error text is never echoed. Only one probe runs at a time; an overlapping probe gets `503 readiness_probe_busy`, so readiness polling cannot crowd out transfers. `audit_signing` reports whether a signing key is configured; it does not affect readiness. `transfer_readiness` stays `not-qualified`: a ready answer means local dependencies responded, not that a partner transfer will complete. Only a real peer and its receipt show that.
+Why the runtime may not create anything: PostgreSQL looks for a table name
+written without a schema in the session's own temporary tables first, then
+along the session's search path. freightctl's sessions set it to `public`,
+but any session may set its own, for example to the default
+`"$user", public`, where `"$user"` is a schema named after the role. The guard triggers name their tables that way, so a
+runtime session that could `CREATE TEMP TABLE events(...)`, or create a
+`freightctl_runtime` schema with an `events` table in it, would have them
+read its look-alike rows instead of the real ledger, like a forged page
+slipped in front of the book a clerk checks. freightctl never creates
+anything at run time, so `init` takes `TEMPORARY` and `CREATE` on the
+database and `CREATE` on `public` from every role but the owner on every
+run, `restore-hold` does the same after a restore (a database's own
+privileges are not in a dump, and a new or copied database grants
+`TEMPORARY` to every role again), and the startup gate refuses a runtime
+role that may still create temporary tables (`ErrTemporaryTables`) or
+schemas or objects anywhere (`ErrRuntimeCreate`); `init` refuses too when
+a grant it cannot take back, such as `CREATE` on another schema, remains.
+The administrator reference must own the database or be a superuser.
+`TestRuntimeSessionsCannotShadowTablesWithTemporaryOnes` shows each attempt
+refused (`42501`), the look-alike resolving first once an operator gives the
+runtime a `"$user"` schema, and the gate and readiness naming
+`runtime_role` until `init`, `restore-hold` or the administrator takes the
+privilege back.
+
+`GET /healthz` is liveness: it only says the process is running. `GET /readyz` is readiness: it asks whether the things a transfer needs answer right now. It reruns the startup gate against PostgreSQL within two seconds: reachable database, a runtime role without superuser, bypass-RLS or ownership powers and unable to create temporary tables, schemas or objects, forced row security on every domain table, the exact migration ledger digests, and writer isolation. It also checks that the custody storage root still carries the identity this process opened. It does not write a probe file into custody. A `200` returns `"status":"ready"` with each check `ready`. A failure returns `503` with `"status":"not_ready"`. The failed check reads `not_ready`; checks after a failed database step read `not_checked` instead of implying they passed. Database error text is never echoed. Only one probe runs at a time; an overlapping probe gets `503 readiness_probe_busy`, so readiness polling cannot crowd out transfers. `audit_signing` reports whether a signing key is configured; it does not affect readiness. `transfer_readiness` stays `not-qualified`: a ready answer means local dependencies responded, not that a partner transfer will complete. Only a real peer and its receipt show that.
 
 ## Transfer canary
 
