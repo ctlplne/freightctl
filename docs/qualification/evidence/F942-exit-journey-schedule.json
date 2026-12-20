@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F942",
+  "observed_at": "2026-12-20",
+  "base_candidate": "91bc9376",
+  "qualification_claim": false,
+  "scope": "GOAL §7 and §15 cutover and exit, §8 scheduled operation, J12: a schedule leaves with the workspace and runs in the destination.",
+  "first_failures": [
+    "F929's whole exit journey moved and ran a workflow, but no schedule: J12 named schedules in the journey as still owed, although estate-export carries them and estate-restore restores them after their workflow's approval.",
+    "A first version scheduled the occurrence 45 seconds ahead and waited for it in the destination, a margin a slow runner could outlast; activation takes the next time from the calendar's start and missed occurrences are caught up within the deadline, so the journey now schedules it 5 seconds ahead and activates it only after that time has passed."
+  ],
+  "contract": "No product change. The source's active schedule (its folder's CSV files, one occurrence) travels in the estate; the first estate-restore reports it waiting for its workflow's approval in the destination, the same estate-restore run again after that approval restores it as a draft bound to the destination workflow with the destination actor's authority, and once activated (after its time) a tick starts one run that delivers the restored file.",
+  "focused_green": {
+    "environment": "Development Mac; two clean installations in real PostgreSQL 16.15 at schema 179; task-owned stock OpenSSH sshd on loopback. No inference.",
+    "journey": "TestExitJourneyMovesAWorkspaceToACleanInstallation (twice): the first restore reports the schedule waiting with 'approve workflow <destination workflow>'; after the destination approves and runs the workflow, the second restore reports nothing waiting or refused and the schedule restored as a draft; activated a second past its time on PostgreSQL's clock, one tick starts one run, which succeeds; the stock receiver then holds four copies with identical bytes and its last two sessions used the destination's own key. The journey record gains the step's time (about 3 s).",
+    "regression": "The journey's earlier steps (estate, file bundles with history, receipts, run histories, segmented audit export, restore, files with owners, partner registration, workflow delivery) pass unchanged.",
+    "red": "With estate-restore not binding the schedule to the destination workflow, the second restore refuses the schedule and the journey fails.",
+    "log": {
+      "sha256": "54d726eb2b0dc42c96e66964b8f6e7509e013c3088563cb5ffa9b39a75845eec",
+      "bytes": 4883
+    },
+    "red_log": {
+      "sha256": "ea8ca34698f2046670cd6b551f41c1cee4b952fef339d4c7fb544962549fd18d",
+      "bytes": 2444
+    },
+    "first_run_log": {
+      "sha256": "7027858e97e221d61d168ebdbf60934227efd4c9cb0e61190cc5ac799a02563c",
+      "bytes": 2470
+    }
+  },
+  "limits": "Assisted automated run on one machine, not independent adoption. One occurrence and one file; calendars across a civil-time transition move unchanged as checked by qualifyPortableScheduleDraft (portable_schedule_integration_test.go), but are not run here."
+}

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/calendar"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
@@ -128,7 +129,8 @@ func (in *exitInstallation) selectors() []string {
 // first-run plan and setup) does ordinary work: an account and a registered
 // partner, folders and files with an account's own private file, a
 // connection to a task-owned stock OpenSSH receiver, an approved delivery
-// workflow that ran, and a direct delivery. Its operator then leaves with
+// workflow that ran, an active schedule for it, and a direct delivery. Its
+// operator then leaves with
 // the ordinary exit commands: the estate, file bundles with history, the
 // delivery receipts, the run histories and a segmented signed audit export,
 // each checked with stock tools (tar, SHA-256, estate-verify and stock
@@ -136,8 +138,11 @@ func (in *exitInstallation) selectors() []string {
 // installation restores the estate and the files with their owners, keeps
 // the receipts and histories as evidence, approves the restored workflow
 // and runs it: the same stock receiver gets the same bytes, signed in with
-// the destination's own new client key. Each step's time is recorded in a
-// protected journey record.
+// the destination's own new client key. The schedule waits for that
+// approval; the same estate-restore run again then restores it, and once
+// activated it runs at its time and sends the bytes once more, again with
+// the destination's key. Each step's time is recorded in a protected
+// journey record.
 func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	ctx := context.Background()
 	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
@@ -158,6 +163,7 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		steps = append(steps, stepRecord{Name: name, Seconds: time.Since(start).Seconds()})
 	}
 	artifacts := map[string]any{}
+	var scheduleDue time.Time
 	digestFile := func(path string) string {
 		t.Helper()
 		data, err := os.ReadFile(path)
@@ -271,6 +277,35 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		}
 		if worked, err := source.flows.Work(ctx, source.scope, sourceRun.ID, "exit-work"); err != nil || worked.Status == nil || worked.Status.Run.State != "succeeded" {
 			t.Fatal("the source workflow run", err)
+		}
+		// An active schedule that sends the folder's CSV files once, a few
+		// seconds from now. The source never ticks it. Activation takes the
+		// next time from the calendar's start, and missed occurrences are
+		// caught up within the ten-minute deadline, so however long the exit
+		// takes, the destination runs that occurrence when it ticks.
+		identity, err := source.db.Identity(ctx, source.scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scheduleDue = time.Now().UTC().Truncate(time.Second).Add(5 * time.Second)
+		selection := workflow.ScheduleSelection{Name: "Nightly settlement", Workflow: workflow.Reference{ID: wf.ID, Version: wf.Version, Hash: wf.Hash},
+			Source: workflow.ScheduleSourceSelection{Directory: "/payroll", Pattern: "*.csv"},
+			Calendar: calendar.Selection{Zone: "UTC", Start: scheduleDue, End: scheduleDue.Add(time.Minute), Times: []string{scheduleDue.Format("15:04:05")},
+				Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Holidays: []string{}, Gap: "skip", Fold: "both"},
+			Missed: "all", CatchUp: 4, MaxActive: 4, MaxFiles: 2, Deadline: 600, Grace: 1, ExpectedAuthority: identity.AuthorityRevision}
+		preview, err := source.flows.PreviewSchedule(ctx, source.scope, selection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		drafted, err = source.flows.DraftSchedule(ctx, source.scope, "exit-schedule", workflow.ScheduleDraftRequest{Selection: selection, Hash: preview.Hash})
+		var schedule workflow.ScheduleResource
+		if err != nil || json.Unmarshal(drafted.Resource, &schedule) != nil {
+			t.Fatal("the source schedule draft", err)
+		}
+		activated, err := source.flows.ControlSchedule(ctx, source.scope, schedule.Schedule.ID, schedule.Schedule.Version, "activate", "exit-schedule-activate",
+			workflow.Decision{Hash: schedule.Schedule.Hash, Revision: schedule.Schedule.Revision})
+		if err != nil || json.Unmarshal(activated.Resource, &schedule) != nil || schedule.Schedule.State != "active" {
+			t.Fatal("the source schedule activation", err)
 		}
 		deliveries := &delivery.Service{Custody: source.custody}
 		direct, err := deliveries.Create(ctx, source.scope, "exit-direct", delivery.Request{FileID: file.ID, Address: receiver.address, User: receiver.user, Directory: receiver.inbox,
@@ -442,6 +477,19 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		if restored.Counts["refused"] != 0 || restoredWorkflow.ID == "" {
 			t.Fatalf("estate-restore did not restore the workflow: %s", out.Bytes())
 		}
+		// The schedule waits for its workflow's approval in the destination.
+		waiting := 0
+		for _, m := range restored.Members {
+			if m.Kind == "schedule" {
+				if m.Outcome != "waiting" || !strings.Contains(m.Detail, "approve workflow "+restoredWorkflow.ID) {
+					t.Fatalf("the schedule before its workflow's approval: %+v", m)
+				}
+				waiting++
+			}
+		}
+		if waiting != 1 {
+			t.Fatalf("the estate carried %d schedules, want 1: %s", waiting, out.Bytes())
+		}
 		var keep bytes.Buffer
 		for _, archive := range []string{receipts, histories} {
 			sha := digestFile(archive)
@@ -505,9 +553,57 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 			t.Fatal("the destination's workflow run", err)
 		}
 	})
+	step("the restored schedule, restored again after its workflow's approval and activated, runs at its time", func() {
+		var out bytes.Buffer
+		if err := runEstateRestore(append(destination.selectors(), "-input", estate, "-bindings-file", bindings), &out); err != nil {
+			t.Fatalf("estate-restore after the workflow's approval: %v %s", err, out.Bytes())
+		}
+		var again estateRestoreReport
+		if err := json.Unmarshal(out.Bytes(), &again); err != nil || again.Counts["refused"] != 0 || again.Counts["waiting"] != 0 {
+			t.Fatalf("estate-restore after the workflow's approval: %v %s", err, out.Bytes())
+		}
+		var restoredSchedule workflow.Reference
+		for _, m := range again.Members {
+			if m.Kind == "schedule" && m.Outcome == "restored" && m.Destination != nil {
+				restoredSchedule = *m.Destination
+			}
+		}
+		view, err := destination.flows.ScheduleStatus(ctx, destination.scope, restoredSchedule.ID, restoredSchedule.Version)
+		if err != nil || view.Schedule == nil || view.Schedule.State != "draft" {
+			t.Fatal("the restored schedule", restoredSchedule, err)
+		}
+		// Activated only after its time has passed on PostgreSQL's clock, as on
+		// a slow exit: the occurrence still runs.
+		for deadline := time.Now().Add(90 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+			var passed bool
+			if err := destination.db.Pool.QueryRow(ctx, `SELECT clock_timestamp()>=$1`, scheduleDue.Add(time.Second)).Scan(&passed); err != nil {
+				t.Fatal(err)
+			}
+			if passed {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the schedule's time never passed on PostgreSQL's clock")
+			}
+		}
+		activated, err := destination.flows.ControlSchedule(ctx, destination.scope, restoredSchedule.ID, restoredSchedule.Version, "activate", "exit-destination-schedule-activate",
+			workflow.Decision{Hash: view.Schedule.Hash, Revision: view.Schedule.Revision})
+		var active workflow.ScheduleResource
+		if err != nil || json.Unmarshal(activated.Resource, &active) != nil || active.Schedule.State != "active" {
+			t.Fatal("the destination's schedule activation", err)
+		}
+		ticked, err := destination.flows.TickSchedule(ctx, destination.scope, restoredSchedule.ID, restoredSchedule.Version, "exit-destination-tick", workflow.ScheduleTickRequest{Limit: 1})
+		var tick workflow.ScheduleTickResult
+		if err != nil || json.Unmarshal(ticked.Resource, &tick) != nil || len(tick.RunIDs) != 1 {
+			t.Fatalf("the destination's schedule tick: %v %+v", err, tick)
+		}
+		if worked, err := destination.flows.Work(ctx, destination.scope, tick.RunIDs[0], "exit-destination-scheduled-work"); err != nil || worked.Status == nil || worked.Status.Run.State != "succeeded" {
+			t.Fatal("the destination's scheduled run", err)
+		}
+	})
 	got := arrived()
-	if len(got) != 3 {
-		t.Fatalf("the stock receiver holds %d files, want 3", len(got))
+	if len(got) != 4 {
+		t.Fatalf("the stock receiver holds %d files, want 4", len(got))
 	}
 	for name, data := range got {
 		if !bytes.Equal(data, settlement) {
@@ -515,8 +611,8 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		}
 	}
 	keys := receiver.acceptedKeys(t)
-	if destinationFingerprint := fingerprint(t, ctx, destinationKeyPub); len(keys) != 3 || keys[2] != destinationFingerprint {
-		t.Fatalf("the last session was not the destination's own key: %v", keys)
+	if destinationFingerprint := fingerprint(t, ctx, destinationKeyPub); len(keys) != 4 || keys[2] != destinationFingerprint || keys[3] != destinationFingerprint {
+		t.Fatalf("the destination's sessions did not use its own key: %v", keys)
 	}
 
 	record := map[string]any{"journey": "J12", "kind": "assisted local journey (automated); not independent adoption", "observed_at": time.Now().UTC().Format(time.RFC3339),

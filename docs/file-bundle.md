@@ -999,8 +999,12 @@ first-run plan and setup), a source that delivered a file to a task-owned
 stock OpenSSH receiver by workflow and directly, every exit artifact
 checked with stock tools, and a destination whose restored workflow,
 approved there, delivers the restored file's exact bytes to the same
-receiver signed in with the destination's own new key. It records each
-step's time. It is an assisted, automated run on one machine, not an
+receiver signed in with the destination's own new key. The source's
+active schedule comes back waiting for that approval; running the same
+`estate-restore` again restores it, and activated in the destination only
+after its time has passed, it still runs that occurrence (missed runs are
+caught up within its deadline) and delivers the bytes once more with the
+destination's key. It records each step's time. It is an assisted, automated run on one machine, not an
 independent operator's adoption.
 
 ## Preserve evidence of an artifact exchange
