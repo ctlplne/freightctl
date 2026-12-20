@@ -3,6 +3,7 @@ import { Api } from "./api";
 import { operationKey } from "./crypto";
 import { uuid, type Session } from "./types";
 import { ApprovalConfirm, approvalPost } from "./onboarding-approvals";
+import { BulkHeldDeliveries } from "./delivery-bulk";
 import {
   asDispatchPolicy,
   asDispatchPolicyResult,
@@ -722,6 +723,7 @@ export function OutboundDispatchApprovals({
     [deliveries, setDeliveries] = useState<DeliveryPage | null>(null),
     [deliveryAfter, setDeliveryAfter] = useState(""),
     [deliveryState, setDeliveryState] = useState(""),
+    [heldSelected, setHeldSelected] = useState<ReadonlySet<string>>(new Set()),
     [view, setView] = useState<DispatchView | null>(null),
     [acks, setAcks] = useState<PeSITAcknowledgement[] | null>(null),
     [reviewer, setReviewer] = useState(""),
@@ -810,7 +812,10 @@ export function OutboundDispatchApprovals({
         (v) => asDeliveryPage(v, deliveryAfter, limit, deliveryState),
       )
       .then((p) => {
-        if (!c.signal.aborted) setDeliveries(p);
+        if (c.signal.aborted) return;
+        setDeliveries(p);
+        // A new page starts with nothing selected.
+        setHeldSelected(new Set());
       })
       .catch((e) => {
         if (!c.signal.aborted) onError(e);
@@ -1136,9 +1141,29 @@ export function OutboundDispatchApprovals({
                         </>
                       )}
                     </td>
-                    <td>{d.state}</td>
+                    <td>
+                      {d.state}
+                      {d.held_after_restore ? " (held after a restore)" : ""}
+                    </td>
                     <td>{d.changed_at}</td>
                     <td>
+                      {d.held_after_restore && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            aria-label={`Select held delivery ${d.id}`}
+                            checked={heldSelected.has(d.id)}
+                            onChange={(e) => {
+                              const next = new Set(heldSelected);
+                              if (e.target.checked) next.add(d.id);
+                              else next.delete(d.id);
+                              setHeldSelected(next);
+                            }}
+                          />{" "}
+                          Select
+                        </label>
+                      )}{" "}
                       <button
                         disabled={busy}
                         aria-label={`Inspect delivery ${d.id}`}
@@ -1154,6 +1179,18 @@ export function OutboundDispatchApprovals({
                 ))}
               </tbody>
             </table>
+          )}
+          {deliveries && (
+            <BulkHeldDeliveries
+              api={api}
+              selected={deliveries.deliveries.filter((d) => heldSelected.has(d.id))}
+              onClear={() => setHeldSelected(new Set())}
+              onDone={(n) => {
+                setNotice(n);
+                setHeldSelected(new Set());
+                setReload((r) => r + 1);
+              }}
+            />
           )}
           {deliveries?.blocked_by_access_change && (
             <p>

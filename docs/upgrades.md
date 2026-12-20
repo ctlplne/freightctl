@@ -94,7 +94,7 @@ after a restore and offers **Review releasing this delivery** and **Review
 cancelling this delivery**. Migration 178
 allows exactly these two ways out of the hold and nothing else, so a
 delivery blocked for any other reason cannot be released this way, even
-by a changed program.
+by a changed program. In the browser, **Approvals** lists the held deliveries as "blocked (held after a restore)"; select several and choose **Review releasing** or **Review cancelling** to decide them together, each still by its own release or cancellation.
 
 Forgetting the hold is not possible either. Migration 179 records the
 database's own identity (its OID). A dump restored into a new database

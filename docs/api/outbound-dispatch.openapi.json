@@ -21,6 +21,26 @@
           "type": "string"
         }
       },
+      "deliveryState": {
+        "description": "Only deliveries in this state, such as blocked for those a restore held; every state when absent",
+        "in": "query",
+        "name": "state",
+        "required": false,
+        "schema": {
+          "enum": [
+            "draft",
+            "queued",
+            "staging",
+            "publishing",
+            "retry",
+            "succeeded",
+            "ambiguous",
+            "blocked",
+            "cancelled"
+          ],
+          "type": "string"
+        }
+      },
       "key": {
         "description": "Stable command key. The same key and body returns the original result.",
         "in": "header",
@@ -69,26 +89,6 @@
         "schema": {
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "type": "string"
-        }
-      },
-      "deliveryState": {
-        "description": "Only deliveries in this state, such as blocked for those a restore held; every state when absent",
-        "in": "query",
-        "name": "state",
-        "required": false,
-        "schema": {
-          "type": "string",
-          "enum": [
-            "draft",
-            "queued",
-            "staging",
-            "publishing",
-            "retry",
-            "succeeded",
-            "ambiguous",
-            "blocked",
-            "cancelled"
-          ]
         }
       }
     },
@@ -1516,6 +1516,9 @@
                   ],
                   "type": "object"
                 },
+                "held_after_restore": {
+                  "type": "boolean"
+                },
                 "id": {
                   "type": "string"
                 },
@@ -1562,7 +1565,8 @@
                 "attempts",
                 "changed_at",
                 "source",
-                "effect"
+                "effect",
+                "held_after_restore"
               ],
               "type": "object"
             },

@@ -458,6 +458,8 @@ export interface DeliveryListItem {
   changed_at: string;
   source: TestDefinition["file"];
   effect: DispatchEffect;
+  // Blocked because restore-hold stopped it after a restore from backup.
+  held_after_restore: boolean;
 }
 export interface DeliveryPage {
   deliveries: DeliveryListItem[];
@@ -2797,7 +2799,13 @@ export function asDeliveryPage(
     // names the server's key files) is refused, not quietly ignored.
     if (
       Object.keys(d).sort().join(",") !==
-      "attempts,changed_at,definition_hash,effect,id,revision,source,state"
+      "attempts,changed_at,definition_hash,effect,held_after_restore,id,revision,source,state"
+    )
+      bad();
+    // Held only while blocked, and said in exactly a boolean.
+    if (
+      typeof d.held_after_restore !== "boolean" ||
+      (d.held_after_restore && d.state !== "blocked")
     )
       bad();
     const deliveryID = id(d, "id"),
@@ -2820,6 +2828,7 @@ export function asDeliveryPage(
       changed_at: changed,
       source: source(d.source),
       effect: effect(d.effect, deliveryID),
+      held_after_restore: d.held_after_restore as boolean,
     };
   });
   let previous = after;

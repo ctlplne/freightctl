@@ -65,6 +65,17 @@ func TestReleaseHeldDeliveryOverHTTPS(t *testing.T) {
 	if held, err := store.HoldAfterRestore(ctx, refs.Admin); err != nil || held.Held != 2 {
 		t.Fatalf("restore-hold: %+v %v", held, err)
 	}
+	// The list says which blocked deliveries the restore held.
+	_, listed := exchangeAPIRequest(t, server, "GET", prefix+"/outbound-deliveries?state=blocked", nil, map[string]string{"Authorization": "Bearer " + string(admin.Bytes)}, nil, 200)
+	var blocked delivery.DeliveryPage
+	if json.Unmarshal(listed, &blocked) != nil || len(blocked.Deliveries) != 2 {
+		t.Fatalf("blocked deliveries %s", listed)
+	}
+	for _, d := range blocked.Deliveries {
+		if !d.HeldAfterRestore {
+			t.Fatalf("a delivery the restore held is not listed as held: %s", listed)
+		}
+	}
 	status := func(d *store.Delivery) *store.Delivery {
 		t.Helper()
 		now, err := engine.Status(ctx, scope, d.ID)

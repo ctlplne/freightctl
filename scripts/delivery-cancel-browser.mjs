@@ -24,11 +24,12 @@ assert.equal(origin.protocol, "https:");
 assert.equal(origin.hostname, "127.0.0.1");
 const info = await lstat(config.credential);
 assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
-for (const id of [config.delivery, config.ambiguous_delivery, config.held_delivery]) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+assert.equal(config.held_together.length, 2);
+for (const id of [config.delivery, config.ambiguous_delivery, config.held_delivery, ...config.held_together]) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, filtered: false, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, held_released: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, filtered: false, held_cancelled_together: false, inspected: false, queued: false, cancelled: false, control_gone: false, ambiguous_cancelled: false, held_released: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -79,8 +80,8 @@ try {
   await row(config.delivery).waitFor();
   assert.equal(await stateOf(config.delivery), "draft");
   assert.equal(await stateOf(config.ambiguous_delivery), "ambiguous");
-  assert.equal(await stateOf(config.held_delivery), "blocked");
-  assert.equal(await list.getByRole("row").count(), 4);
+  for (const id of [config.held_delivery, ...config.held_together]) assert.equal(await stateOf(id), "blocked (held after a restore)");
+  assert.equal(await list.getByRole("row").count(), 6);
   summary.listed = true;
   await accessible(page, "the list of the administrator's deliveries");
 
@@ -89,13 +90,28 @@ try {
   const filter = approvals.getByRole("combobox", { name: /Show deliveries/ });
   await filter.selectOption("blocked");
   await list.getByRole("row").filter({ hasText: config.delivery }).waitFor({ state: "detached" });
-  assert.equal(await list.getByRole("row").count(), 2);
-  assert.equal(await stateOf(config.held_delivery), "blocked");
+  assert.equal(await list.getByRole("row").count(), 4);
+  assert.equal(await stateOf(config.held_delivery), "blocked (held after a restore)");
   await accessible(page, "the list filtered to blocked deliveries");
   await filter.selectOption("");
   await row(config.delivery).waitFor();
-  assert.equal(await list.getByRole("row").count(), 4);
+  assert.equal(await list.getByRole("row").count(), 6);
   summary.filtered = true;
+
+  summary.phase = "together";
+  // Two held deliveries cancelled together: each is listed in the review,
+  // then cancelled by its own ordinary cancellation.
+  for (const id of config.held_together) await list.getByRole("checkbox", { name: `Select held delivery ${id}` }).check();
+  await approvals.getByRole("button", { name: "Review cancelling 2 held deliveries" }).click();
+  const review = approvals.getByRole("group", { name: /^Cancel 2 held deliveries/ });
+  await review.waitFor();
+  for (const id of config.held_together) await review.getByText(id, { exact: true }).waitFor();
+  await accessible(page, "reviewing two held deliveries cancelled together");
+  await review.getByRole("button", { name: "Cancel 2 held deliveries" }).click();
+  const decisions = approvals.getByRole("list", { name: "Held delivery decisions" });
+  for (const id of config.held_together) assert.match(await decisions.getByRole("listitem").filter({ hasText: id }).innerText(), /: cancelled$/);
+  for (const id of config.held_together) await row(id).getByRole("cell", { name: "cancelled", exact: true }).waitFor();
+  summary.held_cancelled_together = true;
 
   summary.phase = "inspect";
   await list.getByRole("button", { name: `Inspect delivery ${config.delivery}` }).click();

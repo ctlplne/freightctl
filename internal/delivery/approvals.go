@@ -277,6 +277,10 @@ type DeliveryListItem struct {
 	ChangedAt time.Time                    `json:"changed_at"`
 	Source    store.File                   `json:"source"`
 	Effect    store.OutboundDispatchEffect `json:"effect"`
+	// HeldAfterRestore says the delivery is blocked because restore-hold
+	// stopped it after a restore from backup: its owner releases or
+	// cancels it, one at a time or several together.
+	HeldAfterRestore bool `json:"held_after_restore"`
 }
 
 // DeliveryPage is one page of DeliveryListItem in ID order. Next, when set,
@@ -357,7 +361,7 @@ func (s *Service) DeliveriesInState(ctx context.Context, scope store.Scope, afte
 			return nil, err
 		}
 		page.Deliveries = append(page.Deliveries, DeliveryListItem{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts,
-			ChangedAt: rows[i].ChangedAt.UTC(), Source: spec.Source, Effect: *effect})
+			ChangedAt: rows[i].ChangedAt.UTC(), Source: spec.Source, Effect: *effect, HeldAfterRestore: heldAfterRestore(d)})
 	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err

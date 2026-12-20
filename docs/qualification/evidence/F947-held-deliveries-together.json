@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F947",
+  "observed_at": "2026-12-20",
+  "base_candidate": "9589e93e",
+  "qualification_claim": false,
+  "scope": "GOAL §16 bulk actions with progress and per-item outcomes, §17 reconciliation after a restore: decide several held deliveries together.",
+  "first_failures": [
+    "After a restore held many deliveries (F932), the browser could release or cancel them only one at a time from each delivery's own view, and the list did not say which blocked deliveries the restore held.",
+    "The first walk run failed in its own locator: a delivery ID also appears in its final path, so a text match found two elements; the walk now matches the ID exactly. Its protected log is kept."
+  ],
+  "contract": "Each delivery list row gains held_after_restore (true only for a blocked delivery restore-hold stopped), in the outbound dispatch contract, the browser's strict decoder (refused unless a boolean, and unless blocked when true) and so in the agent tool's output. The browser shows such a row as 'blocked (held after a restore)' with a Select box; Review releasing or Review cancelling several held deliveries lists every selected one (ID, protocol, receiver, final path) with what the decision means, then sends each delivery's ordinary release or cancellation with the revision and definition hash the list showed, under its own key reused only to retry, and lists per delivery what happened (a refusal in words; the others continue).",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; Brave 159.0.8154.113 with axe. No inference.",
+    "journey": "TestDeliveryCancelNativeBrowser: with three deliveries held by a real restore-hold, the list shows each as held; two are selected, the review lists both, axe passes on it (9 checks in all), and Cancel 2 held deliveries cancels each, which the list then shows cancelled and the database records as cancelled_after_restore; the third is still released alone as before. TestReleaseHeldDeliveryOverHTTPS: GET outbound-deliveries?state=blocked lists both held deliveries with held_after_restore true.",
+    "regression": "The runs walk, the delivery list, cancel and stranger HTTPS tests, the CLI list and restore-hold journeys, the browser unit suite (419 tests, including the held flag's refusals), the 51 contracts with the stock validator, and API, delivery, CLI and architecture unit tests pass.",
+    "red": "With the browser sending a stale revision for each decision, the server refuses both and the walk fails at the together phase.",
+    "log": {
+      "sha256": "73c55c68161e6388b7576caee066e75e9d9b1655d7358cfc3491e3acde50f5f4",
+      "bytes": 2696
+    },
+    "red_log": {
+      "sha256": "d641e938a0af3d89df8c5eeafdce725360444abd4d702393b0b778494d712c3c",
+      "bytes": 343
+    },
+    "first_run_log": {
+      "sha256": "fbc5852ab177459ed7db4f792b462ca328e2e0d30529c46834f09e991609d9f5",
+      "bytes": 343
+    }
+  },
+  "limits": "Held deliveries only; other deliveries are still decided one at a time. Decisions run one after another in the browser, not as one server transaction: each stands on its own, as each single decision does. No CLI or agent bulk command."
+}

@@ -1904,6 +1904,7 @@ test("the delivery list decodes the caller's own rows in ID order and refuses an
         changed_at: "2026-12-20T03:13:10.413738Z",
         source: structuredClone(base.source),
         effect: { ...structuredClone(base.effect), final_path: `/outbox/${id}-settlement.csv` },
+        held_after_restore: false,
         ...extra,
       };
     },
@@ -1937,6 +1938,11 @@ test("the delivery list decodes the caller's own rows in ID order and refuses an
   assert.equal(asDeliveryPage(page([]), "", 2, "ambiguous").deliveries.length, 0);
   assert.throws(() => asDeliveryPage(page([row(1, { state: "blocked" }), row(2)]), "", 2, "blocked"), undefined, "a draft in a blocked page");
   assert.throws(() => asDeliveryPage(page([]), "", 2, "held"), undefined, "an unknown state");
+  // Held after a restore only while blocked, and only as a boolean.
+  assert.equal(asDeliveryPage(page([row(1, { state: "blocked", held_after_restore: true })]), "", 2).deliveries[0].held_after_restore, true);
+  assert.throws(() => asDeliveryPage(page([row(1, { held_after_restore: true })]), "", 2), undefined, "a held draft");
+  assert.throws(() => asDeliveryPage(page([row(1, { held_after_restore: "yes" })]), "", 2), undefined, "a held flag that is not a boolean");
+  assert.throws(() => asDeliveryPage(page([row(1, { held_after_restore: undefined })]), "", 2), undefined, "no held flag");
 });
 
 test("only a delivery held after a restore is released, and it can be cancelled too", () => {

@@ -107,13 +107,26 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 	if _, err = engine.Command(ctx, scope, third.Delivery.ID, "browser-cancel-approve-held", "approve", third.Delivery.DefinitionHash, third.Delivery.Revision); err != nil {
 		t.Fatal(err)
 	}
-	if held, err := store.HoldAfterRestore(ctx, refs.Admin); err != nil || held.Held != 1 {
+	// Two more, held with it, which the walk cancels together.
+	var together []string
+	for _, name := range []string{"held-two.csv", "held-three.csv"} {
+		made, err := engine.Create(ctx, scope, "browser-cancel-create-"+name, delivery.Request{FileID: file.ID, Address: "127.0.0.1:9", User: "receiver", Directory: "/inbox",
+			Filename: name, HostPublicFile: hostPub, KeyFile: key, KeyPublicFile: keyPub})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = engine.Command(ctx, scope, made.Delivery.ID, "browser-cancel-approve-"+name, "approve", made.Delivery.DefinitionHash, made.Delivery.Revision); err != nil {
+			t.Fatal(err)
+		}
+		together = append(together, made.Delivery.ID)
+	}
+	if held, err := store.HoldAfterRestore(ctx, refs.Admin); err != nil || held.Held != 3 {
 		t.Fatalf("restore-hold: %+v %v", held, err)
 	}
 
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": created.Delivery.ID, "ambiguous_delivery": uncertain.ID, "held_delivery": third.Delivery.ID, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": created.Delivery.ID, "ambiguous_delivery": uncertain.ID, "held_delivery": third.Delivery.ID, "held_together": together, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -139,12 +152,13 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		Gone      bool   `json:"control_gone"`
 		Uncertain bool   `json:"ambiguous_cancelled"`
 		Released  bool   `json:"held_released"`
+		Together  bool   `json:"held_cancelled_together"`
 		Axe       int    `json:"accessibility"`
 		External  int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Inspected || !observed.Queued || !observed.Cancelled || !observed.Gone ||
-		!observed.Uncertain || !observed.Released || observed.Axe != 8 || observed.External != 0 {
+		!observed.Uncertain || !observed.Released || !observed.Together || observed.Axe != 9 || observed.External != 0 {
 		t.Fatalf("native delivery cancellation proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	status, err := engine.Status(ctx, scope, created.Delivery.ID)
@@ -169,6 +183,16 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 	}
 	if released, err := engine.Status(ctx, scope, third.Delivery.ID); err != nil || released.State != "queued" || string(released.Observation) != `{"code": "released_after_restore"}` && string(released.Observation) != `{"code":"released_after_restore"}` {
 		t.Fatal("the held delivery is not released", err, released)
+	}
+	// The two cancelled together, each by its own ordinary cancellation.
+	for _, id := range together {
+		ended, err := engine.Status(ctx, scope, id)
+		var why struct {
+			Code string `json:"code"`
+		}
+		if err != nil || ended.State != "cancelled" || json.Unmarshal(ended.Observation, &why) != nil || why.Code != "cancelled_after_restore" {
+			t.Fatal("a delivery cancelled together is not cancelled after the restore", id, err, ended)
+		}
 	}
 	t.Logf("sandboxed %s, Node %s: an administrator found their deliveries listed with their states, inspected the draft SFTP delivery from the list, queued it, reviewed and confirmed its cancellation, and saw it cancelled with the control gone; an ambiguous one was cancelled after a review that says the receiver may already hold the file; one held after a restore was released after a review that asks for the receiver's word; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)
