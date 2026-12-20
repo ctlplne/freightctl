@@ -226,3 +226,24 @@ func TestEstateRunHistoriesComeAfterReceipts(t *testing.T) {
 		t.Fatal("a run history before a receipt was written")
 	}
 }
+
+// Exchange evidence comes after run histories, under its own folder.
+func TestEstateExchangeEvidenceComesLast(t *testing.T) {
+	m, bodies := estateFixture(t)
+	historyBody := []byte(`{"profile":"freightctl-portable-workflow-run-history-v1"}` + "\n")
+	evidenceBody := []byte(`{"profile":"freightctl-portable-exchange-evidence-v1"}` + "\n")
+	history := EstateMember{Name: "workflow-run-histories/88888888-8888-4888-8888-888888888888-v1.json", Kind: "workflow_run_history",
+		Source: json.RawMessage(`{"run_id":"88888888-8888-4888-8888-888888888888"}`), Size: len(historyBody), SHA256: secure.Digest(historyBody)}
+	evidence := EstateMember{Name: "exchange-evidence/99999999-9999-4999-8999-999999999999.json", Kind: "exchange_evidence",
+		Source: json.RawMessage(`{"exchange_id":"99999999-9999-4999-8999-999999999999"}`), Size: len(evidenceBody), SHA256: secure.Digest(evidenceBody)}
+	ordered := m
+	ordered.Members = []EstateMember{m.Members[0], m.Members[1], history, evidence}
+	if _, err := WriteEstate(&bytes.Buffer{}, ordered, [][]byte{bodies[0], bodies[1], historyBody, evidenceBody}); err != nil {
+		t.Fatal(err)
+	}
+	swapped := m
+	swapped.Members = []EstateMember{m.Members[0], m.Members[1], evidence, history}
+	if _, err := WriteEstate(&bytes.Buffer{}, swapped, [][]byte{bodies[0], bodies[1], evidenceBody, historyBody}); !errors.Is(err, ErrEstate) {
+		t.Fatal("exchange evidence before a run history was written")
+	}
+}

@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F931](docs/qualification/evidence/F931-estate-exchange-evidence.json)
+moves a sender's artifact exchange evidence with the estate.
+
 [F930](docs/qualification/evidence/F930-browser-audit-export.json)
 exports signed audit records from the browser.
 

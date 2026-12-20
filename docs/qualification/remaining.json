@@ -2819,7 +2819,8 @@
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
         "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
         "docs/qualification/evidence/F850-provider-agent-process-kills.json",
-        "docs/qualification/evidence/F869-agent-contracts.json"
+        "docs/qualification/evidence/F869-agent-contracts.json",
+        "docs/qualification/evidence/F931-estate-exchange-evidence.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3048,7 +3049,8 @@
         "F782: a person signed in through stock Dex (OIDC) receives through an exchange endpoint registered before her second sign-in; the waiting offer is discovered and its exact bytes retrieved from her renewed browser session, eleven sign-ins inside one session lifetime are all admitted, and removal and re-adding of her group move her authority so the earlier endpoint gives the ordinary opaque 404.",
         "F833: response loss on an offer and revocation between notification and retrieval are repeated for provider-signed-in agents against stock Keycloak (same-key replay returns the original exchange, a changed meaning is refused, a revoked recipient cannot retrieve or re-exchange, and the sender sees unavailable). Owed: actual process kills for provider-signed-in agents, and the owner's approved production provider.",
         "F850: process kills for provider-signed-in agents: a real freightctl serve with the agent sign-in file is killed after an agent's offer commits and after the recipient is notified; the retry under the same key replays the original exchange, the recipient's pre-kill credential retrieves the exact bytes, and a fresh sign-in renews under the same authority, against stock Keycloak. Owed: the owner's approved production provider.",
-        "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator."
+        "F869: body contracts for remote agents, agent jobs, job schedules and the one-time enrollment claim (21 operations); the lease answer and renewal body are now named types with unchanged JSON. 43 contracts pass the stock validator.",
+        "F931: a sender's artifact exchange evidence moves with the estate (v4 profile), kept as evidence on restore."
       ],
       "current_item": {
         "id": "F425",

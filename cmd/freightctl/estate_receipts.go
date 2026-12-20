@@ -213,3 +213,84 @@ func runEstateRunHistoriesExport(ctx context.Context, dsn, token, tenant, partne
 		return receipt, nil
 	}, stdout)
 }
+
+// runEstateExchangeEvidenceExport writes one estate archive holding the
+// sender's evidence of each artifact exchange the account offered, in
+// exchange ID order after `after`, at most `limit` of them: each member is
+// exactly what exchange-trace-export writes for that exchange's outgoing
+// view with the authorized-exchange-evidence-v4 profile (offer, custody
+// acceptance, closure, lineage and the recipient's integrity report when
+// recorded), like the counterfoils of every parcel one sent. A sender keeps
+// this evidence after the recipient's view closes; a recipient's incoming
+// evidence lasts only while its view is live and is exported one at a time.
+func runEstateExchangeEvidenceExport(ctx context.Context, dsn, token, tenant, partner, output, after string, limit int, maxFile int64, settings custody.ExchangeSettings, stdout io.Writer) error {
+	if err := validatePortableOutput(output); err != nil {
+		return err
+	}
+	if limit < 1 || limit > portability.MaxEstateMembers || (after != "" && !store.ValidID(after)) {
+		return errors.New("estate-exchange-evidence-export needs --evidence-limit from 1 to 5000 and, to continue, an exchange UUID in --evidence-after")
+	}
+	c := &custody.Service{MaxFile: maxFile, Exchanges: settings}
+	if _, _, err := c.ExchangeLimits(); err != nil {
+		return err
+	}
+	secret, err := secure.ReadSecret(token, 64)
+	if err != nil {
+		return err
+	}
+	scope := store.Scope{Tenant: tenant, Partner: partner, TokenHash: secure.Digest(secret.Bytes)}
+	secret.Close()
+	db, err := store.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Pool.Close()
+	c.DB = db
+	manifest := portability.EstateManifest{Schema: 1, Profile: portability.EstateProfile, SourceTenant: tenant, SourcePartner: partner,
+		CreatedAt: time.Now().UTC().Truncate(time.Second), Members: []portability.EstateMember{}, Skipped: []portability.EstateSkip{}}
+	var bodies [][]byte
+	receipt := &estateReceiptsReceipt{Profile: portability.EstateProfile, Kinds: map[string]int{}}
+	last := ""
+	for cursor := after; ; {
+		page, err := db.OutgoingExchanges(ctx, scope, cursor, 100)
+		if err != nil {
+			return err
+		}
+		for _, x := range page.Exchanges {
+			if len(manifest.Members) == limit {
+				receipt.Next = last
+				break
+			}
+			selection := store.ExchangeTraceExportSelection{ExchangeTraceRequest: store.ExchangeTraceRequest{ID: x.Exchange.ID, Direction: "outgoing", Profile: store.ExchangeEvidenceV4},
+				RequestHash: x.Exchange.RequestHash}
+			var body bytes.Buffer
+			if _, err = c.PreparePortableExchangeTrace(ctx, scope, selection, &body); err != nil {
+				return fmt.Errorf("exchange %s: %w", x.Exchange.ID, err)
+			}
+			source, err := json.Marshal(selection)
+			if err != nil {
+				return err
+			}
+			manifest.Members = append(manifest.Members, portability.EstateMember{Name: "exchange-evidence/" + x.Exchange.ID + ".json", Kind: "exchange_evidence",
+				Source: source, Size: body.Len(), SHA256: secure.Digest(body.Bytes())})
+			bodies = append(bodies, body.Bytes())
+			last = x.Exchange.ID
+		}
+		if receipt.Next != "" || page.Next == "" {
+			break
+		}
+		cursor = page.Next
+	}
+	return writePortableArtifact(ctx, output, "estate-exchange-evidence", func(staged io.Writer) (*estateReceiptsReceipt, error) {
+		report, err := portability.WriteEstate(staged, manifest, bodies)
+		if err != nil {
+			return nil, err
+		}
+		receipt.Members = len(manifest.Members)
+		if receipt.Members > 0 {
+			receipt.Kinds["exchange_evidence"] = receipt.Members
+		}
+		receipt.ManifestSHA256, receipt.SHA256 = report.ManifestSHA256, report.ArchiveSHA256
+		return receipt, nil
+	}, stdout)
+}

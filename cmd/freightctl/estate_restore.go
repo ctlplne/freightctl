@@ -47,7 +47,8 @@ type estateBindings struct {
 // now), replayed (made by an earlier run with the same archive and
 // bindings), unbound (it needs bindings or references this file does not
 // give), waiting (its workflow must be approved in the destination first),
-// kept (a delivery receipt or a page of a run's history: history that
+// kept (a delivery receipt, a page of a run's history or an exchange's
+// evidence: history that
 // stays in the archive as evidence and is never recreated) or refused (the
 // destination said no; detail says why).
 type estateRestoreOutcome struct {
@@ -195,6 +196,7 @@ type estateMember struct {
 	schedule   *workflow.PortableSchedule
 	receipt    *delivery.PortableReceipt
 	history    *workflow.PortableRunHistory
+	evidence   *custody.PortableExchangeTrace
 	accountCmd store.AccountCommand
 	tokenFile  string
 	register   workflow.ConnectionRequest
@@ -371,6 +373,18 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 		}
 		p := out.history
 		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Selection
+	case "exchange_evidence":
+		// The sender's evidence of one artifact exchange, kept like a receipt.
+		if bound {
+			return nil, fmt.Errorf("%s: exchange evidence is kept as evidence and takes no bindings: %w", m.Name, workflow.ErrInput)
+		}
+		out.evidence = &custody.PortableExchangeTrace{}
+		if err := decodeStrict(body, out.evidence); err != nil || out.evidence.Profile != custody.PortableExchangeTraceProfile || out.evidence.Evidence == nil ||
+			out.evidence.Evidence.ID != out.evidence.Source.ID || !strings.HasSuffix(m.Name, "/"+out.evidence.Source.ID+".json") {
+			return nil, portability.ErrEstate
+		}
+		p := out.evidence
+		profile, tenant, partner, source = p.Profile, p.Evidence.Tenant, p.Evidence.Partner, p.Source
 	case "workflow", "schedule":
 		if bound {
 			return nil, fmt.Errorf("%s: workflows and schedules are rebound through references, not member bindings: %w", m.Name, workflow.ErrInput)
@@ -559,6 +573,8 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			outcome.Outcome, outcome.Detail = "kept", "a delivery receipt is history: it stays in this archive as evidence and is not recreated"
 		case member.history != nil:
 			outcome.Outcome, outcome.Detail = "kept", "a run's history is history: it stays in this archive as evidence and is not recreated"
+		case member.evidence != nil:
+			outcome.Outcome, outcome.Detail = "kept", "an exchange's evidence is history: it stays in this archive as evidence and is not recreated"
 		case member.partner != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.partner.RequiredBindings, ", ")

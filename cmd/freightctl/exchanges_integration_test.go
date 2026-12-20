@@ -292,6 +292,15 @@ func TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload(t 
 	t.Run("sender exports pinned cancellation evidence", func(t *testing.T) {
 		qualifyPortableExchangeTrace(t, actorA.Actor, a, b, trace, command, requestFile)
 	})
+	t.Run("sender's exchange evidence moves with the estate", func(t *testing.T) {
+		restore := func(archive, bindings string) ([]byte, error) {
+			var out bytes.Buffer
+			err := runEstateRestore([]string{"-tenant", scope.Tenant, "-partner", scope.Partner, "-token-file", a, "-dsn-file", refs[1], "-storage", storage,
+				"-input", archive, "-bindings-file", bindings}, &out)
+			return out.Bytes(), err
+		}
+		qualifyEstateExchangeEvidence(t, a, b, offered.Exchange, command, requestFile, restore)
+	})
 	body, err = command(a, "exchange-outgoing-inspect", "-exchange-id", offered.Exchange.ID)
 	var history store.OutgoingExchange
 	if err != nil || json.Unmarshal(body, &history) != nil || history.State != "canceled" || history.ClosureEvent != closed.EventID || history.Retrieval != "unknown" {

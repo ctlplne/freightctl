@@ -75,16 +75,17 @@ var (
 	// workspace of the tenant and depends on nothing else in the estate.
 	// Account groups come right after accounts: a group's members are
 	// accounts, so a restore makes the accounts first. Delivery receipts
-	// and workflow run histories come last: they are history kept as
-	// evidence, and estate-receipts-export and estate-run-histories-export
-	// write them in archives of their own, a page at a time. A run history
-	// member is one page of a run's transitions, -v1 the first.
+	// workflow run histories and artifact exchange evidence come last: they
+	// are history kept as evidence, and estate-receipts-export,
+	// estate-run-histories-export and estate-exchange-evidence-export write
+	// them in archives of their own, a page at a time. A run history member
+	// is one page of a run's transitions, -v1 the first.
 	estateKinds = map[string]string{"partner": "partners/", "account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
 		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/", "delivery_receipt": "delivery-receipts/",
-		"workflow_run_history": "workflow-run-histories/"}
+		"workflow_run_history": "workflow-run-histories/", "exchange_evidence": "exchange-evidence/"}
 	estateOrder = map[string]int{"partner": 0, "account": 1, "account_group": 2, "connection": 3, "intake_policy": 4, "output_policy": 5, "pgp_key": 6, "workflow": 7, "schedule": 8,
-		"delivery_receipt": 9, "workflow_run_history": 10}
-	estateName  = regexp.MustCompile(`^(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
+		"delivery_receipt": 9, "workflow_run_history": 10, "exchange_evidence": 11}
+	estateName  = regexp.MustCompile(`^(partners|accounts|account-groups|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories|exchange-evidence)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	uuidShape   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )

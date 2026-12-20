@@ -732,6 +732,26 @@ out silently; continue after it with `--run-after`. As with receipts,
 is recorded as a preparation event, and `estate-restore` reports each
 page `kept` and makes nothing from it.
 
+## Export artifact exchange evidence with the estate
+
+Like the counterfoils of every parcel you sent, a sender keeps the
+evidence of each artifact exchange it offered after the recipient's view
+closes. `estate-exchange-evidence-export` files that evidence for every
+exchange the account offered into estate archives, in exchange ID order,
+at most `--evidence-limit` (1000 by default, at most 5000) per archive,
+continuing with `--evidence-after` while it prints `next`. Each member,
+`exchange-evidence/<exchange>.json`, is what `exchange-trace-export`
+writes for that exchange's outgoing view with the
+`authorized-exchange-evidence-v4` profile: the custody acceptance, the
+offer, any closure, lineage and the recipient's integrity report when one
+was recorded. Two exports differ only in `checked_at`, the time the current
+metadata was read. It takes the same exchange settings as the other
+exchange commands and needs the sender's own permissions: an account that
+may only read and list is refused. A recipient's incoming evidence lasts
+only while its view is live; export it with `exchange-trace-export`. As
+with receipts, `estate-verify`, stock `tar` and SHA-256 check the
+archives, and `estate-restore` reports each member `kept`.
+
 ## Restore an estate in another workspace
 
 `estate-restore` rebuilds an estate archive in the destination through

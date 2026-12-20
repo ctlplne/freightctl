@@ -551,7 +551,8 @@
         "docs/qualification/evidence/F927-segmented-audit-export.json",
         "docs/qualification/evidence/F928-audit-segments-https.json",
         "docs/qualification/evidence/F929-exit-journey.json",
-        "docs/qualification/evidence/F930-browser-audit-export.json"
+        "docs/qualification/evidence/F930-browser-audit-export.json",
+        "docs/qualification/evidence/F931-estate-exchange-evidence.json"
       ],
       "failures": [],
       "limits": [
@@ -581,7 +582,8 @@
         "F927: audit records of any length export as chained signed segments (audit-export-segments) that detect events committed late into exported ranges, verified with stock OpenSSL by scripts/verify-audit-segments.py. CLI only so far.",
         "F928: segmented signed audit export over HTTPS (POST audit/export/segments), verified with the same stock-OpenSSL verifier; no browser control yet.",
         "F929: one assisted automated run walks the whole exit between two clean installations (estate, file bundles with history, receipts, run histories, segmented audit) with stock-tool checks and a restored workflow delivering the exact bytes with the destination's own key; not a native, independent or production run.",
-        "F930: the browser exports signed audit records as one tar of chained segments that stock tar unpacks and stock OpenSSL verifies; bounded to 64 MiB in the browser."
+        "F930: the browser exports signed audit records as one tar of chained segments that stock tar unpacks and stock OpenSSL verifies; bounded to 64 MiB in the browser.",
+        "F931: estate-exchange-evidence-export files the sender's v4 evidence of every exchange it offered into estate archives that estate-restore keeps. Recipients' incoming evidence, namespace receipts and MDN files still move one at a time."
       ]
     }
   ]

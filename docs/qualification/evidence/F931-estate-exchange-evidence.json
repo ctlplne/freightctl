@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F931",
+  "observed_at": "2026-12-20",
+  "base_candidate": "69c7593",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12 and §15 (receipts, here artifact exchange evidence, exported in documented formats and moved with ordinary tools).",
+  "first_failures": [
+    "A sender's evidence of an artifact exchange could be exported only one exchange at a time with exchange-trace-export, naming each exchange's ID and request hash.",
+    "The first journey check expected a read-and-list recipient to get an empty archive; it is refused outright, since listing sent exchanges needs the sender's permissions, and the check now expects that refusal and no file."
+  ],
+  "contract": "estate-exchange-evidence-export writes one estate archive holding, as exchange_evidence members after every other kind (exchange-evidence/<exchange>.json), the sender's evidence of each exchange the account offered, in exchange ID order after --evidence-after, at most --evidence-limit (1 to 5000, default 1000), each what exchange-trace-export writes for the outgoing view with the authorized-exchange-evidence-v4 profile (two exports differ only in checked_at). It takes the exchange settings like the other exchange commands. estate-verify, stock tar and SHA-256 check the archives; estate-restore reports each member kept and refuses bindings for one. A recipient's incoming evidence lasts only while its view is live and stays a single export.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177 (fresh database for the exchange journey); CLI through its real flag parsing; stock tar. No inference.",
+    "journey": "TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload (sender's exchange evidence subtest): after the sender cancels an offer, its archive holds that exchange's evidence, equal to the exchange's own v4 export apart from checked_at, canceled with three recorded events; stock tar lists it; estate-verify passes; the read-and-list recipient's export is refused with no file; estate-restore keeps every member and refuses a binding.",
+    "unit": "TestEstateExchangeEvidenceComesLast.",
+    "regression": "Every estate test, the exit journey, CLI, portability and architecture unit tests pass.",
+    "red": "Exporting with the v1 profile makes the archived evidence differ from the exchange's own v4 export, and the journey fails.",
+    "log": {
+      "sha256": "e1d6e8b8d4551172dc28e0e9f4c9185125e4ea0975c1b0609d435ebd4c29f665",
+      "bytes": 12763
+    }
+  },
+  "limits": "Recipients' incoming evidence, namespace command receipts and AS2 MDN files still move one at a time; the exit journey (F929) does not yet include an artifact exchange."
+}
