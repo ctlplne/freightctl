@@ -38,7 +38,7 @@ var DefaultEmergencyPermissions = []string{"admin", "accounts_manage", "audit_re
 
 // ErrEmergencyAccessInput: the reason, lifetime or permissions are not a
 // valid emergency access request.
-var ErrEmergencyAccessInput = errors.New("invalid emergency access request: a reason of 1 to 110 printable characters, a lifetime of 1 minute to 24 hours, and known permissions are required")
+var ErrEmergencyAccessInput = errors.New("invalid emergency access request: a reason of 1 to 110 bytes of printable text, a lifetime of 1 minute to 24 hours, and known permissions are required")
 
 // EmergencyAccessGrant is what was opened. The credential itself went only
 // to the new token file.

@@ -44,8 +44,8 @@ It:
 - prints the account ID, label, permissions and expiry (never the
   credential), and a warning on standard error.
 
-The reason must be 1 to 110 printable characters, such as a ticket
-reference; it becomes part of the account's label and of the audit record,
+The reason must be 1 to 110 bytes of printable text (fewer letters if they
+are accented), such as a ticket reference; it becomes part of the account's label and of the audit record,
 so write something a colleague will understand, and nothing secret. A
 partner that does not exist is refused; emergency access never creates one.
 A refused request leaves no credential file behind.

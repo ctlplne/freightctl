@@ -205,7 +205,7 @@ func run(args []string) error {
 	tenantAdministration := f.Bool("tenant-administration", false, "explicitly grant the first administrator tenant directory authority in setup-plan")
 	adminLabel := f.String("admin-label", "", "first administrator display label for setup-plan")
 	permissions := f.String("permissions", strings.Join(store.DefaultPermissions, ","), "comma-separated scoped account permissions (emergency-access: account administration and audit unless given)")
-	emergencyReason := f.String("reason", "", "emergency-access: why access is opened, such as a ticket reference (1 to 110 printable characters); recorded in the audit history")
+	emergencyReason := f.String("reason", "", "emergency-access: why access is opened, such as a ticket reference (1 to 110 bytes of printable text); recorded in the audit history")
 	emergencyLifetime := f.Duration("lifetime", time.Hour, "emergency-access: how long the emergency account works, 1m to 24h in whole seconds")
 	namespaceRoot := f.String("namespace-root", "/", "canonical directory mounted as this identity's virtual root")
 	namespaceMax := f.Int("namespace-max-entries", 10000, "active virtual entries allowed per partner")
