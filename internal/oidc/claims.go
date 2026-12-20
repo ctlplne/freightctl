@@ -13,6 +13,7 @@ var (
 	ErrState         = errors.New("sign-in attempt expired or does not belong to this browser")
 	ErrProvider      = errors.New("identity provider refused or is unavailable")
 	ErrToken         = errors.New("ID token not accepted")
+	ErrMFA           = errors.New("the identity provider did not confirm the sign-in step this workspace requires")
 	ErrNoRole        = delegation.ErrNoRole
 	ErrAmbiguousRole = delegation.ErrAmbiguousRole
 	ErrRevoked       = delegation.ErrRevoked
@@ -25,6 +26,10 @@ type Claims struct {
 	Subject string
 	Email   string
 	Groups  []string
+	// ACR is the authentication context class the IdP says it satisfied,
+	// empty when the token names none or names it in a form freightctl does
+	// not accept (not a string, empty, a space, or over 255 bytes).
+	ACR string
 }
 
 // validateClaims applies OpenID Connect Core 3.1.3.7 to a payload whose
@@ -92,6 +97,11 @@ func validateClaims(payload []byte, issuer, clientID, nonce, groupsClaim string,
 	c.Email, _ = str("email")
 	if len(c.Email) > 254 {
 		c.Email = ""
+	}
+	// A malformed acr counts as none: it never breaks a sign-in that
+	// requires no class, and never satisfies one that does.
+	if acr, ok := str("acr"); ok && acrPattern.MatchString(acr) {
+		c.ACR = acr
 	}
 	if v, present := raw[groupsClaim]; present {
 		if json.Unmarshal(v, &c.Groups) != nil || len(c.Groups) > 256 {

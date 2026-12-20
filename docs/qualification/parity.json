@@ -2862,7 +2862,8 @@
         "docs/qualification/evidence/F780-agent-renewal.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
         "docs/qualification/evidence/F976-browser-sign-in-choices.json",
-        "docs/qualification/evidence/F979-cross-site-provider-sign-in.json"
+        "docs/qualification/evidence/F979-cross-site-provider-sign-in.json",
+        "docs/qualification/evidence/F987-oidc-step-up.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison"

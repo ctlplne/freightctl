@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ctlplne/freightctl/internal/delegation"
@@ -47,12 +48,20 @@ type Config struct {
 	ExtraScopes     []string `json:"extra_scopes,omitempty"`
 	Roles           []Role   `json:"roles"`
 	AccountLifetime int      `json:"account_lifetime_seconds,omitempty"`
+	// RequireACR makes sign-in need an extra step at the IdP, such as an
+	// authenticator code: freightctl asks for these authentication context
+	// classes (acr_values) and refuses an ID token whose acr is not one of
+	// them, whatever the IdP did. Empty: any acr is accepted.
+	RequireACR []string `json:"require_acr,omitempty"`
 }
 
 var (
 	clientIDPattern = regexp.MustCompile(`^[\x21-\x7e]{1,255}$`)
 	scopePattern    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 	claimPattern    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]{1,128}$`)
+	// acrPattern is one authentication context class reference: printable
+	// ASCII without spaces, because acr_values separates them with spaces.
+	acrPattern = regexp.MustCompile(`^[\x21-\x7e]{1,255}$`)
 )
 
 func ParseConfig(r io.Reader) (*Config, error) {
@@ -84,6 +93,14 @@ func ParseConfig(r io.Reader) (*Config, error) {
 	}
 	for _, s := range c.ExtraScopes {
 		if !scopePattern.MatchString(s) || s == "openid" {
+			return nil, ErrConfiguration
+		}
+	}
+	if len(c.RequireACR) > 8 {
+		return nil, ErrConfiguration
+	}
+	for i, a := range c.RequireACR {
+		if !acrPattern.MatchString(a) || slices.Contains(c.RequireACR[:i], a) {
 			return nil, ErrConfiguration
 		}
 	}

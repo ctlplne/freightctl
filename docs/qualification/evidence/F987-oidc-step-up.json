@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "F987",
+  "observed_at": "2026-12-20",
+  "base_candidate": "2f3b920a",
+  "qualification_claim": false,
+  "scope": "GOAL §11 (support OIDC, SAML and multi-factor authentication) and parity row I-OIDC: an operator could not require that an OIDC sign-in used the identity provider's extra step; docs/oidc-sign-in.md listed 'No MFA step-up: the IdP's MFA is trusted' and docs/mfa.md listed requiring an MFA step at the identity provider as not done.",
+  "first_failures": [
+    "Recorded by docs/oidc-sign-in.md and docs/mfa.md: freightctl trusted whatever the IdP did and could not require its MFA step.",
+    "The first design rejected a malformed acr claim as an invalid token, which would have broken sign-in for deployments that require no class; a malformed acr now counts as none, which a require_acr list refuses as oidc_mfa_required.",
+    "The pre-commit Gitleaks scan flagged the Keycloak flow's authenticatorConfig aliases (freightctl-loa-1, freightctl-loa-2) as generic API keys: false positives, but the aliases were shortened to level-1 and level-2 rather than allow-listed, and the step-up journey passed again after the rename (log_after_rename)."
+  ],
+  "contract": "The OIDC configuration's optional require_acr lists 1 to 8 authentication context classes (printable ASCII, no spaces, no duplicates). /v1/oidc/start sends them as acr_values. After the ID token's signature and core claims verify, its acr must equal one of them, or the callback is refused with 403 oidc_mfa_required before any account is created, changed or disabled; a page navigation gets the refusal in words on the sign-in page. The accepted acr is logged with the sign-in. Without require_acr, behaviour is unchanged.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL (schema 187); the real HTTPS API served as localhost; stock Keycloak 26.8.2 pinned by digest as the IdP (127.0.0.1, its documented step-up browser flow with Condition - Level of Authentication sub-flows: level 1 password, level 2 OTP Form; acr.loa.map silver=1, gold=2 on the client); Brave Browser 159.1.101.67 under Playwright on Node v26.0.0. No inference.",
+    "journey": "TestOIDCStepUpThroughStockKeycloakNativeBrowser (tags integration keycloakpeer sharebrowser, 52 s): two freightctl servers on one realm; each start redirect carries exactly its acr_values; for the server requiring gold, Keycloak asks for the password and then the RFC 6238 code (computed from the realm's secret), and freightctl opens the workspace; for the server requiring platinum, a class Keycloak never issues, Keycloak stops at the password and freightctl refuses with the reason in words on a clean sign-in page; only freightctl and Keycloak are contacted, no password or code appears in an address, two axe checks pass, and PostgreSQL records exactly one browser session.",
+    "unit": "internal/oidc: require_acr parsing (spaces, empty, duplicates and more than eight refused) and acr reading (exact strings; absent or malformed counts as none, the token stays valid).",
+    "regression": "TestAgentTokenExchangeThroughStockKeycloak, TestOIDCSignInThroughStockDexAndOpenLDAP and TestOIDCSignInNativeBrowserFollowsTheProviderButton pass; 435 web tests; 51 of 51 contracts valid.",
+    "red": "Two reds, each restored and compared byte for byte afterwards: without the acr check in Finish, the platinum server signs Ana in and the browser journey fails at that phase; without acr_values in Start, the start-redirect check fails (and Keycloak would never step up).",
+    "log": {
+      "sha256": "32c0fd688f82327c20dfc36e94b4d497b1d5e67e2c9c298d9dc60f702ed82929",
+      "bytes": 3145
+    },
+    "red_logs": {
+      "no_check": {
+        "sha256": "60d8ca363e76918554cc3721a9e119ace5b6ca1fa20a16d07685134921dc971d",
+        "bytes": 5728
+      },
+      "no_ask": {
+        "sha256": "40cba410f9ebe9804075a764c67f9433fec7fb437cb4befce579c0d42a006118",
+        "bytes": 4577
+      }
+    },
+    "log_after_rename": {
+      "sha256": "3e2a3b1e2642df651542de02132298fd20117204b158af9d67cc896bd5bf20f1",
+      "bytes": 351
+    }
+  },
+  "limits": "OIDC acr classes only: an amr method list (such as Microsoft Entra ID's mfa) is not checked, and SAML authentication context is not requested or checked yet. Only Keycloak's step-up flow was exercised; other IdPs' class names are configuration. No licensed product comparison."
+}

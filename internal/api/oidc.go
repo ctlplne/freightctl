@@ -71,7 +71,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		refuseSignIn(w, r, code, reason)
 		return
 	}
-	s.log.InfoContext(r.Context(), "oidc_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions))
+	s.log.InfoContext(r.Context(), "oidc_sign_in", "tenant", tenant, "partner", partner, "account", signIn.AccountID, "permissions", len(signIn.Permissions), "acr", signIn.ACR)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -110,6 +110,8 @@ func (s *Server) oidcFailure(w http.ResponseWriter, r *http.Request, err error) 
 		code, reason = 502, "oidc_provider_unavailable"
 	case errors.Is(err, oidc.ErrToken):
 		code, reason = 401, "oidc_token_rejected"
+	case errors.Is(err, oidc.ErrMFA):
+		code, reason = 403, "oidc_mfa_required"
 	case errors.Is(err, oidc.ErrNoRole), errors.Is(err, oidc.ErrAmbiguousRole):
 		code, reason = 403, "oidc_no_delegated_role"
 	case errors.Is(err, oidc.ErrRevoked):

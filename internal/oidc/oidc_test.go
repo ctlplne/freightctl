@@ -43,6 +43,10 @@ func TestParseConfigIsStrict(t *testing.T) {
 		"trailing document":     {`"/finance"}]}`, `"/finance"}]} {}`},
 		"short lifetime":        {`"roles":`, `"account_lifetime_seconds":5,"roles":`},
 		"no client secret":      {`"client_secret_reference":"/s/c"`, `"client_secret_reference":""`},
+		"acr with a space":      {`"roles":`, `"require_acr":["gold standard"],"roles":`},
+		"empty acr":             {`"roles":`, `"require_acr":[""],"roles":`},
+		"duplicate acr":         {`"roles":`, `"require_acr":["gold","gold"],"roles":`},
+		"nine acr values":       {`"roles":`, `"require_acr":["a","b","c","d","e","f","g","h","i"],"roles":`},
 	}
 	for name, edit := range refused {
 		bad := strings.Replace(goodConfig, edit[0], edit[1], 1)
@@ -72,6 +76,16 @@ func TestDelegateUnionsOneRootAndRefusesTheRest(t *testing.T) {
 	}
 	if _, _, err := c.delegate(nil); !errors.Is(err, ErrNoRole) {
 		t.Fatal("no groups must be refused, got", err)
+	}
+}
+
+func TestRequireACRIsAskedForAndParsed(t *testing.T) {
+	c, err := ParseConfig(strings.NewReader(strings.Replace(goodConfig, `"roles":`, `"require_acr":["gold","urn:example:mfa"],"roles":`, 1)))
+	if err != nil || !slices.Equal(c.RequireACR, []string{"gold", "urn:example:mfa"}) {
+		t.Fatal(c, err)
+	}
+	if plain, err := ParseConfig(strings.NewReader(goodConfig)); err != nil || plain.RequireACR != nil {
+		t.Fatal("a config without require_acr requires nothing", plain, err)
 	}
 }
 
@@ -121,6 +135,23 @@ func TestValidateClaimsAppliesCoreRules(t *testing.T) {
 	delete(m, "groups")
 	if c, err := check(m); err != nil || len(c.Groups) != 0 {
 		t.Fatal("absent groups claim is no groups, not an error:", err)
+	}
+	// acr is read exactly: a string without spaces. Absent or malformed, it
+	// is none, and the token is still valid.
+	m = base()
+	m["acr"] = "gold"
+	if c, err := check(m); err != nil || c.ACR != "gold" {
+		t.Fatal("acr not read:", c, err)
+	}
+	if c, err := check(base()); err != nil || c.ACR != "" {
+		t.Fatal("absent acr is empty:", c, err)
+	}
+	for _, odd := range []any{2, "gold standard", "", []string{"gold"}, strings.Repeat("a", 256)} {
+		m = base()
+		m["acr"] = odd
+		if c, err := check(m); err != nil || c.ACR != "" {
+			t.Fatal("malformed acr must count as none", odd, c, err)
+		}
 	}
 }
 

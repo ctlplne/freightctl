@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,6 +91,11 @@ func (h *Handler) Start(ctx context.Context) (string, string, error) {
 	q := url.Values{"response_type": {"code"}, "client_id": {h.cfg.ClientID}, "redirect_uri": {h.cfg.RedirectURL},
 		"scope": {strings.Join(scopes, " ")}, "state": {s.State}, "nonce": {s.Nonce},
 		"code_challenge": {secure.PKCEChallenge(s.Verifier)}, "code_challenge_method": {"S256"}}
+	// Asking is only a request (OpenID Connect Core 3.1.2.1 makes acr_values
+	// voluntary); Finish refuses a token that does not name one of them.
+	if len(h.cfg.RequireACR) > 0 {
+		q.Set("acr_values", strings.Join(h.cfg.RequireACR, " "))
+	}
 	sep := "?"
 	if strings.Contains(m.AuthorizationEndpoint, "?") {
 		sep = "&"
@@ -107,6 +113,8 @@ type SignIn struct {
 	Permissions []string
 	Root        string
 	Key         string
+	// ACR is the authentication context class the IdP confirmed.
+	ACR string
 }
 
 // Finish completes the callback: the state must match the sealed attempt
@@ -138,6 +146,11 @@ func (h *Handler) Finish(ctx context.Context, query url.Values, cookie string) (
 	if err != nil {
 		return nil, err
 	}
+	// The required step is judged before any account is touched: a person
+	// who skipped it keeps whatever account they had, unchanged.
+	if len(h.cfg.RequireACR) > 0 && !slices.Contains(h.cfg.RequireACR, claims.ACR) {
+		return nil, ErrMFA
+	}
 	// One sign-in attempt, one set of account command keys: a retried
 	// callback replays rather than repeating effects.
 	key := "oidc:" + secure.Digest([]byte(a.State))[:40]
@@ -151,7 +164,7 @@ func (h *Handler) Finish(ctx context.Context, query url.Values, cookie string) (
 		return nil, err
 	}
 	return &SignIn{Credential: credential, Scope: store.Scope{Tenant: h.cfg.Tenant, Partner: h.cfg.Partner, TokenHash: secure.Digest(credential.Bytes)},
-		AccountID: id, Subject: claims.Subject, Permissions: perms, Root: root, Key: key}, nil
+		AccountID: id, Subject: claims.Subject, Permissions: perms, Root: root, Key: key, ACR: claims.ACR}, nil
 }
 
 // AccountID is stable per issuer, subject and partner, so the same person

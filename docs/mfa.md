@@ -182,9 +182,11 @@ codes from the key shown on the page.
 Not yet done:
 
 - WebAuthn and passkeys;
-- requiring an MFA step at the identity provider (OIDC `acr`/`amr`, SAML
-  authentication context). [RADIUS sign-in](radius-sign-in.md) already
-  relays the RADIUS server's own code step;
+- requiring an MFA step at a SAML identity provider (authentication
+  context), or through an OIDC `amr` method list. OIDC sign-in can require
+  `acr` classes ([`require_acr`](oidc-sign-in.md#requiring-the-idps-extra-step-mfa)),
+  and [RADIUS sign-in](radius-sign-in.md) relays the RADIUS server's own
+  code step;
 - MFA for SFTP, FTPS and API credentials;
 - rotating the MFA key across every partner of a deployment in one command
   (`mfa-rekey` runs per partner, as a root account manager of each);

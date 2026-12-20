@@ -567,7 +567,7 @@
         "parameters": [],
         "responses": {
           "302": {
-            "description": "To the identity provider's authorization endpoint, with state, nonce and a PKCE challenge",
+            "description": "To the identity provider's authorization endpoint, with state, nonce and a PKCE challenge, and acr_values when the configuration requires authentication context classes (require_acr; a callback whose ID token names none of them is refused with oidc_mfa_required)",
             "headers": {
               "Location": {
                 "description": "Where the browser goes next",

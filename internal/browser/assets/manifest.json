@@ -607,7 +607,7 @@
     },
     {
       "path": "web/src/sign-in-choices.tsx",
-      "sha256": "aeea5a04c872bd553b57a498448b4935b2707588384f8ef544a9ef4435571298"
+      "sha256": "07a05f953ee0e5901012f453c0ec698a85702fe86d38cc6a262dfa0e984867bc"
     },
     {
       "path": "web/src/ssh-metadata.ts",
@@ -650,8 +650,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "e6020d3805ef04ac114446ac32ed4d6333242dba39e74d1f5a7c7d0692143296",
-      "size": 1431519
+      "sha256": "e07b938bfed2ec543fc22f10a89307adb36097085739ed23942a49491f1aa546",
+      "size": 1431783
     },
     {
       "name": "app.js.LEGAL.txt",
