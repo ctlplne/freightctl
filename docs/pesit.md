@@ -116,8 +116,10 @@ cover the whole file or only what was sent since: stock Waarp Gateway
 counts all the bytes but only the records since the restart. Each count is
 accepted when it is exactly one of the two, and echoed as announced.
 
-Text and EBCDIC files and serving reads are not yet implemented. Sending files to a partner's PeSIT server is a delivery:
-see [PeSIT delivery](pesit-delivery.md).
+Text and EBCDIC files (PI 16 = 0 or 1) are not yet implemented: only binary
+files are received or served. A partner reading files from this server is
+covered under [Serve reads](#serve-reads). Sending files to a partner's PeSIT
+server is a delivery: see [PeSIT delivery](pesit-delivery.md).
 
 ## Interoperability
 

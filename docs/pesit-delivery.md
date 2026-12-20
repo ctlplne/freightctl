@@ -152,9 +152,13 @@ may use either reading of each count.
 
 ## Limits
 
-Binary files only; no compression, messages, read transfers or secured
-hors-SIT profile. Waarp 0.18.0 keeps a transfer whose connection was cut
-in its RUNNING state and refuses it again (restarted or whole) until its
-operator pauses or cancels it, so such a delivery stays ambiguous until
-then; after a pause the reconciliation resumes after Waarp's checkpoint
+Binary files only; no compression, messages or secured hors-SIT profile.
+A delivery only writes: reading a file from a partner's server is the
+separate `pesit-pull` command (see
+[reading from a partner](pesit.md#read-files-from-a-partners-pesit-server)).
+
+Waarp 0.18.0 keeps a transfer whose connection was cut in its RUNNING
+state and refuses it again (restarted or whole) until its operator pauses
+or cancels it, so such a delivery stays ambiguous until then; after a
+pause the reconciliation resumes after Waarp's checkpoint
 ([F764](qualification/evidence/F764-pesit-restart-stock-waarp.json)).
