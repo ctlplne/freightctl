@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F1003",
+  "observed_at": "2026-12-20",
+  "base_candidate": "ecd07cbf",
+  "qualification_claim": false,
+  "scope": "GOAL section 19 (performance evidence) and R012: docs/transfer-load.md listed 'Prometheus output' as not done; transfer-load reported only one JSON object per run, so its results could not be graphed run after run.",
+  "first_failures": [
+    "Recorded by docs/transfer-load.md: no Prometheus output.",
+    "A first unit expectation counted 15 metrics; the writer emits 14 (the expectation was corrected, not the writer)."
+  ],
+  "contract": "freightctl transfer-load --metrics-file PATH replaces PATH atomically (a temporary file beside it, mode 0644, synced, renamed) with 14 gauges carrying the JSON report's numbers: success, last run time, wall time, the workload, files by outcome, verified throughput, nearest-rank stage latencies by percentile, stage samples, refusals by code, failures by stage and code, and cleanup by outcome. A failed run writes it too. Label values are only freightctl's closed words (^[a-z0-9_]{1,64}$); anything else is counted as other. The transfer canary now shares the same atomic writer.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; real HTTPS server on PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1 and on-disk custody; stock promtool 3.17.0 (Homebrew). No inference.",
+    "unit": "TestLoadMetricsAreTheReportAsGauges checks every metric's HELP and TYPE appear once and before its samples, the values, and that a code with a quote and a newline is folded into other; the canary textfile tests still pass. TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately writes textfiles for the quota run (8 completed, 8 refused storage_quota_reached, 8 kept) and the failure run (3 upload:unauthorized, non-zero exit), checks their mode and that no temporary file is left, and with FREIGHTCTL_PROMTOOL set has stock promtool check metrics lint both with no problems.",
+    "red": "Two reds, each restored and compared byte for byte: without label sanitizing an unexpected code is written as given and the unit test fails; writing the textfile only for successful runs leaves the failure run without one.",
+    "log": {
+      "sha256": "544a5f46cec90d14510e15ded94270f53c1af080d1b8fb0399e5527009068b55",
+      "bytes": 2970
+    },
+    "unit_log": {
+      "sha256": "a135788cb14b4fbf5cb20cd930808f0f85ba4f3a23ca96efc72392e5f5aa05cc",
+      "bytes": 121
+    },
+    "red_logs": {
+      "no_sanitizing": {
+        "sha256": "adf7454b52a97613df828ac3f812b582c941d8c3beece10c7d2809f4fc0f710e",
+        "bytes": 9264
+      },
+      "only_success": {
+        "sha256": "6182c854f40ac207d87e7132272c18346867483c8026764ee50a484cb6f51d59",
+        "bytes": 3084
+      }
+    }
+  },
+  "limits": "The promtool lint ran with the locally installed stock promtool; CI runs the test without FREIGHTCTL_PROMTOOL, so there only the structural checks run. No reference machine, published baseline, large files, soak runs, mixed protocols or server-side resource measurements yet."
+}

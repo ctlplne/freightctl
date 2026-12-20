@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -82,6 +85,7 @@ func runTransferLoad(args []string, stdout io.Writer) error {
 	f.IntVar(&concurrency, "concurrency", 4, "transfers in flight at once, 1 to 64")
 	f.DurationVar(&o.Timeout, "timeout", 10*time.Minute, "whole-run deadline, 1s to 30m; files not started by then are reported as not_started")
 	f.BoolVar(&o.Delete, "delete", true, "delete each file after it is verified")
+	f.StringVar(&o.Metrics, "metrics-file", "", "Prometheus textfile to replace atomically with the run's results (for node_exporter's textfile collector); empty writes none")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -111,10 +115,119 @@ func runTransferLoad(args []string, stdout io.Writer) error {
 	if err := json.NewEncoder(stdout).Encode(report); err != nil {
 		return err
 	}
+	if o.Metrics != "" {
+		if err := replaceTextfile(o.Metrics, ".freightctl-load-*.prom", loadMetrics(report)); err != nil {
+			return err
+		}
+	}
 	if report.Result == "failed" {
 		return errors.New("transfer load had failures")
 	}
 	return nil
+}
+
+// metricCode keeps a label value to the closed words freightctl uses for
+// codes and stages; anything else is counted as "other", so a server's
+// unexpected answer can never inject text into the exposition.
+var metricCode = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+func metricWord(v string) string {
+	if metricCode.MatchString(v) {
+		return v
+	}
+	return "other"
+}
+
+// loadMetrics renders a run's report as Prometheus text exposition: the
+// same numbers as the JSON report, as gauges a dashboard can graph run by
+// run. Like a scoreboard by the bridge: trucks across, trucks waved back,
+// trucks that broke down, and how long each stage took, kept apart.
+func loadMetrics(r *loadReport) string {
+	var b strings.Builder
+	gauge := func(name, help string) {
+		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s gauge\n", name, help, name)
+	}
+	success := 0
+	if r.Result == "passed" {
+		success = 1
+	}
+	gauge("freightctl_transfer_load_success", "1 when every file of the last load run was uploaded, downloaded and verified.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_success %d\n", success)
+	gauge("freightctl_transfer_load_last_run_timestamp_seconds", "Start of the last load run.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_last_run_timestamp_seconds %d\n", r.StartedAt.Unix())
+	gauge("freightctl_transfer_load_wall_seconds", "Wall time of the last load run.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_wall_seconds %.6f\n", r.Wall)
+	gauge("freightctl_transfer_load_workload_files", "Files in the last run's workload.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_workload_files %d\n", r.Workload.Files)
+	gauge("freightctl_transfer_load_workload_size_bytes", "Bytes per file in the last run's workload.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_workload_size_bytes %d\n", r.Workload.Size)
+	gauge("freightctl_transfer_load_workload_concurrency", "Transfers in flight at once in the last run's workload.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_workload_concurrency %d\n", r.Workload.Concurrency)
+	gauge("freightctl_transfer_load_files", "Files of the last run by outcome; the outcomes add up to the workload.")
+	for _, o := range []struct {
+		name string
+		n    int
+	}{{"completed", r.Completed}, {"refused", r.Refused}, {"failed", r.Failed}, {"not_started", r.NotStarted}} {
+		fmt.Fprintf(&b, "freightctl_transfer_load_files{outcome=%q} %d\n", o.name, o.n)
+	}
+	gauge("freightctl_transfer_load_verified_bytes_per_second", "Verified round-trip bytes per second of wall time in the last run.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_verified_bytes_per_second %.3f\n", r.VerifiedBytesPerSecond)
+	gauge("freightctl_transfer_load_files_per_second", "Verified files per second of wall time in the last run.")
+	fmt.Fprintf(&b, "freightctl_transfer_load_files_per_second %.6f\n", r.FilesPerSecond)
+	gauge("freightctl_transfer_load_stage_seconds", "Nearest-rank latency of each stage in the last run: p50, p95, p99 and max are each a latency one transfer had.")
+	stages := make([]string, 0, len(r.Latency))
+	for stage := range r.Latency {
+		stages = append(stages, stage)
+	}
+	sort.Strings(stages)
+	for _, stage := range stages {
+		l := r.Latency[stage]
+		for _, p := range []struct {
+			name string
+			v    float64
+		}{{"p50", l.P50}, {"p95", l.P95}, {"p99", l.P99}, {"max", l.Max}} {
+			fmt.Fprintf(&b, "freightctl_transfer_load_stage_seconds{stage=%q,percentile=%q} %.6f\n", metricWord(stage), p.name, p.v)
+		}
+	}
+	gauge("freightctl_transfer_load_stage_samples", "Transfers that finished each stage in the last run.")
+	for _, stage := range stages {
+		fmt.Fprintf(&b, "freightctl_transfer_load_stage_samples{stage=%q} %d\n", metricWord(stage), r.Latency[stage].Count)
+	}
+	sortedKeys := func(m map[string]int) []string {
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		return keys
+	}
+	gauge("freightctl_transfer_load_refusals", "Admission refusals in the last run, by refusal code (the server protecting itself; retry later).")
+	refusals := map[string]int{}
+	for code, n := range r.Refusals {
+		refusals[metricWord(code)] += n
+	}
+	for _, code := range sortedKeys(refusals) {
+		fmt.Fprintf(&b, "freightctl_transfer_load_refusals{code=%q} %d\n", code, refusals[code])
+	}
+	gauge("freightctl_transfer_load_failures", "Failures in the last run, by stage and code (a transfer that did not work and needs a person).")
+	failures := map[string]int{}
+	for key, n := range r.Failures {
+		stage, code, _ := strings.Cut(key, ":")
+		failures[metricWord(stage)+":"+metricWord(code)] += n
+	}
+	for _, key := range sortedKeys(failures) {
+		stage, code, _ := strings.Cut(key, ":")
+		fmt.Fprintf(&b, "freightctl_transfer_load_failures{stage=%q,code=%q} %d\n", stage, code, failures[key])
+	}
+	gauge("freightctl_transfer_load_cleanup", "Files of the last run by cleanup outcome: deleted, kept, deferred (retention or legal hold) or failed.")
+	cleanup := map[string]int{}
+	for k, n := range r.Cleanup {
+		cleanup[metricWord(k)] += n
+	}
+	for _, k := range sortedKeys(cleanup) {
+		fmt.Fprintf(&b, "freightctl_transfer_load_cleanup{outcome=%q} %d\n", k, cleanup[k])
+	}
+	return b.String()
 }
 
 func transferLoad(ctx context.Context, client *http.Client, o canaryOptions, token []byte, files, concurrency int) *loadReport {

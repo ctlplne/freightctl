@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1003](docs/qualification/evidence/F1003-transfer-load-textfile.json)
+lets transfer-load write its results for Prometheus.
+
 [F1002](docs/qualification/evidence/F1002-package-approver-list.json)
 lets a package sender pick the approver by name.
 

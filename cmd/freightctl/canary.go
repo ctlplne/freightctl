@@ -284,14 +284,19 @@ func writeCanaryMetrics(path string, r *canaryResult) error {
 			fmt.Fprintf(&b, "freightctl_transfer_canary_stage_seconds{stage=%q} %.6f\n", name, v)
 		}
 	}
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".freightctl-canary-*.prom")
+	return replaceTextfile(path, ".freightctl-canary-*.prom", b.String())
+}
+
+// replaceTextfile writes a node_exporter textfile beside path and renames it
+// into place, so the collector never reads half a file.
+func replaceTextfile(path, pattern, content string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), pattern)
 	if err != nil {
 		return err
 	}
 	name := tmp.Name()
 	defer os.Remove(name)
-	if _, err = tmp.WriteString(b.String()); err == nil {
+	if _, err = tmp.WriteString(content); err == nil {
 		err = tmp.Chmod(0o644)
 	}
 	if err == nil {

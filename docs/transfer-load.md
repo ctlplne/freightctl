@@ -37,6 +37,32 @@ A refusal is the server protecting itself, and the client may retry later. A
 failure means a transfer did not work and needs a person. The command makes no
 retries, so a refusal count shows directly how often admission said no.
 
+## A textfile for Prometheus
+
+Add `--metrics-file /var/lib/node_exporter/textfile/freightctl-load.prom` and
+each run also replaces that file with the same numbers as gauges, for the
+node_exporter textfile collector, like a scoreboard by the bridge that a
+dashboard can graph run after run. The file is written beside its final
+name and renamed into place (mode 0644), so the collector never reads half
+of it, and a failed run writes it too.
+
+| Metric | Labels | Value |
+| --- | --- | --- |
+| `freightctl_transfer_load_success` | | 1 when every file was verified |
+| `freightctl_transfer_load_last_run_timestamp_seconds`, `_wall_seconds` | | when the run started and how long it took |
+| `freightctl_transfer_load_workload_files`, `_workload_size_bytes`, `_workload_concurrency` | | the workload that ran |
+| `freightctl_transfer_load_files` | `outcome` = `completed`, `refused`, `failed`, `not_started` | counts that add up to the workload |
+| `freightctl_transfer_load_verified_bytes_per_second`, `_files_per_second` | | verified throughput |
+| `freightctl_transfer_load_stage_seconds` | `stage`, `percentile` = `p50`, `p95`, `p99`, `max` | nearest-rank latencies |
+| `freightctl_transfer_load_stage_samples` | `stage` | transfers that finished each stage |
+| `freightctl_transfer_load_refusals` | `code` | admission refusals |
+| `freightctl_transfer_load_failures` | `stage`, `code` | failures |
+| `freightctl_transfer_load_cleanup` | `outcome` | deleted, kept, deferred or failed |
+
+Label values are only freightctl's own closed words (lower-case letters,
+digits and `_`); any other code a server answers with is counted as `other`,
+so nothing a server says can change the file's shape.
+
 ## What the first measurements show
 
 `TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately` runs four
@@ -66,6 +92,13 @@ oversubscription admission keeps the server correct, but a client that does
 not back off gets little done, so clients should retry `capacity_busy` with
 backoff.
 
+`TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately` writes the
+textfile for the quota run and the failure run and checks their numbers; with
+`FREIGHTCTL_PROMTOOL` set it also has stock `promtool check metrics` lint
+each file (promtool 3.17.0 found no problems). `TestLoadMetricsAreTheReportAsGauges`
+checks every metric has its HELP and TYPE once and that an unexpected code is
+written as `other`.
+
 Not yet done: a reference machine and published baseline, large files,
-sustained or soak runs, mixed protocols (SFTP, FTPS, tus), server-side resource
-measurements alongside the client report, and Prometheus output.
+sustained or soak runs, mixed protocols (SFTP, FTPS, tus), and server-side
+resource measurements alongside the client report.

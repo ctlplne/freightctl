@@ -9,7 +9,9 @@ import (
 	"encoding/pem"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,12 +95,45 @@ func TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately(t *testing.
 	}
 
 	// 2. A 2 MiB custody quota with files kept: exactly eight 256 KiB files
-	// fit, and the other eight are refused by admission, not failed.
+	// fit, and the other eight are refused by admission, not failed. The
+	// run's textfile carries the same numbers for a dashboard.
+	textfiles := filepath.Join(dir, "textfiles")
+	if err := os.Mkdir(textfiles, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	metrics := func(name string, want ...string) {
+		t.Helper()
+		path := filepath.Join(textfiles, name)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != 0o644 {
+			t.Fatalf("textfile mode: %v %v", info, err)
+		}
+		for _, w := range want {
+			if !strings.Contains(string(b), w+"\n") {
+				t.Fatalf("%s lacks %q:\n%s", name, w, b)
+			}
+		}
+		// Stock promtool, when given, lints the exposition as Prometheus would.
+		if promtool := os.Getenv("FREIGHTCTL_PROMTOOL"); promtool != "" {
+			check := exec.Command(promtool, "check", "metrics")
+			check.Stdin = bytes.NewReader(b)
+			if out, err := check.CombinedOutput(); err != nil || len(bytes.TrimSpace(out)) != 0 {
+				t.Fatalf("promtool check metrics %s: %v\n%s", name, err, out)
+			}
+			t.Logf("stock promtool check metrics: %s has no problems", name)
+		}
+	}
 	full := serve("full", 2<<20)
-	r, err = load(full, "--files", "16", "--size-bytes", "262144", "--concurrency", "1", "--delete=false")
+	r, err = load(full, "--files", "16", "--size-bytes", "262144", "--concurrency", "1", "--delete=false", "--metrics-file", filepath.Join(textfiles, "quota.prom"))
 	if err != nil || r.Result != "refused" || r.Completed != 8 || r.Refused != 8 || r.Refusals["storage_quota_reached"] != 8 || r.Failed != 0 || r.Cleanup["kept"] != 8 {
 		t.Fatalf("quota run: %+v %v", r, err)
 	}
+	metrics("quota.prom", "freightctl_transfer_load_success 0", `freightctl_transfer_load_files{outcome="completed"} 8`, `freightctl_transfer_load_files{outcome="refused"} 8`,
+		`freightctl_transfer_load_refusals{code="storage_quota_reached"} 8`, `freightctl_transfer_load_cleanup{outcome="kept"} 8`, "freightctl_transfer_load_workload_files 16")
 
 	// 3. Oversubscribed: 32 transfers at once against the API's 8 admission
 	// slots. Every transfer either completes verified or is refused with
@@ -115,9 +150,14 @@ func TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately(t *testing.
 	if err := secure.WriteToken(wrong.token); err != nil {
 		t.Fatal(err)
 	}
-	r, err = load(wrong, "--files", "3", "--size-bytes", "1024", "--concurrency", "2")
+	r, err = load(wrong, "--files", "3", "--size-bytes", "1024", "--concurrency", "2", "--metrics-file", filepath.Join(textfiles, "failure.prom"))
 	if err == nil || r.Result != "failed" || r.Failed != 3 || r.Failures["upload:unauthorized"] != 3 || r.Completed+r.Refused != 0 {
 		t.Fatalf("failure run: %+v %v", r, err)
+	}
+	// A failed run still writes its textfile, so the dashboard shows it.
+	metrics("failure.prom", "freightctl_transfer_load_success 0", `freightctl_transfer_load_files{outcome="failed"} 3`, `freightctl_transfer_load_failures{stage="upload",code="unauthorized"} 3`)
+	if left, _ := filepath.Glob(filepath.Join(textfiles, ".freightctl-load-*")); len(left) != 0 {
+		t.Fatalf("temporary textfiles left behind: %v", left)
 	}
 }
 
