@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F973",
+  "observed_at": "2026-12-20",
+  "base_candidate": "dd4c7c7c",
+  "qualification_claim": false,
+  "scope": "GOAL §7 virtual folders: 'Handle ... case differences ... deliberately' for folder sync between the case-sensitive namespace and case-insensitive local disks.",
+  "first_failures": [
+    "Found by a new journey on this Mac's case-insensitive disk: with /team/Report.csv and /team/report.csv on the server, sync downloaded whichever sorted first and reported the other as local_appeared_during_sync on every run; a local Notes.txt beside a remote NOTES.txt would be uploaded as a second spelling."
+  ],
+  "contract": "freightctl sync groups the union of remote, local and agreed names by Unicode case folding of the path and each of its folders; every name in a group with more than one spelling is skipped with names_differ_only_in_case (result attention), and nothing is downloaded, uploaded, replaced or recorded for it until a person leaves one spelling.",
+  "focused_green": {
+    "environment": "Development Mac (case-insensitive APFS temporary folder); a real HTTPS API on real PostgreSQL and custody; the sync command in process. No inference.",
+    "journey": "TestSyncSkipsNamesThatDifferOnlyInCase: Report.csv and report.csv are skipped on two runs while plain.txt syncs, nothing is written locally and both remote files keep their bytes; after report.csv is removed, Report.csv downloads; a local Notes.txt clashing with a remote NOTES.txt is skipped and not uploaded, and the local file keeps its bytes.",
+    "unit": "TestSyncCaseClashesIncludeFoldersAndUnicodeFolding: file clashes, folder clashes (/Dir/a.txt with /dir/b.txt), accented names and full folding (Straße with STRASSE) are reported; distinct names are not.",
+    "regression": "TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting passes.",
+    "red": "With the clash check removed, the journey fails at run 1 (one spelling downloaded, the other misreported).",
+    "log": {
+      "sha256": "70bbce2b6f19ba505744b73a93bbc11d2cc6c764aaea59fa35e4ee6b37a69902",
+      "bytes": 306
+    },
+    "first_log": {
+      "sha256": "4b1ee8acab6132a6cec5ef0402d1e15ea4ba96d3e271ac6f0b0e84224a237221",
+      "bytes": 739
+    },
+    "red_log": {
+      "sha256": "d620c0eaded8885c59d5f68688321665f085b5f9f031d3d3e6e30fa6a2be2544",
+      "bytes": 739
+    }
+  },
+  "limits": "Only folder sync handles case clashes this way; agent deliveries into Windows folders are not covered by this record. Full Unicode folding may report a clash a particular disk would not. Native Windows runs owed."
+}

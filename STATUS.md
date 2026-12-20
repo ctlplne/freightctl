@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F973](docs/qualification/evidence/F973-sync-case-clashes.json)
+stops sync guessing between names that differ only in case.
+
 [F972](docs/qualification/evidence/F972-form-passcode.json)
 lets a secure form ask for a passcode on top of its link.
 

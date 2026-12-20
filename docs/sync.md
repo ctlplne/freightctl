@@ -75,6 +75,18 @@ never synced.
 - Only regular files and folders. Symbolic links, devices and names the
   server would store differently (not Unicode NFC, a trailing dot or space,
   `:` or `\`, reserved Windows names) are skipped with a reason.
+- **Names that differ only in case.** The server keeps names exactly, so
+  one folder may hold `Report.csv` and `report.csv`, but a Windows or macOS
+  disk sees them as one file. Like two pupils with the same name read
+  aloud from a register, sync will not guess which is meant: every name in
+  such a group, whether the clash is in the file's name or any of its
+  folders (`/Dir/a.txt` and `/dir/b.txt`), local or remote, is skipped with
+  `names_differ_only_in_case` on every run, and nothing is downloaded,
+  uploaded or replaced for it. Case is compared by Unicode case folding
+  (so `Straße` and `STRASSE` clash too). Remove or rename all but one
+  spelling and the next run syncs it as usual. A local file whose name
+  clashes with a different remote one is not uploaded as a second
+  spelling.
 - Every local file is hashed on every run, so a run over large folders reads
   all their bytes.
 - A download is checked against the server's size, SHA-256 and revision ID
@@ -94,7 +106,13 @@ conflict that keeps both versions and never uploads its copy, `--keep-local`,
 deletions on both sides that are reported but not propagated, and a state
 file refused for another folder. Changing sync to overwrite on a conflict, to
 upload local edits without the revision guard, or to upload conflict copies
-each fails it.
+each fails it. `TestSyncSkipsNamesThatDifferOnlyInCase` (on this Mac's
+case-insensitive disk) has two remote files differing only in case skipped
+on two runs with nothing written locally or remotely, the survivor
+downloaded once the other is removed, and a local name clashing with a
+different remote one not uploaded; without the clash check, one spelling
+was downloaded at random and the other reported as
+`local_appeared_during_sync` on every run.
 
 Not yet done: a background watcher (run sync from a scheduler or timer), a
 browser view, propagating deletions after an explicit approval, partial or

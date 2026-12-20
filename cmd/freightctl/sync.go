@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+
+	"golang.org/x/text/cases"
 	"strconv"
 	"strings"
 	"time"
@@ -288,15 +290,62 @@ func (r *syncRun) run() error {
 		ordered = append(ordered, p)
 	}
 	sort.Strings(ordered)
+	clash := caseClashes(ordered)
 	for _, p := range ordered {
 		if err := r.ctx.Err(); err != nil {
 			return err
+		}
+		// Names that differ only in case are one file on a Windows or macOS
+		// disk: sync will not guess which is meant, so every name in the
+		// group waits, unchanged on both sides, until a person removes or
+		// renames all but one.
+		if clash[p] && (remote[p] != nil || local[p] != nil) {
+			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: p, Reason: "names_differ_only_in_case"})
+			continue
 		}
 		if err := r.one(p, remote[p], local[p]); err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
 	}
 	return nil
+}
+
+// caseClashes names every path that shares a spelling, ignoring case, with
+// a different path, itself or through any of its folders: /Report.csv and
+// /report.csv, or /Dir/a.txt and /dir/b.txt. Like two pupils with the same
+// name read aloud from a register, a case-insensitive disk cannot tell them
+// apart. Case is compared by Unicode case folding.
+func caseClashes(paths []string) map[string]bool {
+	fold := cases.Fold()
+	spellings := map[string]map[string]bool{}
+	prefixes := func(p string) []string {
+		var out []string
+		for i := 1; i < len(p); i++ {
+			if p[i] == '/' {
+				out = append(out, p[:i])
+			}
+		}
+		return append(out, p)
+	}
+	for _, p := range paths {
+		for _, prefix := range prefixes(p) {
+			key := fold.String(prefix)
+			if spellings[key] == nil {
+				spellings[key] = map[string]bool{}
+			}
+			spellings[key][prefix] = true
+		}
+	}
+	clash := map[string]bool{}
+	for _, p := range paths {
+		for _, prefix := range prefixes(p) {
+			if len(spellings[fold.String(prefix)]) > 1 {
+				clash[p] = true
+				break
+			}
+		}
+	}
+	return clash
 }
 
 func (r *syncRun) one(rel string, remote *store.PathEntry, local *syncLocal) error {
