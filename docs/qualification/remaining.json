@@ -155,7 +155,8 @@
         "docs/qualification/evidence/F708-nfs-custody-ganesha.json",
         "docs/qualification/evidence/F906-file-revision-history.json",
         "docs/qualification/evidence/F936-runtime-shadowing.json",
-        "docs/qualification/evidence/F981-pinned-function-search-path.json"
+        "docs/qualification/evidence/F981-pinned-function-search-path.json",
+        "docs/qualification/evidence/F997-mail-tables-row-security-recheck.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -268,7 +269,8 @@
         "F708 starts C-NETWORK (custody on NFS): on Linux freightctl refuses to start on an NFS soft mount, and any custody operation that fails with a stale handle, or while the storage path no longer names the directory it holds, reopens the path and continues only on the same storage identity (one 503 storage_reopened_retry), refusing other or empty storage with 409 and writing nothing there. The real serve process on a hard mount from stock NFS-Ganesha 6.5 with the Linux kernel client gave no acknowledgement while the server was killed mid-upload, stored the file once and replayed it for the same key, reopened a directory replaced by a copy, refused an empty replacement and healed after the restore. Locally the 7.0 kernel's directory delegations fail against Ganesha 6.5 (NFS4ERR_OP_ILLEGAL), so the run used NFSv4.0. Owed: the native Linux CI step on NFSv4.2, kernel nfsd and NFS appliances, SMB and cloud file shares, NFSv3 and Kerberos, shared-storage HA, and a licensed GoAnywhere comparison.",
         "F906: the revisions published at a file path are listed newest first with their publisher and deletion state, under the file's own read authority.",
         "F936: runtime sessions can no longer create temporary tables, schemas or objects that would shadow the guarded tables (init and restore-hold revoke; the startup gate and readiness refuse); the guard functions themselves are not yet schema-qualified.",
-        "F981 (migration 183): every function freightctl defines pins search_path = pg_catalog, public, pg_temp, so a guard reads the real tables whatever path a session sets; a forged file projection vouched for only by a look-alike ledger is refused. This closes the limit F936 recorded."
+        "F981 (migration 183): every function freightctl defines pins search_path = pg_catalog, public, pg_temp, so a guard reads the real tables whatever path a session sets; a forged file projection vouched for only by a look-alike ledger is refused. This closes the limit F936 recorded.",
+        "F997: the four link-mail tables (file_share_mails, guest_invitation_mails, file_package_mails, secure_form_mails) are now in the runtime's row-security recheck list; TestEveryTenantTableIsRecheckedForRowSecurity had caught them missing before any was pushed."
       ],
       "current_item": {
         "id": "F425",

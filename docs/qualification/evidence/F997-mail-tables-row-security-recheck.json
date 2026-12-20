@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F997",
+  "observed_at": "2026-12-20",
+  "base_candidate": "28273e1d",
+  "qualification_claim": false,
+  "scope": "GOAL §10-12 and AGENTS.md row-level security: every transaction first locks the tables in store.domainTables and confirms each still forces row-level security under an owner that is not the runtime role. Four tables added by the link-mail slices (file_share_mails by 568d13e0, guest_invitation_mails by 59444ba2, file_package_mails by f53e37da, secure_form_mails by 977a6bc3) hold tenant rows but were missing from that list. None of those commits had been pushed.",
+  "first_failures": [
+    "TestEveryTenantTableIsRecheckedForRowSecurity, run on 28273e1d while adding the passkey tables, failed: 'tables with tenant rows that the runtime does not recheck for row-level security: [file_package_mails file_share_mails guest_invitation_mails secure_form_mails]'. The four slices had run their own feature tests, not this one."
+  ],
+  "contract": "The four tables already enable and force row-level security in migrations 184-187, so their rows stayed tenant-scoped. What was missing is the runtime's own recheck: if an owner later turned a table's protection off, a transaction would not have noticed for these four. Adding them to domainTables makes every transaction lock them and count them among the protected tables, and refuse with ErrIsolation when any is unprotected, exactly as for the other 144.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5 integration tests on a fresh PostgreSQL database migrated from nothing (127.0.0.1:25432, task-owned container freightctl-postgres-v1). No inference.",
+    "unit": "TestEveryTenantTableIsRecheckedForRowSecurity reports all 148 tables with tenant rows rechecked. The row-security, isolation and mail tests of internal/store and internal/workflow (12 tests, including each mail table's database refusals) pass with the longer list.",
+    "red": "The same test on 28273e1d (store.go restored from HEAD) names the four tables.",
+    "log": {
+      "sha256": "f95a05f6d857899ec5399b55be4693b6a9be228ce2d669d861a89273f93df00d",
+      "bytes": 320
+    },
+    "related_log": {
+      "sha256": "596696f65fdda9265d4a9d4188b65f1140f5c75f362228cc9e4d338d3217df50",
+      "bytes": 2525
+    },
+    "red_logs": {
+      "missing_tables": {
+        "sha256": "71b7793816adcda4e9dc5d3a36cbfeac992a32dc10656413adbd8f9867d1097d",
+        "bytes": 389
+      }
+    }
+  },
+  "limits": "This restores the runtime recheck only. Each slice's own feature tests did not include the whole-schema check, so the broad integration suite stays mandatory at FINISH. The lock adds four relations to each transaction's ACCESS SHARE lock list; no timing was measured."
+}
