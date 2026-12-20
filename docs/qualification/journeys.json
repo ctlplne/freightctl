@@ -146,7 +146,8 @@
         "docs/qualification/evidence/F783-j04-browser-walk.json",
         "docs/qualification/evidence/F784-share-from-file-row.json",
         "docs/qualification/evidence/F798-batch-upload.json",
-        "docs/qualification/evidence/F805-batch-resume.json"
+        "docs/qualification/evidence/F805-batch-resume.json",
+        "docs/qualification/evidence/F951-package-files-from-files.json"
       ],
       "failures": [],
       "limits": [
@@ -155,7 +156,8 @@
         "F783 walks J04 in one native served-browser run on real PostgreSQL with four profiles. A guest is invited, redeems the invitation and is confined to its folder. An oversized file is refused with both sizes named. A 24 MiB upload is cut during its second chunk and resumes after a reload from the server's confirmed position, with no chunk repeated. The staff member who invited the guest shares that exact revision under an expiry, a download limit and a passcode. A recipient with no account downloads the exact bytes, the retrieval is recorded, the link is recalled and the recipient refused, and the guest is revoked. Owed: the native Linux CI run, a server or browser crash during the guest's upload, sharing from a file row, ranged share downloads, the 100 GiB resume and a hands-on incumbent comparison.",
         "F784: in the J04 walk the staff member now shares the guest's file from its row in Files, and the form opens with that exact file chosen. Packages and guest invitations still take typed IDs.",
         "F798: several files can be dropped or chosen at once in the Files tab and are uploaded one by one as durable uploads, refusing over-limit, invalid, duplicate and existing names per file. Owed: an interrupted-batch resume walk and native Linux/Windows browser runs.",
-        "F805: a batch upload interrupted by a page reload in the middle of a chunk continues when the same files are chosen again: the unfinished file continues its own saved upload from the confirmed byte, a finished file is reported as uploaded, and no byte is stored twice. Owed: native Linux/Windows browser runs."
+        "F805: a batch upload interrupted by a page reload in the middle of a chunk continues when the same files are chosen again: the unfinished file continues its own saved upload from the confirmed byte, a finished file is reported as uploaded, and no byte is stored twice. Owed: native Linux/Windows browser runs.",
+        "F951: a guest package's files are chosen from Files (a file row's Guest package, and a picker per file) instead of typed IDs; the approver is still typed."
       ]
     },
     {

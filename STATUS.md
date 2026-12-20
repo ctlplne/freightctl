@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F951](docs/qualification/evidence/F951-package-files-from-files.json)
+chooses a guest package's files from Files instead of typing IDs.
+
 [F950](docs/qualification/evidence/F950-source-host-key-changed.json)
 names a changed host key on a partner server you collect from.
 

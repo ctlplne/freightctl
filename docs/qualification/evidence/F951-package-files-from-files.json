@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F951",
+  "observed_at": "2026-12-20",
+  "base_candidate": "94502d6d",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J04 and §16 operator experience (F784's limit 'Packages and guest invitations still take typed IDs'; packages.md 'picking the approver and files from lists instead of typing IDs'): a guest package's files are chosen from Files, not typed.",
+  "first_failures": [
+    "Recorded by F784 and the packages guide: proposing a guest package in the browser required typing each file's ID (copied from elsewhere) while share links already started from a file's row."
+  ],
+  "contract": "A file row in Files offers Guest package (to accounts that may propose: read and deliver), which opens Guest packages with that exact file as file 1 and its own name as the saved name, for the current session only. Each file slot offers Choose file N from Files: a picker that browses one folder at a time (subfolders to open, published files to choose, first 100 entries, a way up) and fills that slot's ID and saved name. Choosing only fills the form; the server checks every member again when the package is proposed. Typing an ID still works.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; embedded browser served by the real HTTPS API; sandboxed Brave 159 (Chromium) driven by Playwright in separate profiles. No inference.",
+    "journey": "TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls: the sender starts from freight.bin's row in Files (file 1 arrives with its ID and name), chooses manifest.csv with the picker (file 2 arrives with its ID and name), and the package is proposed, approved, downloaded twice with verified bytes and recalled as before; 6 axe checks including the open picker.",
+    "regression": "TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked (the Files rows and share-from-row) passes; the browser typecheck, build, built-asset check and 419 browser tests pass.",
+    "red": "With the picker filling only the saved name, the sender's walk fails on file 2's empty ID.",
+    "log": {
+      "sha256": "2bb810e5cfa3a3798e3a163450e49dc49b9d247d7e58c558ac12cc72919ae2fc",
+      "bytes": 987
+    },
+    "first_log": {
+      "sha256": "c1c7b9e866c1de438e72ad9f67e24ccd0829b42b679f99ed19631ace5c99a065",
+      "bytes": 475
+    },
+    "red_log": {
+      "sha256": "3a4f4b35a145fcd58e121caa98c4132a487494979c9722e21885ace48c3e8ed9",
+      "bytes": 375
+    }
+  },
+  "limits": "The approver is still typed as an account ID (listing who may approve needs a separate authorized list). The picker shows the first 100 entries of a folder. Native Linux and Windows browser runs remain owed by CI."
+}

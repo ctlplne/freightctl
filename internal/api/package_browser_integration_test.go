@@ -128,7 +128,7 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
 	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || !observed.Approved ||
-		observed.Downloads != 2 || !observed.Scrubbed || observed.Axe != 5 || observed.External != 0 || len(observed.Refusals) != 3 {
+		observed.Downloads != 2 || !observed.Scrubbed || observed.Axe != 6 || observed.External != 0 || len(observed.Refusals) != 3 {
 		t.Fatalf("native package browser proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// The database saw exactly what the screens claimed.

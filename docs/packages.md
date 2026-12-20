@@ -91,11 +91,18 @@ allowed to make it.
 
 ## In the browser
 
-Sender: open **Guest packages**. Fill in **Recipient** and **Approver account
-ID**, then each **File ID** and **saves as** name (**Add a file** for more).
-Choose **Expires after** and **Downloads allowed per file**, then **Propose
-package**. Copy the link and passcode at once; they are shown only once. They
-work only after approval.
+Sender: start from a file's row in **Files** with **Guest package**, which
+opens **Guest packages** with that file already chosen, or open **Guest
+packages** directly. Fill in **Recipient** and **Approver account ID**. Each
+file is chosen with **Choose file N from Files**: browse the folders and
+pick the file, like pointing at a box on the shelf instead of reading out
+its serial number. That fills in its ID, and its own name as the **saves
+as** name, which you may change. (Typing a **File ID** still works.) **Add a
+file** adds another. Choose **Expires after** and **Downloads allowed per
+file**, then **Propose package**. Choosing only fills in the form; the
+server checks each file again when the package is proposed. Copy the link
+and passcode at once; they are shown only once. They work only after
+approval.
 
 Approver: open **Guest packages** and choose **Review** on a package waiting
 for you. Check each file's name, size and SHA-256, the recipient and the
@@ -189,7 +196,9 @@ The share-link codes (`share_expired`, `share_used_up`, `share_locked`,
 - The `sharebrowser` build tag runs
   `TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls`. A real
   sandboxed Chromium-family browser drives three separate profiles: sender,
-  approver and recipient.
+  approver and recipient. The sender starts the package from the first
+  file's row in Files and chooses the second with the picker, typing no file
+  ID; an axe check covers the open picker.
 
 Not yet done:
 
@@ -197,7 +206,8 @@ Not yet done:
 - recipient identity beyond the passcode (guest accounts, SSO);
 - a partner policy that makes approval optional or requires more than one
   approver;
-- picking the approver and files from lists instead of typing IDs;
+- picking the approver from a list instead of typing an account ID (files
+  are chosen from Files);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer Ad Hoc
   installation.

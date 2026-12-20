@@ -57,7 +57,10 @@ async function isolated(browser) {
   return context;
 }
 
-async function signIn(browser, credential) {
+// signIn connects with a credential file; the sender stays on Files, where
+// a package starts from a file's own row, and everyone else opens Guest
+// packages.
+async function signIn(browser, credential, openPackages = true) {
   const page = await (await isolated(browser)).newPage();
   await page.goto(origin.origin + "/");
   const form = page.locator("form");
@@ -65,7 +68,7 @@ async function signIn(browser, credential) {
   await form.getByLabel("Partner ID").fill(config.partner);
   await form.getByLabel("Account credential file").setInputFiles(credential);
   await form.getByRole("button", { name: "Connect" }).click();
-  await page.getByRole("button", { name: "Guest packages" }).click();
+  if (openPackages) await page.getByRole("button", { name: "Guest packages", exact: true }).click();
   return page;
 }
 
@@ -84,17 +87,26 @@ try {
   summary.browser = browser.version();
 
   summary.phase = "sender";
-  const sender = await signIn(browser, config.sender_credential);
+  const sender = await signIn(browser, config.sender_credential, false);
+  // The first file comes from its own row in Files: nobody types an ID.
+  await sender.getByRole("button", { name: "Guest package " + config.files[0].name, exact: true }).click();
   const panel = sender.getByRole("region", { name: "Guest packages" });
   await panel.getByText("No guest packages yet.").waitFor();
   const propose = panel.getByRole("form", { name: "Propose a guest package" });
+  assert.equal(await propose.getByLabel("File 1 ID").inputValue(), config.files[0].id);
+  assert.equal(await propose.getByLabel("File 1 saves as").inputValue(), config.files[0].name);
   await propose.getByLabel("Recipient").fill("Acme receiving desk");
   await propose.getByLabel("Approver account ID").fill(config.approver_id);
-  await propose.getByLabel("File 1 ID").fill(config.files[0].id);
-  await propose.getByLabel("File 1 saves as").fill(config.files[0].name);
+  // The second is chosen by browsing Files from the form.
   await propose.getByRole("button", { name: "Add a file" }).click();
-  await propose.getByLabel("File 2 ID").fill(config.files[1].id);
-  await propose.getByLabel("File 2 saves as").fill(config.files[1].name);
+  await propose.getByRole("button", { name: "Choose file 2 from Files" }).click();
+  const picker = propose.getByRole("group", { name: "Choose file 2" });
+  await picker.getByRole("button", { name: "Choose " + config.files[1].name, exact: true }).waitFor();
+  await accessible(sender, "sender choosing a package file from Files");
+  await picker.getByRole("button", { name: "Choose " + config.files[1].name, exact: true }).click();
+  await picker.waitFor({ state: "detached" });
+  assert.equal(await propose.getByLabel("File 2 ID").inputValue(), config.files[1].id);
+  assert.equal(await propose.getByLabel("File 2 saves as").inputValue(), config.files[1].name);
   await propose.getByLabel("Expires after").selectOption({ label: "1 day" });
   await propose.getByLabel("Downloads allowed per file").fill("2");
   await propose.getByRole("button", { name: "Propose package" }).click();

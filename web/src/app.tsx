@@ -288,6 +288,15 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
   } | null>(null);
   const initialShare =
     shareSource?.context === sendContext ? shareSource : null;
+  // A file row's "Guest package" opens Guest packages with that exact file
+  // as the first file, for this session only.
+  const [packageSource, setPackageSource] = useState<{
+    id: string;
+    name: string;
+    context: string;
+  } | null>(null);
+  const initialPackage =
+    packageSource?.context === sendContext ? packageSource : null;
   const [uploads, setUploads] = useState<UploadPage>(emptyUploads),
     [uploadAfter, setUploadAfter] = useState("");
   const [checks, setChecks] = useState<CheckPage>({ checks: [] }),
@@ -333,6 +342,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     setTab("files");
     setSendSource(null);
     setShareSource(null);
+    setPackageSource(null);
     dialog.current?.close();
     setSignature(null);
     active.current?.abort();
@@ -1413,8 +1423,14 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
             )}
             {tab === "packages" && packagesAllowed(session) && (
               <GuestPackages
+                key={sendContext + ":" + (initialPackage?.id ?? "")}
                 api={api}
                 session={session}
+                initialFile={
+                  initialPackage
+                    ? { id: initialPackage.id, name: initialPackage.name }
+                    : undefined
+                }
                 onError={reportError}
                 onNotice={(message) => {
                   setError("");
@@ -1955,6 +1971,29 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                                       }}
                                     >
                                       Share link
+                                      <span className="sr-only">
+                                        {" "}
+                                        {name(entry.path)}
+                                      </span>
+                                    </button>
+                                  )}
+                                {entry.kind === "file" &&
+                                  entry.file_id &&
+                                  packagesAllowed(session) &&
+                                  allowed("read") &&
+                                  allowed("deliver") && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPackageSource({
+                                          id: entry.file_id!,
+                                          name: name(entry.path),
+                                          context: sendContext,
+                                        });
+                                        setTab("packages");
+                                      }}
+                                    >
+                                      Guest package
                                       <span className="sr-only">
                                         {" "}
                                         {name(entry.path)}

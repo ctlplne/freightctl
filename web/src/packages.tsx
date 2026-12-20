@@ -7,6 +7,7 @@ import { operationKey } from "./crypto";
 import { validPasscode } from "./share-types";
 import { shareMessages } from "./shares";
 import { maxPackageMembers, packageLink, validPackageInput, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFile, type PackageFragment, type PackageIssue } from "./package-types";
+import { FilePicker } from "./file-picker";
 
 // Refusals only packages return, in words that say what to do next. The
 // share-link refusals (expired, used up, recalled, locked, wrong passcode,
@@ -41,11 +42,14 @@ const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).
 
 // Guest packages: a sealed box of exact file versions for someone without an
 // account, which opens only after a named colleague approves its exact list.
-export function GuestPackages({ api, session, onError, onNotice }: { api: Api; session: Session; onError: (error: unknown) => void; onNotice: (message: string) => void }) {
+// A file row's "Guest package" in Files opens this with that file chosen;
+// each file can also be chosen by browsing Files instead of typing its ID.
+export function GuestPackages({ api, session, initialFile, onError, onNotice }: { api: Api; session: Session; initialFile?: { id: string; name: string } | undefined; onError: (error: unknown) => void; onNotice: (message: string) => void }) {
   const [list, setList] = useState<GuestPackage[]>([]),
     [recipient, setRecipient] = useState(""),
     [reviewer, setReviewer] = useState(""),
-    [files, setFiles] = useState<PackageFile[]>([{ file_id: "", file_name: "" }]),
+    [files, setFiles] = useState<PackageFile[]>([{ file_id: initialFile?.id ?? "", file_name: initialFile?.name ?? "" }]),
+    [picking, setPicking] = useState<number | null>(null),
     [lifetime, setLifetime] = useState(86400),
     [max, setMax] = useState(1),
     [issued, setIssued] = useState<PackageIssue | null>(null),
@@ -115,10 +119,28 @@ export function GuestPackages({ api, session, onError, onNotice }: { api: Api; s
           <fieldset>
             <legend>Files ({files.length} of {maxPackageMembers})</legend>
             {files.map((f, i) => (
-              <div key={i} className="row">
-                <label>File {i + 1} ID<input value={f.file_id} onChange={(e) => setFile(i, { file_id: e.target.value.trim() })} spellCheck={false} autoComplete="off" /></label>
-                <label>File {i + 1} saves as<input value={f.file_name} onChange={(e) => setFile(i, { file_name: e.target.value })} placeholder="report.csv" autoComplete="off" /></label>
-                {files.length > 1 && <button type="button" className="quiet" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={`Remove file ${i + 1}`}>Remove</button>}
+              <div key={i}>
+                <div className="row">
+                  <label>File {i + 1} ID<input value={f.file_id} onChange={(e) => setFile(i, { file_id: e.target.value.trim() })} spellCheck={false} autoComplete="off" /></label>
+                  <label>File {i + 1} saves as<input value={f.file_name} onChange={(e) => setFile(i, { file_name: e.target.value })} placeholder="report.csv" autoComplete="off" /></label>
+                  <button type="button" className="secondary" aria-expanded={picking === i} onClick={() => setPicking(picking === i ? null : i)}>
+                    Choose file {i + 1} from Files
+                  </button>
+                  {files.length > 1 && <button type="button" className="quiet" onClick={() => { setFiles(files.filter((_, j) => j !== i)); setPicking(null); }} aria-label={`Remove file ${i + 1}`}>Remove</button>}
+                </div>
+                {picking === i && (
+                  <FilePicker
+                    api={api}
+                    label={`Choose file ${i + 1}`}
+                    start="/"
+                    onPick={(picked) => {
+                      // The file's own name is the saved name until it is changed.
+                      setFile(i, { file_id: picked.id, file_name: picked.name });
+                      setPicking(null);
+                    }}
+                    onClose={() => setPicking(null)}
+                  />
+                )}
               </div>
             ))}
             {files.length < maxPackageMembers && <button type="button" className="secondary" onClick={() => setFiles([...files, { file_id: "", file_name: "" }])}>Add a file</button>}
