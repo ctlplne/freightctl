@@ -10,7 +10,7 @@ Read the [artifact exchange plan](docs/product/artifact-exchange-plan.md) for th
 
 Trust Control (`trstctl`) can supply identity and credentials through a planned optional provider integration; freightctl authorizes and executes each exchange. The trstctl feature suite stays outside freightctl, and core operation remains independent of it. Existing credential custody, certificate checks, encryption and safe key rotation remain required. See the [product boundary](GOAL.md#4-product-boundaries-and-studio-integration).
 
-For the implemented local first tenant, partner and administrator path, see [first-run enrollment](docs/first-run.md). It includes protected setup plans, exact retry and browser sign-in; production installation and complete journeys remain unqualified.
+For the implemented local first tenant, partner and administrator path, see [first-run enrollment](docs/first-run.md). It includes protected setup plans, exact retry and browser sign-in; production installation and complete journeys remain unqualified. To try it in containers, see the [container image and evaluation deployment](docs/containers.md): four non-root containers with PostgreSQL behind the gateway edge, from one command.
 
 For explicit tenant directory authority and ordinary browser/API/CLI enrollment of another partner, see [partner enrollment](docs/partner-enrollment.md). Complete partner onboarding and production activation remain required work.
 

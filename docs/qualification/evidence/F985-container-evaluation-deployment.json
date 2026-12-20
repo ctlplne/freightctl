@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "F985",
+  "observed_at": "2026-12-20",
+  "base_candidate": "f53e37da",
+  "qualification_claim": false,
+  "scope": "GOAL §21 (container images and an evaluation deployment with PostgreSQL) under R013, with supporting evidence for parity row E-GATEWAY (a separate bounded forwarding process that persists no payload or primary secret). Before this record the repository had no freightctl container image and no evaluation deployment: only peer Dockerfiles under scripts/peers.",
+  "first_failures": [
+    "GOAL §21 requires container images and an evaluation deployment with PostgreSQL; neither existed.",
+    "The journey's first version passed but left its containers, volumes, network and image behind: the test's own context was cancelled before t.Cleanup ran, so every cleanup docker command failed silently. Cleanup now carries its own deadline, uses the documented stop and delete-data, and fails the test if any container, volume or network of that deployment remains. The leftovers were removed by exact name.",
+    "A first red attempt deleted the Containerfile's USER line and found the image still ran as 65532, because the distroless :nonroot base sets that user by default; the exact-user check caught the missing line. The recorded root red sets USER 0:0 instead."
+  ],
+  "contract": "scripts/container-image.sh <amd64|arm64> <tag> cross-compiles ./cmd/freightctl with the release flags scripts/qualify-repro-builds.py requires (GOOS=linux, CGO_ENABLED=0, -trimpath, -buildvcs=false, -ldflags=-buildid=, GOAMD64=v1 or GOARM64=v8.0) and wraps it with deploy/container/Containerfile on gcr.io/distroless/static-debian12:nonroot pinned by digest: USER 65532:65532, entrypoint /usr/local/bin/freightctl, default command serve, private directory /var/lib/freightctl/.private (65532, 0700), no shell; it never pushes. deploy/container/evaluate.sh up <image> <host-port> <output-dir> [name] refuses if any of its four volumes or the output directory exists; rolls the PostgreSQL administrator and runtime passwords inside the volumes with deploy/container/prepare.sh in the pinned PostgreSQL image as a toolbox (owner 70 or 65532, mode 0600, directories 0700; a second roll refuses and changes nothing); starts PostgreSQL with POSTGRES_PASSWORD_FILE; runs init, setup-plan, setup, dev-cert and two gateway-identity commands as one-shot containers with --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges; writes pinned gateway.json and link.json (a malformed pin is refused); hands workspace.json, first-admin.token and freightctl-ca.pem to a new 0700 output directory; and starts serve (its own loopback), gateway-link (in serve's network namespace) and the gateway edge, which alone publishes, on 127.0.0.1 only. stop removes the containers gracefully and keeps the volumes; start refuses a missing volume or a remaining container, then runs init and starts the services; delete-data <name> refuses while any container exists and is the only command that removes the volumes and network.",
+  "focused_green": {
+    "environment": "Development Mac; Docker Desktop server 29.10.2 linux/arm64 (client 29.10.2); gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab; postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea; stock curl 8.23.0 on the host; ShellCheck 0.12.0 clean on the three scripts. No inference.",
+    "journey": "TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot (cmd/freightctl, tags integration containerpeer, 17.1 s): builds the image with scripts/container-image.sh; checks user 65532:65532, the entrypoint and that /bin/sh cannot start; runs evaluate.sh up with a unique name and a free loopback port; checks the owner and mode of every secret and configuration file in the volumes and of the output directory; refuses a second up, a second password roll, a malformed pin and delete-data while running, with the database reference unchanged; stock curl trusting only serve's development certificate passes readiness, uploads 1,080,000 bytes through the edge, downloads them identically and fetches the sign-in page; serve, the link and the edge run as 65532 with a read-only root, CapDrop ALL and no-new-privileges; only the edge publishes, on 127.0.0.1; after the transfer the edge's volume holds exactly edge.crt, edge.key and gateway.json; after stop the edge no longer answers, and after start the artifact downloads unchanged. Cleanup ran stop and delete-data and found no container, volume or network left; the test image was removed and this task's BuildKit cache records were removed by exact ID.",
+    "red": "Four reds, each restored and compared byte for byte afterwards: a base image with a shell fails at 'the image has a shell'; USER 0:0 fails at the image configuration check; prepare.sh without its refusal to roll existing secrets fails at 'a second password roll must refuse'; a stop that also removes the database volume fails when start refuses the missing volume.",
+    "log": {
+      "sha256": "387fab8a6e093e705a38b2e04dcbf8a8147f6d7aa3b7b267305c30db12cfb771",
+      "bytes": 437
+    },
+    "red_logs": {
+      "shell": {
+        "sha256": "24575c8a9d11776fd4e41bd3e626e58303ddb3f2561f5e8d85cf129569476c43",
+        "bytes": 288
+      },
+      "root": {
+        "sha256": "a3bf167466c042bee72638a1dd7855f7bbd33053014634fc4a039c2d1fee31d6",
+        "bytes": 348
+      },
+      "reroll": {
+        "sha256": "bbcb640d4c0012ea9bc01b6fdb865f456e323a5d21720774c2d72c6fee1bee01",
+        "bytes": 311
+      },
+      "lose_data": {
+        "sha256": "918eb176a8ca47a896284004a0c71586604773c2d10a89cb996fac9b11ed5739",
+        "bytes": 580
+      }
+    }
+  },
+  "limits": "Only arm64 Linux containers under macOS Docker Desktop ran; amd64 builds with the same script but has not run natively. The evaluation runs serve's development profile and development certificate, not a production TLS identity or listener configuration. Container upgrades with a newer schema, restart policies, SFTP/FTPS and other listeners in the evaluation, Helm charts, gateway and agent packages, the air-gapped bundle, image signatures, an image SBOM, multi-architecture manifests and any registry publication remain undone; publication needs explicit owner authorization. Not a native Linux deployment qualification."
+}
