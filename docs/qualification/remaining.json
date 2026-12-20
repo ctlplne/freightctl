@@ -2098,7 +2098,8 @@
         "docs/qualification/evidence/F988-oidc-amr-requirement.json",
         "docs/qualification/evidence/F995-saml-step-up.json",
         "docs/qualification/evidence/F996-webauthn-verification-core.json",
-        "docs/qualification/evidence/F998-passkeys.json"
+        "docs/qualification/evidence/F998-passkeys.json",
+        "docs/qualification/evidence/F1000-manager-removes-one-passkey.json"
       ],
       "remaining_details": [
         "O-NETWORK links existing evidence as implementing: the onboarding connectivity test (F022) contacts only an explicitly registered SFTP receiver under a durable intent, checks pinned host identity, key, negotiation and each directory component without listing, writing or scanning, and gives an actionable failure; the transfer canary (F661) proves the real HTTPS listener can complete a verified round trip, with alert rules. Owed: periodic monitoring of each partner endpoint (not only one-off onboarding tests), FTPS/HTTPS/AS2 endpoint tests, alerts on partner reachability, and a licensed Cerberus comparison.",
@@ -2206,7 +2207,8 @@
         "F988: OIDC sign-in can also require amr methods (require_amr, checked only), proven with stock Keycloak's AMR mapper in a real browser. SAML authentication context remains.",
         "F995: SAML sign-in can require the IdP's extra step (require_authn_context: asked as RequestedAuthnContext, checked on the signed AuthnStatement), proven with stock Keycloak's step-up flow, including a request stripped in the browser being refused.",
         "F996: the WebAuthn verification core (attestation none; ES256, RS256, Ed25519; strict CBOR) exists with unit proof only. Passkey enrollment, sign-in, storage, browser steps and a real-authenticator proof remain.",
-        "F998: passkeys and security keys work as a second way through two-step sign-in (serve -passkey-origin), enforced in PostgreSQL (migration 188) and proven with a real Chromium-family browser's virtual authenticator. Still owed: a physical key or phone, other browser engines, attestation beyond none, and passkey-only sign-in."
+        "F998: passkeys and security keys work as a second way through two-step sign-in (serve -passkey-origin), enforced in PostgreSQL (migration 188) and proven with a real Chromium-family browser's virtual authenticator. Still owed: a physical key or phone, other browser engines, attestation beyond none, and passkey-only sign-in.",
+        "F1000: a root account manager can list another account's passkeys and remove one lost key without resetting that person's two-step sign-in."
       ]
     },
     {

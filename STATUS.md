@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1000](docs/qualification/evidence/F1000-manager-removes-one-passkey.json)
+lets an administrator remove one lost passkey without a full reset.
+
 [F999](docs/qualification/evidence/F999-sync-approved-deletions.json)
 lets folder sync carry out a deletion a person approved, one path at a time.
 

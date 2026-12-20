@@ -220,6 +220,17 @@ export class Api {
     if (!uuid(id)) throw new ApiError("invalid_passkey_command", 400);
     return this.request(`${this.prefix}/mfa/passkeys/${id}`, { method: "DELETE", headers: { "Idempotency-Key": this.mfaKey("passkey-remove", [id]) } }, (v) => asPasskeyResult(v, "removed"));
   }
+  // A root account manager's view of another account's passkeys, and the
+  // removal of one lost key; the rest of that person's second step stays.
+  async accountPasskeys(account: string, signal?: AbortSignal): Promise<Passkey[]> {
+    const id = this.mfaAccount(account);
+    return this.request(`${this.prefix}/accounts/${id}/mfa/passkeys`, { method: "GET", ...(signal ? { signal } : {}) }, asPasskeyList);
+  }
+  async removeAccountPasskey(account: string, passkey: string): Promise<PasskeyResult> {
+    const id = this.mfaAccount(account);
+    if (!uuid(passkey)) throw new ApiError("invalid_passkey_command", 400);
+    return this.request(`${this.prefix}/accounts/${id}/mfa/passkeys/${passkey}`, { method: "DELETE", headers: { "Idempotency-Key": this.mfaKey("passkey-remove-account", [id, passkey]) } }, (v) => asPasskeyResult(v, "removed"));
+  }
   async resetMFA(account: string, revision: number): Promise<MFAResult> {
     const id = this.mfaAccount(account);
     return this.request(`${this.prefix}/accounts/${id}/mfa/reset`, { method: "POST", headers: { "Idempotency-Key": this.mfaKey("reset", [id, revision]) } }, (v) => asMFAResult(v, id, "disabled"));

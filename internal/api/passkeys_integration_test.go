@@ -26,7 +26,7 @@ import (
 // with a code, refused when replayed, and removed. A server without
 // --passkey-origin offers none.
 func TestPasskeysOverHTTPS(t *testing.T) {
-	service, scope, _, _ := browserAPI(t, time.Minute)
+	service, scope, admin, _ := browserAPI(t, time.Minute)
 	ctx := context.Background()
 	keyPath := filepath.Join(t.TempDir(), "mfa-key")
 	if err := secure.WriteToken(keyPath); err != nil {
@@ -163,6 +163,46 @@ func TestPasskeysOverHTTPS(t *testing.T) {
 		t.Fatalf("list %s", raw)
 	}
 
+	// A second key, lost later: a root account manager removes just that one.
+	_, raw = browserRequest(t, server, "POST", base+"/mfa/passkeys/registration", cookie, inSession(server, cookie, csrf, ""), "", 200)
+	if json.Unmarshal(raw, &ceremony) != nil {
+		t.Fatalf("registration options %s", raw)
+	}
+	if challenge, err = base64.RawURLEncoding.DecodeString(ceremony.Challenge); err != nil {
+		t.Fatal(err)
+	}
+	travel, err := webauthntest.New(rp.Origin, rp.RPID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	att, cd = travel.Register(challenge)
+	answer, _ = json.Marshal(passkeyRegistrationRequest{Label: "Travel key", ClientDataJSON: base64.RawURLEncoding.EncodeToString(cd), AttestationObject: base64.RawURLEncoding.EncodeToString(att)})
+	h = inSession(server, cookie, csrf, "add-travel")
+	h["Content-Type"] = "application/json"
+	_, raw = browserRequest(t, server, "POST", base+"/mfa/passkeys", cookie, h, string(answer), 200)
+	var second store.PasskeyResult
+	if json.Unmarshal(raw, &second) != nil || second.Passkey.Label != "Travel key" {
+		t.Fatalf("second key %s", raw)
+	}
+	accountKeys := base + "/accounts/" + personID + "/mfa/passkeys"
+	_, raw = browserRequest(t, server, "GET", accountKeys, nil, map[string]string{"Authorization": "Bearer " + string(person.Bytes)}, "", 403)
+	refusal(raw, "permission_denied")
+	_, raw = browserRequest(t, server, "GET", accountKeys, nil, map[string]string{"Authorization": "Bearer " + string(admin.Bytes)}, "", 200)
+	if json.Unmarshal(raw, &list) != nil || len(list.Passkeys) != 2 || list.Passkeys[1].ID != second.Passkey.ID {
+		t.Fatalf("a manager's list %s", raw)
+	}
+	_, raw = browserRequest(t, server, "DELETE", accountKeys+"/"+second.Passkey.ID, nil, map[string]string{"Authorization": "Bearer " + string(person.Bytes), "Idempotency-Key": "person-via-manager"}, "", 403)
+	refusal(raw, "permission_denied")
+	_, raw = browserRequest(t, server, "DELETE", accountKeys+"/"+second.Passkey.ID, nil, map[string]string{"Authorization": "Bearer " + string(admin.Bytes), "Idempotency-Key": "manager-remove-travel"}, "", 200)
+	var gone store.PasskeyResult
+	if json.Unmarshal(raw, &gone) != nil || gone.Passkey.State != "removed" || gone.Passkey.ID != second.Passkey.ID {
+		t.Fatalf("a manager's removal %s", raw)
+	}
+	_, raw = browserRequest(t, server, "GET", base+"/mfa/passkeys", cookie, map[string]string{"Origin": server.URL}, "", 200)
+	if json.Unmarshal(raw, &list) != nil || len(list.Passkeys) != 1 || list.Passkeys[0].ID != added.Passkey.ID {
+		t.Fatalf("the other key must stay: %s", raw)
+	}
+
 	// Signing in with it instead of a code.
 	begin := func() []byte {
 		t.Helper()
@@ -219,5 +259,5 @@ func TestPasskeysOverHTTPS(t *testing.T) {
 	}
 	_, raw = browserRequest(t, server, "POST", base+"/mfa/passkeys/sign-in", nil, map[string]string{"Authorization": "Bearer " + string(person.Bytes)}, "", 404)
 	refusal(raw, "passkey_not_found")
-	t.Logf("passkeys over HTTPS: offered only with an origin, added from a session that passed the code, used once instead of a code, refused with a code, malformed, twice and replayed, removed")
+	t.Logf("passkeys over HTTPS: offered only with an origin, added from a session that passed the code, one lost key removed by a manager, used once instead of a code, refused with a code, malformed, twice and replayed, removed")
 }

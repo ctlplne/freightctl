@@ -20,6 +20,8 @@ var passkeyRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys",
 	"DELETE /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/{passkey}",
 	"POST /v1/tenants/{tenant}/partners/{partner}/mfa/passkeys/sign-in",
+	"GET /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/passkeys",
+	"DELETE /v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/passkeys/{passkey}",
 }
 
 // passkeyHeader carries a passkey's sign-in answer on POST browser-session,
@@ -85,6 +87,17 @@ func (s *Server) passkeys(w http.ResponseWriter, r *http.Request) {
 			err = store.ErrPasskeyInput
 		} else {
 			result, err = s.Service.DB.BeginPasskeySignIn(r.Context(), scope, s.passkeyOrigin)
+		}
+	case passkeyRoutes[5]:
+		var list []store.Passkey
+		if list, err = s.Service.DB.AccountPasskeys(r.Context(), scope, r.PathValue("account")); err == nil {
+			result = passkeyList{Passkeys: list}
+		}
+	case passkeyRoutes[6]:
+		if !noBrowserBody(w, r) {
+			err = store.ErrPasskeyInput
+		} else {
+			result, err = s.Service.DB.RemoveAccountPasskey(r.Context(), scope, key, r.PathValue("account"), r.PathValue("passkey"))
 		}
 	default:
 		err = store.ErrPasskeyInput

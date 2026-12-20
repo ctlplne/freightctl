@@ -5,6 +5,7 @@ import { auditHistorySessionStamp } from "./audit-history-types";
 import { digestBytes } from "./crypto";
 import { validMFACode, type MFAEnrollment, type MFAStatus } from "./mfa-types";
 import { Passkeys } from "./passkeys";
+import type { Passkey } from "./passkey-types";
 
 // Refusals the MFA routes return, in words that say what to do next.
 export const mfaMessages: Record<string, string> = {
@@ -37,6 +38,7 @@ export function TwoStepSignIn({ api, session, onError, onNotice, onSignedOut }: 
     [codesURL, setCodesURL] = useState(""),
     [account, setAccount] = useState(""),
     [other, setOther] = useState<MFAStatus | null>(null),
+    [otherKeys, setOtherKeys] = useState<Passkey[] | null>(null),
     [confirmReset, setConfirmReset] = useState(false),
     [passkeysOffered, setPasskeysOffered] = useState(false),
     [busy, setBusy] = useState(false);
@@ -138,17 +140,50 @@ export function TwoStepSignIn({ api, session, onError, onNotice, onSignedOut }: 
           <h3>Another account</h3>
           <p className="help">For a person who lost both the app and every recovery code. Reset turns it off so they can set it up again. Check who they are some other way first. You cannot reset your own.</p>
           <label htmlFor="mfa-account">Account ID</label>
-          <input id="mfa-account" autoComplete="off" spellCheck={false} value={account} onChange={(e) => { setAccount(e.target.value); setOther(null); setConfirmReset(false); }} />
-          <button type="button" disabled={busy} onClick={() => void run(() => api.mfaStatus(account.trim().toLowerCase()), (s) => { setOther(s); setConfirmReset(false); })}>
+          <input id="mfa-account" autoComplete="off" spellCheck={false} value={account} onChange={(e) => { setAccount(e.target.value); setOther(null); setOtherKeys(null); setConfirmReset(false); }} />
+          <button type="button" disabled={busy} onClick={() => void run(async () => {
+            const id = account.trim().toLowerCase();
+            const s = await api.mfaStatus(id);
+            return { s, keys: s.state === "active" ? await api.accountPasskeys(id) : [] };
+          }, ({ s, keys }) => { setOther(s); setOtherKeys(keys); setConfirmReset(false); })}>
             Show two-step status
           </button>
           {other && (
             <div role="region" aria-label="Account two-step status">
               <p>{describe(other)}{other.locked_until ? ` Locked until ${other.locked_until}.` : ""}</p>
+              {otherKeys && otherKeys.length > 0 && other.account_id !== session.identity.actor_id && (
+                <>
+                  <p className="help">Lost one passkey or security key but not the others? Remove just that one; their app, recovery codes and other keys keep working.</p>
+                  <table aria-label="Their passkeys">
+                    <thead>
+                      <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Works at</th>
+                        <th scope="col">Added</th>
+                        <th scope="col">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {otherKeys.map((p) => (
+                        <tr key={p.id}>
+                          <td>{p.label}</td>
+                          <td>{p.rp_id}</td>
+                          <td>{p.created_at}</td>
+                          <td>
+                            <button type="button" aria-label={`Remove ${p.label} from this account`} disabled={busy} onClick={() => void run(() => api.removeAccountPasskey(other.account_id, p.id), () => { setOtherKeys((l) => (l ?? []).filter((x) => x.id !== p.id)); onNotice(`Removed "${p.label}" from that account. Their app, recovery codes and other passkeys still work.`); })}>
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
               {(other.state === "active" || other.state === "pending") && other.account_id !== session.identity.actor_id && (
                 <>
                   <label><input type="checkbox" checked={confirmReset} onChange={(e) => setConfirmReset(e.target.checked)} /> I confirmed this person's identity another way</label>
-                  <button type="button" disabled={busy || !confirmReset} onClick={() => void run(() => api.resetMFA(other.account_id, other.revision), (r) => { setOther(r.status); setConfirmReset(false); onNotice("Two-step sign-in was reset for that account. Their existing browser sessions continue until they expire; revoke or rotate the account to end them now."); })}>
+                  <button type="button" disabled={busy || !confirmReset} onClick={() => void run(() => api.resetMFA(other.account_id, other.revision), (r) => { setOther(r.status); setOtherKeys([]); setConfirmReset(false); onNotice("Two-step sign-in was reset for that account, and its passkeys removed. Their existing browser sessions continue until they expire; revoke or rotate the account to end them now."); })}>
                     Reset two-step sign-in
                   </button>
                 </>

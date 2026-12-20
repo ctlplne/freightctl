@@ -106,6 +106,14 @@ once; browser sessions it already opened end when they expire. Turning
 two-step sign-in off, or an administrator's reset, removes every passkey of
 the account in the same database transaction.
 
+**Lost one key but not the rest?** An administrator with root `admin` and
+`accounts_manage` opens **Sign-in security → Another account**, enters the
+person's account ID and chooses **Show two-step status**. Their passkeys are
+listed by name, address and date; **Remove** takes out just the lost one, and
+their app, recovery codes and other keys keep working. Nobody removes their
+own keys this way (they use their own **Remove**). PostgreSQL checks the
+manager again before it records the removal.
+
 How it is checked:
 
 - **Registration** accepts attestation `none` only, so freightctl makes no
@@ -257,7 +265,8 @@ uses and removes keys and forges each step PostgreSQL must refuse on its own.
 served UI at `https://localhost` in a real sandboxed Chromium-family browser
 whose own WebAuthn virtual authenticator is the security key: it turns
 two-step sign-in on, adds a key, signs in with it instead of a code, removes
-it, and sees the removed key refused.
+it, and sees the removed key refused; then a second key is added, an
+administrator removes it from **Another account**, and it is refused too.
 
 **MFA at an identity provider.** People who sign in through an identity
 provider pass its own extra step, and freightctl can require it. OIDC
@@ -271,9 +280,8 @@ the RADIUS server's own code step ([RADIUS sign-in](radius-sign-in.md)).
 Not yet done:
 
 - passkeys as the only factor (signing in without the credential file),
-  attestation formats other than `none`, an administrator removing one
-  person's single passkey (a reset removes all of them), and a proof with a
-  physical security key or a phone (the browser proof uses Chromium's virtual
+  attestation formats other than `none`, and a proof with a physical
+  security key or a phone (the browser proof uses Chromium's virtual
   authenticator);
 - MFA for SFTP, FTPS and API credentials;
 - rotating the MFA key across every partner of a deployment in one command

@@ -464,6 +464,100 @@ func (s *Store) RemovePasskey(ctx context.Context, scope Scope, key, id string, 
 	return result, t.Tx.Commit(ctx)
 }
 
+// AccountPasskeys lists another account's active passkeys for a root
+// account manager (root admin with accounts_manage): names, addresses and
+// dates, never key material.
+func (s *Store) AccountPasskeys(ctx context.Context, scope Scope, account string) ([]Passkey, error) {
+	if !ValidID(account) {
+		return nil, ErrPasskeyInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.requireAccountManagerOf(ctx, account); err != nil {
+		return nil, err
+	}
+	rows, err := t.passkeysOf(ctx, account, "")
+	if err != nil {
+		return nil, err
+	}
+	out := []Passkey{}
+	for _, p := range rows {
+		out = append(out, p.Passkey)
+	}
+	return out, t.Tx.Commit(ctx)
+}
+
+// RemoveAccountPasskey is the administrator's path for a person who lost
+// one key but keeps the others or the app: a root account manager removes
+// that one key of another account, and the rest of their two-step sign-in
+// stays as it is. Nobody removes their own this way (they have their own
+// route). PostgreSQL checks the manager again (migration 188).
+func (s *Store) RemoveAccountPasskey(ctx context.Context, scope Scope, key, account, id string) (*PasskeyResult, error) {
+	if !ValidBrowserOperationKey(key) || !ValidID(account) || !ValidID(id) {
+		return nil, ErrPasskeyInput
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.requireAccountManagerOf(ctx, account); err != nil {
+		return nil, err
+	}
+	if account == t.Actor {
+		return nil, ErrForbidden
+	}
+	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, scope.Tenant+":"+scope.Partner+":"+account+":passkeys"); err != nil {
+		return nil, err
+	}
+	meaning := secure.Digest([]byte("passkey-remove-account.v1\x00" + strings.ToLower(account) + "\x00" + strings.ToLower(id)))
+	if prior, err := t.passkeyReplay(ctx, key, meaning); err != nil || prior != nil {
+		if err != nil {
+			return nil, err
+		}
+		return prior, t.Tx.Commit(ctx)
+	}
+	p, err := scanPasskey(t.Tx.QueryRow(ctx, `SELECT `+passkeyColumns+` FROM account_passkeys WHERE passkey_id=$1 AND actor_id=$2 AND state='active' FOR UPDATE`, id, account))
+	if err != nil {
+		return nil, err
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, err
+	}
+	event, err := t.removePasskey(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	result := &PasskeyResult{Passkey: p.Passkey}
+	if err = t.passkeyReceipt(ctx, key, meaning, p.ID, event, result); err != nil {
+		return nil, err
+	}
+	return result, t.Tx.Commit(ctx)
+}
+
+// requireAccountManagerOf: a root admin with accounts_manage, naming an
+// existing account of this partner.
+func (t *Transaction) requireAccountManagerOf(ctx context.Context, account string) error {
+	if err := t.requireRoot("admin", "accounts_manage"); err != nil {
+		return err
+	}
+	var exists bool
+	if err := t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM credentials WHERE actor_id=$1)`, account).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (t *Transaction) removePasskey(ctx context.Context, p *passkeyRow) (string, error) {
 	p.State, p.LastOperation, p.Revision = "removed", "remove", p.Revision+1
 	return t.savePasskey(ctx, p, false)

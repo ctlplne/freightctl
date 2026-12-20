@@ -434,6 +434,86 @@
      }
     }
    }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/passkeys": {
+   "get": {
+    "operationId": "listAccountPasskeys",
+    "summary": "Another account's active passkeys, for a root account manager (root admin with accounts_manage): names, addresses and dates, never key material",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/account"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Their active passkeys, oldest first",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasskeyList"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
+  },
+  "/v1/tenants/{tenant}/partners/{partner}/accounts/{account}/mfa/passkeys/{passkey}": {
+   "delete": {
+    "operationId": "removeAccountPasskey",
+    "summary": "Remove one passkey of another account (no body), for a person who lost that key: a root account manager only, never for their own account; the rest of their two-step sign-in stays",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/tenant"
+     },
+     {
+      "$ref": "#/components/parameters/partner"
+     },
+     {
+      "$ref": "#/components/parameters/account"
+     },
+     {
+      "$ref": "#/components/parameters/passkey"
+     },
+     {
+      "$ref": "#/components/parameters/key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The removed passkey; a retried key returns it with replayed true",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasskeyResult"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Refusal"
+     }
+    }
+   }
   }
  },
  "components": {

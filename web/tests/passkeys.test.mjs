@@ -84,6 +84,20 @@ test("adding and removing send keyed commands for the caller's own keys", async 
   assert.equal(t.calls.length, 2);
 });
 
+test("a manager's view and removal name the exact account and key", async () => {
+  const other = id(9);
+  const t = client((path, options) => (options.method === "DELETE" ? { passkey: { ...key, state: "removed", last_operation: "remove", revision: 2 }, replayed: false } : { passkeys: [key] }));
+  assert.deepEqual(await t.api.accountPasskeys(other), [key]);
+  assert.match(t.calls[0].path, new RegExp(`/accounts/${other}/mfa/passkeys$`));
+  await t.api.removeAccountPasskey(other, key.id);
+  assert.equal(t.calls[1].options.method, "DELETE");
+  assert.match(t.calls[1].path, new RegExp(`/accounts/${other}/mfa/passkeys/${key.id}$`));
+  assert.match(t.calls[1].options.headers["Idempotency-Key"], /^browser-mfa-passkey-remove-account-[0-9a-f]{64}$/);
+  await assert.rejects(() => t.api.removeAccountPasskey("../x", key.id), { code: "invalid_mfa_command" });
+  await assert.rejects(() => t.api.removeAccountPasskey(other, "../x"), { code: "invalid_passkey_command" });
+  assert.equal(t.calls.length, 2);
+});
+
 test("passkey sign-in asks for a challenge with the credential, then sends only the answer", async () => {
   const seen = [];
   const api = new Api();

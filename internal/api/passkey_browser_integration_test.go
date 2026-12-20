@@ -29,7 +29,7 @@ import (
 // with the key instead of a code, the key removed, and the removed key
 // refused at the next sign-in.
 func TestPasskeyNativeBrowserAddsSignsInAndRemoves(t *testing.T) {
-	service, scope, _, _ := browserAPI(t, 10*time.Minute)
+	service, scope, admin, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	private, err := os.MkdirTemp("../../.private", "freightctl-browser-passkey-")
@@ -96,9 +96,14 @@ func TestPasskeyNativeBrowserAddsSignsInAndRemoves(t *testing.T) {
 	if _, err = service.DB.ChangeAccount(ctx, scope, "create-passkey-person", person); err != nil {
 		t.Fatal(err)
 	}
+	// The administrator: the partner's root credential, as its own file.
+	adminCredential := filepath.Join(private, "admin.credential")
+	if err = os.WriteFile(adminCredential, admin.Bytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": public, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "admin_credential": adminCredential, "person_account": person.ID, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -122,17 +127,19 @@ func TestPasskeyNativeBrowserAddsSignsInAndRemoves(t *testing.T) {
 		Credentials int      `json:"credentials"`
 		SignCount   int      `json:"sign_count"`
 		RPID        string   `json:"rp_id"`
+		Manager     bool     `json:"manager_removed"`
 		Axe         int      `json:"accessibility"`
 		External    int      `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
-	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || observed.SignIns != 4 || observed.PasskeyIns != 1 ||
-		observed.Credentials != 1 || observed.SignCount < 1 || observed.RPID != "localhost" || observed.Axe != 2 || observed.External != 0 || len(observed.Refusals) != 1 {
+	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || observed.SignIns != 6 || observed.PasskeyIns != 1 ||
+		observed.Credentials != 1 || observed.SignCount < 1 || observed.RPID != "localhost" || !observed.Manager || observed.Axe != 3 || observed.External != 0 || len(observed.Refusals) != 2 {
 		t.Fatalf("native passkey browser proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	// The database saw exactly what the screen claimed: the key added, used
-	// once to admit a session, and removed.
+	// The database saw exactly what the screen claimed: a key added, used
+	// once to admit a session and removed by the person; a second key added
+	// and removed by the administrator.
 	tx, err := service.DB.Begin(ctx, store.Scope{Tenant: scope.Tenant, Partner: scope.Partner, TokenHash: person.CredentialHash})
 	if err != nil {
 		t.Fatal(err)
@@ -151,12 +158,16 @@ func TestPasskeyNativeBrowserAddsSignsInAndRemoves(t *testing.T) {
 		ops = append(ops, op)
 	}
 	rows.Close()
-	if strings.Join(ops, ",") != "register,use,remove" {
-		t.Fatalf("passkey event history %v, want register, use, remove", ops)
+	if strings.Join(ops, ",") != "register,use,remove,register,remove" {
+		t.Fatalf("passkey event history %v, want register, use, remove, register, remove", ops)
+	}
+	var byManager int
+	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM events WHERE kind='AccountPasskeyChanged' AND actor_id<>$1 AND payload->>'operation'='remove'`, person.ID).Scan(&byManager); err != nil || byManager != 1 {
+		t.Fatalf("removals by the administrator %d: %v", byManager, err)
 	}
 	var viaKey int
 	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM browser_sessions b JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(b.tenant_id,b.partner_id,b.mfa_event_id) WHERE e.kind='AccountPasskeyChanged' AND e.payload->>'operation'='use'`).Scan(&viaKey); err != nil || viaKey != 1 {
 		t.Fatalf("sessions admitted by a passkey %d: %v", viaKey, err)
 	}
-	t.Logf("sandboxed %s, Node %s: two-step on, key added at %s, one sign-in by key (counter %d), key removed and refused, %d axe checks", observed.Browser, observed.Node, observed.RPID, observed.SignCount, observed.Axe)
+	t.Logf("sandboxed %s, Node %s: two-step on, key added at %s, one sign-in by key (counter %d), key removed and refused, a second key removed by the administrator and refused, %d axe checks", observed.Browser, observed.Node, observed.RPID, observed.SignCount, observed.Axe)
 }

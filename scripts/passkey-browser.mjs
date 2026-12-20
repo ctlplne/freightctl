@@ -20,13 +20,15 @@ const origin = new URL(config.origin);
 assert.equal(origin.origin, config.origin);
 assert.equal(origin.protocol, "https:");
 assert.equal(origin.hostname, "localhost");
-for (const v of [config.tenant, config.partner]) assert.match(v, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-const info = await lstat(config.credential);
-assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
+for (const v of [config.tenant, config.partner, config.person_account]) assert.match(v, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+for (const f of [config.credential, config.admin_credential]) {
+  const info = await lstat(f);
+  assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
+}
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, sign_ins: 0, passkey_sign_ins: 0, refusals: [], credentials: 0, sign_count: 0, rp_id: "", accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, sign_ins: 0, passkey_sign_ins: 0, refusals: [], credentials: 0, sign_count: 0, rp_id: "", manager_removed: false, accessibility: 0, external_requests: 0 };
 
 function base32(text) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -58,14 +60,18 @@ async function freshStep() {
 }
 // Each step is spent once: always a step newer than the last one used, and
 // at most one ahead of now (the server accepts the previous, current and
-// next steps).
+// next steps). A fast run waits for the next 30-second step when needed.
 let lastStep = 0;
 async function nextCode(key) {
-  await freshStep();
-  const step = Math.max(stepNow() - 1, lastStep + 1);
-  assert.ok(step <= stepNow() + 1, "no fresh step available yet");
-  lastStep = step;
-  return totpAt(key, step);
+  for (;;) {
+    await freshStep();
+    const step = Math.max(stepNow() - 1, lastStep + 1);
+    if (step <= stepNow() + 1) {
+      lastStep = step;
+      return totpAt(key, step);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
 }
 async function accessible(page, label) {
   // Evaluated through the DevTools protocol, not an inline script, so the
@@ -110,11 +116,11 @@ try {
   const keyCredentials = async () => (await devtools.send("WebAuthn.getCredentials", { authenticatorId })).credentials;
   const alert = page.getByRole("alert");
   const form = page.locator("form");
-  async function connect() {
+  async function connect(credential = config.credential) {
     await page.goto(origin.origin + "/");
     await form.getByLabel("Tenant ID").fill(config.tenant);
     await form.getByLabel("Partner ID").fill(config.partner);
-    await form.getByLabel("Account credential file").setInputFiles(config.credential);
+    await form.getByLabel("Account credential file").setInputFiles(credential);
     await form.getByRole("button", { name: "Connect" }).click();
   }
   async function signedIn() {
@@ -198,6 +204,38 @@ try {
   await alert.getByText("This account has no passkey for this address", { exact: false }).waitFor();
   summary.refusals.push("passkey_not_found");
   // The chosen credential file is kept; a code still works.
+  await form.getByLabel("Authentication code").fill(await nextCode(key));
+  await form.getByRole("button", { name: "Connect" }).click();
+  await signedIn();
+
+  summary.phase = "manager-removes-lost-key";
+  // The person adds a new key, then loses it: an administrator removes just
+  // that key from another browser session, and the person's next sign-in
+  // with it is refused while a code still works.
+  await page.getByRole("button", { name: "Sign-in security" }).click();
+  await keys.getByLabel("Name for a new key").fill("Travel key");
+  await keys.getByRole("button", { name: "Add a passkey or security key" }).click();
+  await page.getByText('Added "Travel key".', { exact: false }).waitFor();
+  await signOut();
+  await connect(config.admin_credential);
+  await signedIn();
+  await page.getByRole("button", { name: "Sign-in security" }).click();
+  const another = panel.getByRole("region", { name: "Another account's two-step sign-in" });
+  await another.getByLabel("Account ID").fill(config.person_account);
+  await another.getByRole("button", { name: "Show two-step status" }).click();
+  const theirs = another.getByRole("table", { name: "Their passkeys" });
+  await theirs.getByRole("cell", { name: "Travel key", exact: true }).waitFor();
+  await accessible(page, "a manager's view of another account's passkeys");
+  await theirs.getByRole("button", { name: "Remove Travel key from this account" }).click();
+  await page.getByText('Removed "Travel key" from that account.', { exact: false }).waitFor();
+  assert.equal(await another.getByRole("table", { name: "Their passkeys" }).count(), 0);
+  summary.manager_removed = true;
+  await signOut();
+  await connect();
+  await secondStep();
+  await usePasskey.click();
+  await alert.getByText("This account has no passkey for this address", { exact: false }).waitFor();
+  summary.refusals.push("passkey_not_found_after_manager_removal");
   await form.getByLabel("Authentication code").fill(await nextCode(key));
   await form.getByRole("button", { name: "Connect" }).click();
   await signedIn();

@@ -289,6 +289,45 @@ func TestPasskeysAddSignInRemoveAndDatabaseRefusals(t *testing.T) {
 	}
 	addKey(viaKey, "Laptop")
 	addKey(viaKey, "Phone")
+	// A person who lost one key: a root account manager removes that one and
+	// the rest stay. An ordinary account cannot, and nobody uses this route
+	// for their own keys.
+	admin, err := f.db.Identity(f.ctx, f.scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.db.AccountPasskeys(f.ctx, f.scope, account.ID)
+	if err != nil || len(listed) != 2 || listed[0].Label != "Laptop" || listed[1].Label != "Phone" {
+		t.Fatal("a manager's view of another account's keys", listed, err)
+	}
+	if _, err = f.db.AccountPasskeys(f.ctx, viaKey, account.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatal("an ordinary account listed keys through the manager route", err)
+	}
+	if _, err = f.db.AccountPasskeys(f.ctx, f.scope, secure.NewID()); !errors.Is(err, ErrNotFound) {
+		t.Fatal("an unknown account", err)
+	}
+	if _, err = f.db.RemoveAccountPasskey(f.ctx, viaKey, "person-via-manager-route", account.ID, listed[1].ID); !errors.Is(err, ErrForbidden) {
+		t.Fatal("an ordinary account removed a key through the manager route", err)
+	}
+	if _, err = f.db.RemoveAccountPasskey(f.ctx, f.scope, "manager-own-key", admin.Actor, listed[1].ID); !errors.Is(err, ErrForbidden) {
+		t.Fatal("a manager used the manager route for their own account", err)
+	}
+	if _, err = f.db.RemoveAccountPasskey(f.ctx, f.scope, "manager-unknown-key", account.ID, secure.NewID()); !errors.Is(err, ErrPasskeyNotFound) {
+		t.Fatal("a key the account does not hold", err)
+	}
+	byManager, err := f.db.RemoveAccountPasskey(f.ctx, f.scope, "manager-remove-laptop", account.ID, listed[0].ID)
+	if err != nil || byManager.Passkey.State != "removed" || byManager.Passkey.Label != "Laptop" {
+		t.Fatal("a manager removing one lost key", byManager, err)
+	}
+	if again, err := f.db.RemoveAccountPasskey(f.ctx, f.scope, "manager-remove-laptop", account.ID, listed[0].ID); err != nil || !again.Replayed {
+		t.Fatal("a retried manager removal", again, err)
+	}
+	if list, err = f.db.Passkeys(f.ctx, person); err != nil || len(list) != 1 || list[0].Label != "Phone" {
+		t.Fatal("the other key must stay", list, err)
+	}
+	if s, err := f.db.MFAStatusOf(f.ctx, person, ""); err != nil || s.State != "active" {
+		t.Fatal("removing one key must leave two-step sign-in on", s, err)
+	}
 	// Each code step is spent once: the sign-in above used step.
 	used := step
 	if step = waitForFreshStep(); step <= used {
@@ -329,5 +368,9 @@ func TestPasskeysAddSignInRemoveAndDatabaseRefusals(t *testing.T) {
 	if err = tx.Tx.QueryRow(f.ctx, `SELECT count(*) FROM events WHERE kind='AccountPasskeyChanged'`).Scan(&events); err != nil || events != 9 {
 		t.Fatalf("passkey events %d, want 9 (4 registered, 1 used, 4 removed): %v", events, err)
 	}
-	t.Logf("passkeys: registered, signed in once, refused look-alike, replay, clone counter, other port, credential-only adds; turned off and reset removed every passkey")
+	var byOthers int
+	if err = tx.Tx.QueryRow(f.ctx, `SELECT count(*) FROM events WHERE kind='AccountPasskeyChanged' AND actor_id<>$1`, account.ID).Scan(&byOthers); err != nil || byOthers != 2 {
+		t.Fatalf("passkey changes by a manager %d, want 2 (one removal, one reset): %v", byOthers, err)
+	}
+	t.Logf("passkeys: registered, signed in once, refused look-alike, replay, clone counter, other port, credential-only adds; a manager removed one lost key; turned off and reset removed every passkey")
 }

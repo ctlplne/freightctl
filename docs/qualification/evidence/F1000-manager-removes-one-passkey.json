@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "id": "F1000",
+  "observed_at": "2026-12-20",
+  "base_candidate": "7e3f49fd",
+  "qualification_claim": false,
+  "scope": "Parity row I-LOCAL-MFA (recovery): F998 recorded that an administrator could not remove one person's single passkey; only a full reset removed them, which also turned off that person's authenticator app and recovery codes.",
+  "first_failures": [
+    "Recorded by F998 and docs/mfa.md: a reset was the only administrator path, removing every passkey together with the app and recovery codes.",
+    "The first extended browser run stopped before the administrator phase: the script needed a fourth fresh code within one 30-second step and gave up instead of waiting; it now waits for the next step."
+  ],
+  "first_failure_logs": {
+    "browser_fresh_step": {
+      "sha256": "f6aae2cdb5ad12d45c0c9cd985551b9333e1f7bd80e1e780f5514bb6705d87d6",
+      "bytes": 473
+    }
+  },
+  "contract": "GET /accounts/{account}/mfa/passkeys lists another account's active passkeys (names, addresses, dates; never key material) and DELETE /accounts/{account}/mfa/passkeys/{passkey} removes one, for a root account manager (root admin with accounts_manage) only, never for the manager's own account, naming an existing account of the partner and a key that account holds; keyed and replayable; the manager's authority is reauthorized before the change and PostgreSQL's passkey guard checks freightctl_account_manager again. The rest of that person's two-step sign-in stays as it was. The web page lists their passkeys under Another account with a Remove button per key.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; Node v26.0.0 with Playwright driving Brave 159.0.8154.113 (Chromium) sandboxed and headless at https://localhost with its WebAuthn virtual authenticator; no inference.",
+    "store": "TestPasskeysAddSignInRemoveAndDatabaseRefusals: a manager lists another account's two keys; an ordinary account is refused listing or removing through the manager route; an unknown account and an unknown key are refused; a manager is refused for their own account; the manager removes one key (a retry replays), the other key stays and two-step sign-in stays on; two of nine passkey events are by the manager (one removal, one reset).",
+    "api": "TestPasskeysOverHTTPS: a second key added over HTTPS; the person's bearer is refused the manager list and removal (403 permission_denied); the root credential lists both keys and removes the second (the replay check repeats it); the first key stays and is used later. 42 related API tests and the contracts pass (51 of 51).",
+    "browser": "TestPasskeyNativeBrowserAddsSignsInAndRemoves now continues: the person adds a second key, the administrator signs in with the partner's root credential, opens Another account, sees the key in Their passkeys, removes it, and the person's next passkey sign-in is refused (passkey_not_found) while a code still works; three axe checks; PostgreSQL shows register, use, remove, register, remove with one removal by the administrator. TestMFANativeBrowserEnrollsSignsInRecoversAndTurnsOff still passes.",
+    "web": "443 of 443 web tests, typecheck and the built assets verify.",
+    "red": "Three reds, each restored and compared byte for byte (the migration from its committed version): without the manager check an ordinary account lists keys through the manager route; without the own-account check a manager reaches the route for their own account; without the database's manager allowance PostgreSQL refuses the manager's removal (42501).",
+    "logs": {
+      "store": {
+        "sha256": "e4ced8847cd4471a11793621db1f5af2fd78c0973e1772fecb576052477dee6a",
+        "bytes": 1075
+      },
+      "api": {
+        "sha256": "8960923aca54e5fec2f6b5cc92bb6b7c4fad267845f5ea9c79c1d7c731b9032d",
+        "bytes": 5225
+      },
+      "browser": {
+        "sha256": "85f10956ebfb4f812b833e969f25217649ee900b08ea5814aee1e297812f2471",
+        "bytes": 762
+      },
+      "unit": {
+        "sha256": "1376846b277f0f9eb0b945bf8ce7258ac18e34ae2c90cc4112424d8c0240e8cb",
+        "bytes": 176
+      },
+      "web": {
+        "sha256": "d990c5a89e84a1e6c51bb951277b8b206e2d2d026fc6793f0488d21ddbb8b4a0",
+        "bytes": 45430
+      },
+      "contracts": {
+        "sha256": "40f6920412156179b1307058ca44d1a5cd38e2df95fe3ff2f42325da2b7855ca",
+        "bytes": 2610
+      }
+    },
+    "red_logs": {
+      "no_manager_check": {
+        "sha256": "27acce594702e159fb364617e6bf751caf5baf85951bb490c165489c7f0a8cdf",
+        "bytes": 291
+      },
+      "own_account_allowed": {
+        "sha256": "b93b92134603e03bce7dccaafafaaccf0ee6f459ed87b7cf859ebe48813b3f49",
+        "bytes": 326
+      },
+      "no_database_manager": {
+        "sha256": "98862f45256b955eac7b46a1191d7180cf9af279cdb7b3dec11ad864d321cdb4",
+        "bytes": 351
+      }
+    }
+  },
+  "limits": "The administrator must know the person's account ID (as for a reset). Sessions the removed key already opened end at their normal expiry. Same browser and authenticator limits as F998."
+}
