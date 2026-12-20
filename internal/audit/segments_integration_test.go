@@ -124,7 +124,7 @@ func TestSegmentedAuditExportChainsEveryEventInOrder(t *testing.T) {
 		"a later segment with no past": {ExportID: exportID, Sequence: 2, PriorCount: 10, Previous: secure.Digest([]byte("x"))},
 		"a malformed previous digest":  {ExportID: exportID, Sequence: 2, After: last, PriorCount: 10, Previous: "x"},
 	} {
-		if _, err = service.ExportSegment(f.ctx, f.scope, bad); !errors.Is(err, store.ErrLimit) {
+		if _, err = service.ExportSegment(f.ctx, f.scope, bad); !errors.Is(err, ErrSegmentInput) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

@@ -135,6 +135,11 @@ type SegmentResult struct {
 // it in order.
 var ErrLateEvent = fmt.Errorf("an event was recorded into a range an earlier segment already exported; start a new segmented export: %w", store.ErrConflict)
 
+// ErrSegmentInput: the request does not continue an export the way the
+// previous segment said it could (a first segment with a past, a later one
+// without one, or a malformed digest or count).
+var ErrSegmentInput = errors.New("malformed audit segment request")
+
 var segmentDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // ExportSegment reads, signs and records one segment. The read and its
@@ -146,8 +151,9 @@ var segmentDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 func (s *Service) ExportSegment(ctx context.Context, scope store.Scope, r SegmentRequest) (*SegmentResult, error) {
 	first := r.Sequence == 1
 	if !store.ValidID(r.ExportID) || r.Sequence < 1 || r.PriorCount < 0 ||
-		first != (r.After == nil) || (first && (r.PriorCount != 0 || r.Previous != "")) || (!first && !segmentDigest.MatchString(r.Previous)) {
-		return nil, store.ErrLimit
+		first != (r.After == nil) || (first && (r.PriorCount != 0 || r.Previous != "")) || (!first && !segmentDigest.MatchString(r.Previous)) ||
+		(r.After != nil && (!store.ValidID(r.After.ID) || r.After.At.IsZero())) {
+		return nil, ErrSegmentInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

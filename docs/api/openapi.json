@@ -4094,6 +4094,49 @@
         "x-freightctl-pattern": "GET /v1/tenants/{tenant}/partners/{partner}/audit/export"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/export/segments": {
+      "post": {
+        "operationId": "postAuditExportSegments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-freightctl-contract": [
+          "partner-workspace.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/audit/export/segments"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/audit/history/search": {
       "post": {
         "operationId": "postAuditHistorySearch",
@@ -17983,6 +18026,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 383,
-  "x-freightctl-schema-routes": 383
+  "x-freightctl-route-count": 384,
+  "x-freightctl-schema-routes": 384
 }

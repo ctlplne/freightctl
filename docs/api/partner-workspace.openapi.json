@@ -65,6 +65,130 @@
       }
     },
     "schemas": {
+      "AuditSegmentAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "event_count": {
+            "type": "integer"
+          },
+          "last": {
+            "additionalProperties": false,
+            "properties": {
+              "event_id": {
+                "type": "string"
+              },
+              "recorded_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "recorded_at",
+              "event_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "payload_sha256": {
+            "type": "string"
+          },
+          "segment": {
+            "additionalProperties": false,
+            "properties": {
+              "format": {
+                "type": "string"
+              },
+              "key_sha256_der": {
+                "type": "string"
+              },
+              "payload_base64": {
+                "contentEncoding": "base64",
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "public_key_pem": {
+                "type": "string"
+              },
+              "signature_base64": {
+                "contentEncoding": "base64",
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "format",
+              "payload_base64",
+              "signature_base64",
+              "public_key_pem",
+              "key_sha256_der"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "segment",
+          "payload_sha256",
+          "event_count",
+          "last",
+          "complete"
+        ],
+        "type": "object"
+      },
+      "AuditSegmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "additionalProperties": false,
+            "properties": {
+              "event_id": {
+                "type": "string"
+              },
+              "recorded_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "recorded_at",
+              "event_id"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "export_id": {
+            "type": "string"
+          },
+          "previous_segment_sha256": {
+            "type": "string"
+          },
+          "prior_event_count": {
+            "type": "integer"
+          },
+          "sequence": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "export_id",
+          "sequence",
+          "after",
+          "prior_event_count",
+          "previous_segment_sha256"
+        ],
+        "type": "object"
+      },
       "Error": {
         "properties": {
           "error": {
@@ -495,6 +619,45 @@
           }
         },
         "summary": "Export the partner's audit journal as a signed envelope"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/audit/export/segments": {
+      "post": {
+        "operationId": "exportAuditSegment",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditSegmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSegmentAnswer"
+                }
+              }
+            },
+            "description": "One signed segment (freightctl-audit-segment-v1) and what the next request needs: its payload SHA-256, its last event and whether it completes the export. 409 audit_late_event: an event committed into a range an earlier segment already exported; start a new export. 400 invalid_audit_segment_request: the request does not continue the export as the previous answer said."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Sign the next segment of a segmented audit export"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/custody/reconcile": {

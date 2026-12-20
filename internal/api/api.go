@@ -239,6 +239,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		m.HandleFunc(route, s.notifications)
 	}
 	m.HandleFunc(workspaceRoutes[4], s.exportAudit)
+	m.HandleFunc(workspaceRoutes[6], s.exportAuditSegment)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/history/search", s.searchAuditHistory)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/report", s.activityReport)
 	m.HandleFunc("POST /v1/tenants/{tenant}/partners/{partner}/audit/activity/export", s.activityReportExport)
@@ -482,6 +483,64 @@ func (s *Server) exportAudit(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="audit-snapshot.json"`)
 	respond(w, 200, envelope)
 }
+
+// auditSegmentRequest asks for the next segment of a segmented audit
+// export, exactly as the previous answer said: the first names only its
+// new export ID and sequence 1; each later one names the previous
+// segment's last event, the running event count and the previous
+// segment's payload SHA-256.
+type auditSegmentRequest struct {
+	ExportID   string             `json:"export_id"`
+	Sequence   int                `json:"sequence"`
+	After      *store.EventCursor `json:"after"`
+	PriorCount int64              `json:"prior_event_count"`
+	Previous   string             `json:"previous_segment_sha256"`
+}
+
+// auditSegmentAnswer is one signed segment and what the next request
+// needs: its payload digest, its last event and whether it completes the
+// export.
+type auditSegmentAnswer struct {
+	Segment       *secure.SignedAudit `json:"segment"`
+	PayloadSHA256 string              `json:"payload_sha256"`
+	EventCount    int                 `json:"event_count"`
+	Last          *store.EventCursor  `json:"last"`
+	Complete      bool                `json:"complete"`
+}
+
+// exportAuditSegment is the HTTPS face of audit-export-segments, one
+// segment per request through the same single signing slot as the whole
+// snapshot export. A retry of the same request signs a fresh segment of
+// the same starting point; the client keeps whichever answer it received.
+func (s *Server) exportAuditSegment(w http.ResponseWriter, r *http.Request) {
+	identity, err := scope(r)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	var x auditSegmentRequest
+	if err = boundedControlInput(w, r, 4<<10, &x); err != nil {
+		fail(w, 400, "invalid_audit_segment_request")
+		return
+	}
+	select {
+	case s.auditSlots <- struct{}{}:
+		defer func() { <-s.auditSlots }()
+	default:
+		fail(w, 503, "audit_capacity_busy")
+		return
+	}
+	if s.Audit == nil {
+		failure(w, audit.ErrUnconfigured)
+		return
+	}
+	result, err := s.Audit.ExportSegment(r.Context(), identity, audit.SegmentRequest{ExportID: x.ExportID, Sequence: x.Sequence, After: x.After, PriorCount: x.PriorCount, Previous: x.Previous})
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	respond(w, 200, auditSegmentAnswer{Segment: result.Envelope, PayloadSHA256: result.PayloadSHA256, EventCount: result.EventCount, Last: result.Last, Complete: result.Complete})
+}
 func (s *Server) reconcile(w http.ResponseWriter, r *http.Request) {
 	identity, err := scope(r)
 	if err != nil {
@@ -632,6 +691,10 @@ func errorStatus(err error) (int, string) {
 		return 409, "dispatch_approval_required"
 	case errors.Is(err, store.ErrState):
 		return 409, "operation_state_conflict"
+	case errors.Is(err, audit.ErrSegmentInput):
+		return 400, "invalid_audit_segment_request"
+	case errors.Is(err, audit.ErrLateEvent):
+		return 409, "audit_late_event"
 	case errors.Is(err, store.ErrLimit):
 		return 413, "evidence_bound_exceeded"
 	case errors.Is(err, store.ErrIsolation):
@@ -781,6 +844,7 @@ var workspaceRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/custody/reconcile",
 	"GET /v1/tenants/{tenant}/partners/{partner}/audit/export",
 	"GET /v1/tenants/{tenant}/partners/{partner}/events",
+	"POST /v1/tenants/{tenant}/partners/{partner}/audit/export/segments",
 }
 
 // eventPage answers GET …/events: the caller's newest events, at most

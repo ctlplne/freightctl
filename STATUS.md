@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F928](docs/qualification/evidence/F928-audit-segments-https.json)
+exports audit segments over HTTPS.
+
 [F927](docs/qualification/evidence/F927-segmented-audit-export.json)
 exports audit records of any length in signed, chained segments.
 

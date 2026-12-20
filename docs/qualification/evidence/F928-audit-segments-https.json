@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F928",
+  "observed_at": "2026-12-20",
+  "base_candidate": "2468ec4",
+  "qualification_claim": false,
+  "scope": "GOAL §5 J12, §16 and §18 (the same audit export on the CLI and the API): segmented signed audit export over HTTPS.",
+  "first_failures": [
+    "F927's segmented export existed only on the CLI.",
+    "Through the shared error mapping a late event would have answered 409 idempotency_conflict and a malformed segment request 413 evidence_bound_exceeded, both misleading; the export now has its own errors (audit.ErrSegmentInput) and codes."
+  ],
+  "contract": "POST audit/export/segments takes {export_id, sequence, after, prior_event_count, previous_segment_sha256} (strict JSON, at most 4 KiB) and answers {segment (the signed freightctl-audit-segment-v1 envelope), payload_sha256, event_count, last, complete}, through the same single audit signing slot as GET audit/export. It needs audit_read at the root. A late event answers 409 audit_late_event; a request that does not continue the export, or is malformed, 400 invalid_audit_segment_request. The request and answer schemas are generated from the Go types into partner-workspace.openapi.json, and the route index includes the route.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL schema 177; HTTPS test server with a configured audit identity; Homebrew OpenSSL 4.1.1 and Python 3 for the stock verifier. No inference.",
+    "journey": "TestAuditSegmentsOverHTTPS: eleven or more events four a segment page through the route, each request built from the previous answer; the saved segments verify with the stock verifier against the separately kept key; a wrong running count answers 409 audit_late_event; a later segment without a starting point, an empty body, an unknown field and a wrongly typed sequence answer 400 invalid_audit_segment_request; an account with only read and list answers permission_denied.",
+    "regression": "TestEveryRouteRefusesStrangersOverHTTPS (anonymous, other tenant or partner, empty authorized request) passes with the new route; the F927 audit and CLI segment tests, the refusal-code documentation test and API, audit and architecture unit tests pass; 51 contracts validate (764 operations).",
+    "red": "Without the late-event mapping, the route answers idempotency_conflict and the HTTPS test fails.",
+    "log": {
+      "sha256": "a201de22305a9ea4efb826a1591069f517d0bcdf4039ec089b8b7c49fb5e5ea8",
+      "bytes": 936
+    }
+  },
+  "limits": "No browser control yet; a retried request signs a fresh segment from the same starting point rather than replaying the first answer; protected retention, key rotation and external key custody remain open."
+}
