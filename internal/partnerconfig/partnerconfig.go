@@ -1,7 +1,7 @@
 // Package partnerconfig is declarative configuration for one partner: a
 // file that says which folders (with their modes), account templates,
-// retention policy, unused-account rule and branding the partner should
-// have. Think of it as a
+// retention policy, unused-account rule, branding and workflow definitions
+// the partner should have. Think of it as a
 // floor plan. Plan walks the building and lists every change needed to
 // match the floor plan, each naming the exact revision it found; Apply
 // makes exactly that reviewed list through the ordinary guarded services,
@@ -26,6 +26,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 const (
@@ -34,6 +35,7 @@ const (
 	MaxFolders   = 200
 	MaxTemplates = 100
 	MaxGroups    = 100
+	MaxWorkflows = 50
 )
 
 var (
@@ -52,6 +54,20 @@ type Config struct {
 	// (docs/account-inactivity.md).
 	AccountInactivity *AccountInactivity `json:"account_inactivity,omitempty"`
 	Branding          *Branding          `json:"branding,omitempty"`
+	// Workflows are existing workflows by ID with the definition their
+	// newest version should hold, so workflow definitions can live in Git
+	// beside the rest of the floor plan.
+	Workflows []Workflow `json:"workflows,omitempty"`
+}
+
+// Workflow names an existing workflow and the definition (docs/workflows.md)
+// its newest version should hold. A different definition is drafted as a
+// new version; approving it stays a separate, ordinary decision, so a file
+// never approves, revokes or runs anything. A workflow is created once with
+// workflow-draft, which gives it its ID.
+type Workflow struct {
+	ID         string          `json:"id"`
+	Definition json.RawMessage `json:"definition"`
 }
 
 // AccountInactivity stops accounts nobody has used for InactiveDays (7 to
@@ -168,6 +184,8 @@ type State interface {
 	AccountInactivity(ctx context.Context) (*store.AccountInactivity, error)
 	GroupInactivity(ctx context.Context, group string) (*store.AccountGroupInactivity, error)
 	Branding(ctx context.Context) (*store.Branding, error)
+	// Workflow is the workflow's newest version, whatever its state.
+	Workflow(ctx context.Context, id string) (*store.Configuration, error)
 }
 
 // Effects are the ordinary guarded services Apply uses.
@@ -179,6 +197,7 @@ type Effects interface {
 	SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error)
 	SetGroupInactivity(ctx context.Context, group string, c store.AccountInactivityCommand) (*store.AccountGroupInactivityResult, error)
 	SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error)
+	DraftWorkflow(ctx context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error)
 }
 
 func problem(format string, args ...any) error {
@@ -216,8 +235,23 @@ func Decode(raw []byte) (*Config, error) {
 	if c.Schema != Schema {
 		return nil, problem("schema must be %q", Schema)
 	}
-	if len(c.Folders) > MaxFolders || len(c.AccountTemplates) > MaxTemplates || len(c.AccountGroups) > MaxGroups {
-		return nil, problem("at most %d folders, %d templates and %d groups", MaxFolders, MaxTemplates, MaxGroups)
+	if len(c.Folders) > MaxFolders || len(c.AccountTemplates) > MaxTemplates || len(c.AccountGroups) > MaxGroups || len(c.Workflows) > MaxWorkflows {
+		return nil, problem("at most %d folders, %d templates, %d groups and %d workflows", MaxFolders, MaxTemplates, MaxGroups, MaxWorkflows)
+	}
+	flows := map[string]bool{}
+	for i, w := range c.Workflows {
+		w.ID = strings.ToLower(w.ID)
+		if !store.ValidID(w.ID) {
+			return nil, problem("workflow %d: id must be a UUID", i+1)
+		}
+		if flows[w.ID] {
+			return nil, problem("workflow %s is named twice", w.ID)
+		}
+		flows[w.ID] = true
+		if _, _, err := workflowDefinition(w); err != nil {
+			return nil, problem("workflow %s: not a valid workflow definition (docs/workflows.md): %v", w.ID, err)
+		}
+		c.Workflows[i] = w
 	}
 	groups := map[string]bool{}
 	for i, g := range c.AccountGroups {
@@ -303,6 +337,21 @@ func Decode(raw []byte) (*Config, error) {
 		}
 	}
 	return &c, nil
+}
+
+// workflowDefinition reads a declared definition as strictly as drafting
+// does (no duplicate or mixed-case keys, the same bounds) and returns it
+// with the hash its version would have.
+func workflowDefinition(w Workflow) (workflow.Definition, string, error) {
+	var d workflow.Definition
+	if len(w.Definition) == 0 {
+		return d, "", errors.New("definition is missing")
+	}
+	if err := workflow.Decode(w.Definition, &d); err != nil {
+		return d, "", err
+	}
+	_, hash, err := workflow.DefinitionHash(d)
+	return d, hash, err
 }
 
 func digest(v any) string {
@@ -518,6 +567,29 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 			}
 		}
 	}
+	// Workflows last: each is compared with its newest version by hash. A
+	// different definition is a draft (a new version that still needs an
+	// ordinary approval); "from" says which version, hash and state it
+	// found, so an approval or a new version in between changes the plan.
+	for _, w := range c.Workflows {
+		_, hash, err := workflowDefinition(w)
+		if err != nil {
+			return nil, problem("workflow %s: not a valid workflow definition: %v", w.ID, err)
+		}
+		cur, err := s.Workflow(ctx, w.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, problem("workflow %s does not exist: create it once with workflow-draft, then keep its definition here", w.ID)
+		}
+		if err != nil {
+			return nil, err
+		}
+		ch := Change{Resource: "workflow", Key: w.ID, Action: "unchanged", ExpectedRevision: int64(cur.Version),
+			From: map[string]any{"version": cur.Version, "definition_hash": cur.Hash, "state": cur.State}}
+		if cur.Hash != hash {
+			ch.Action, ch.To = "draft", map[string]string{"definition_hash": hash}
+		}
+		add(ch)
+	}
 	p.PlanSHA256 = digest(struct {
 		Config  string   `json:"config_sha256"`
 		Changes []Change `json:"changes"`
@@ -642,6 +714,28 @@ func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) 
 			var res *store.AccountTemplateResult
 			if res, err = e.ChangeTemplate(ctx, cmd); err == nil {
 				o.Revision = res.Template.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		case "workflow":
+			// The new version holds the declared definition, after exactly
+			// the version the plan found; it is a draft until approved.
+			var d workflow.Definition
+			for _, w := range c.Workflows {
+				if w.ID == ch.Key {
+					d, _, err = workflowDefinition(w)
+				}
+			}
+			var res *workflow.Result
+			if err == nil {
+				res, err = e.DraftWorkflow(ctx, key, workflow.DraftRequest{ID: ch.Key, ExpectedVersion: int(ch.ExpectedRevision), Definition: d})
+			}
+			if err == nil {
+				var made store.Configuration
+				if err = json.Unmarshal(res.Resource, &made); err == nil {
+					o.Revision = int64(made.Version)
+				}
 				if res.Replayed {
 					o.Result = "replayed"
 				}

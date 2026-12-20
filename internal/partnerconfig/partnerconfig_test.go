@@ -2,12 +2,14 @@ package partnerconfig
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 // fake is a partner in memory that behaves like the guarded services:
@@ -21,9 +23,11 @@ type fake struct {
 	// groupRules are the groups' own unused-accounts rules.
 	groupRules map[string]store.AccountGroupInactivity
 	branding   *store.Branding
-	keys       map[string]bool
-	calls      []string
-	fail       string
+	// workflows are each workflow's versions, oldest first.
+	workflows map[string][]store.Configuration
+	keys      map[string]bool
+	calls     []string
+	fail      string
 }
 
 func newFake() *fake {
@@ -168,6 +172,41 @@ func (f *fake) SetGroupInactivity(_ context.Context, group string, c store.Accou
 	f.groupRules[group] = store.AccountGroupInactivity{GroupID: group, InactiveDays: c.InactiveDays, Revision: f.groupRules[group].Revision + 1}
 	return &store.AccountGroupInactivityResult{Rule: f.groupRules[group]}, nil
 }
+func (f *fake) Workflow(_ context.Context, id string) (*store.Configuration, error) {
+	v := f.workflows[id]
+	if len(v) == 0 {
+		return nil, store.ErrNotFound
+	}
+	c := v[len(v)-1]
+	return &c, nil
+}
+
+// DraftWorkflow drafts like the workflow service: after exactly the newest
+// version, with the canonical hash, and a key that replays.
+func (f *fake) DraftWorkflow(_ context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error) {
+	f.calls = append(f.calls, "draft "+r.ID+" "+key)
+	if f.fail == "workflow" {
+		return nil, store.ErrForbidden
+	}
+	v := f.workflows[r.ID]
+	if f.keys[key] {
+		raw, _ := json.Marshal(v[len(v)-1])
+		return &workflow.Result{Resource: raw, Replayed: true}, nil
+	}
+	if len(v) == 0 || len(v) != r.ExpectedVersion {
+		return nil, store.ErrRevision
+	}
+	data, hash, err := workflow.DefinitionHash(r.Definition)
+	if err != nil {
+		return nil, err
+	}
+	c := store.Configuration{ID: r.ID, Version: len(v) + 1, Definition: data, Hash: hash, State: "draft", Revision: 1}
+	f.workflows[r.ID] = append(v, c)
+	f.keys[key] = true
+	raw, _ := json.Marshal(c)
+	return &workflow.Result{Resource: raw}, nil
+}
+
 func (f *fake) SetBranding(_ context.Context, in store.BrandingInput) (*store.Branding, error) {
 	f.calls = append(f.calls, "branding")
 	if f.fail == "branding" {
@@ -462,5 +501,79 @@ func TestGroupUnusedAccountRuleIsPlannedAfterItsGroup(t *testing.T) {
 	plain, _ := Decode([]byte(`{"schema":"freightctl-partner-config/v1","account_groups":[{"id":"` + g + `","label":"Contractors"}]}`))
 	if p, err = MakePlan(ctx, f, plain); err != nil || len(p.Changes) != 1 || p.Pending != 0 {
 		t.Fatal("a group without a declared rule", err, p)
+	}
+}
+
+// Workflow definitions live in the file beside the rest of the floor plan.
+// A definition that differs from the newest version is planned as a draft
+// of a new version after exactly that version, applied as that draft and
+// nothing more (it is not approved), and then planned unchanged. An
+// unknown workflow, a definition drafting would refuse and a workflow
+// named twice are refused.
+func TestWorkflowDefinitionsArePlannedAsDraftsOfNewVersions(t *testing.T) {
+	ctx := context.Background()
+	const id = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+	connection := workflow.Reference{ID: "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d", Version: 1, Hash: strings.Repeat("a", 64)}
+	definition := func(file string) workflow.Definition {
+		return workflow.Definition{Schema: 1, Name: "settlement", Steps: []workflow.Step{{ID: "send", Kind: "sftp.deliver", Connection: connection, Filename: file}}}
+	}
+	file := func(id string, d any) []byte {
+		raw, err := json.Marshal(map[string]any{"schema": Schema, "workflows": []map[string]any{{"id": id, "definition": d}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	f := newFake()
+	first, firstHash, err := workflow.DefinitionHash(definition("first.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.workflows = map[string][]store.Configuration{id: {{ID: id, Version: 1, Definition: first, Hash: firstHash, State: "approved", Revision: 2}}}
+
+	c, err := Decode(file(strings.ToUpper(id), definition("changed.csv")))
+	if err != nil || c.Workflows[0].ID != id {
+		t.Fatal("decode", err)
+	}
+	_, changedHash, _ := workflow.DefinitionHash(definition("changed.csv"))
+	p, err := MakePlan(ctx, f, c)
+	if err != nil || p.Pending != 1 || len(p.Changes) != 1 {
+		t.Fatal("plan", err, p)
+	}
+	ch := p.Changes[0]
+	from, _ := ch.From.(map[string]any)
+	to, _ := ch.To.(map[string]string)
+	if ch.Resource != "workflow" || ch.Key != id || ch.Action != "draft" || ch.ExpectedRevision != 1 || from["version"] != 1 || from["definition_hash"] != firstHash ||
+		from["state"] != "approved" || to["definition_hash"] != changedHash {
+		t.Fatalf("the workflow change: %+v", ch)
+	}
+	r, err := Apply(ctx, f, f, c, p.PlanSHA256)
+	if err != nil || len(r.Outcomes) != 1 || r.Outcomes[0].Result != "applied" || r.Outcomes[0].Revision != 2 {
+		t.Fatal("apply", err, r)
+	}
+	if v := f.workflows[id]; len(v) != 2 || v[1].State != "draft" || v[1].Hash != changedHash || v[0].State != "approved" {
+		t.Fatalf("after apply: %+v", v)
+	}
+	done, err := MakePlan(ctx, f, c)
+	if err != nil || done.Pending != 0 || done.Changes[0].Action != "unchanged" || done.Changes[0].ExpectedRevision != 2 {
+		t.Fatal("a second plan", err, done)
+	}
+
+	for name, raw := range map[string][]byte{
+		"a definition drafting refuses": file(id, map[string]any{"schema": 1, "name": "settlement", "steps": []any{}}),
+		"a mixed-case key":              []byte(strings.Replace(string(file(id, definition("first.csv"))), `"name"`, `"Name"`, 1)),
+		"no definition":                 []byte(`{"schema":"` + Schema + `","workflows":[{"id":"` + id + `"}]}`),
+		"a workflow named twice":        []byte(`{"schema":"` + Schema + `","workflows":[{"id":"` + id + `","definition":` + string(first) + `},{"id":"` + id + `","definition":` + string(first) + `}]}`),
+	} {
+		if _, err := Decode(raw); !errors.Is(err, ErrConfig) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	unknown, err := Decode(file("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", definition("first.csv")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = MakePlan(ctx, f, unknown); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "workflow-draft") {
+		t.Fatal("an unknown workflow", err)
 	}
 }

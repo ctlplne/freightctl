@@ -11,6 +11,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/partnerconfig"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 // Declarative partner configuration over HTTPS: the same plan and apply as
@@ -88,6 +89,12 @@ func (a apiPartnerState) SetRetention(ctx context.Context, key string, c store.R
 }
 func (a apiPartnerState) SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error) {
 	return a.s.Service.DB.SetBranding(ctx, a.scope, in)
+}
+func (a apiPartnerState) Workflow(ctx context.Context, id string) (*store.Configuration, error) {
+	return (&workflow.Service{Custody: a.s.Service, Processor: a.s.Checks}).Newest(ctx, a.scope, id)
+}
+func (a apiPartnerState) DraftWorkflow(ctx context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error) {
+	return (&workflow.Service{Custody: a.s.Service, Processor: a.s.Checks}).Draft(ctx, a.scope, key, r)
 }
 
 func configFailure(w http.ResponseWriter, err error) {

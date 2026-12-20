@@ -585,6 +585,50 @@ func StageDraft(ctx context.Context, t *store.Transaction, r DraftRequest) (*sto
 	}
 	return c, nil
 }
+
+// DefinitionHash normalizes a definition exactly as drafting does and
+// returns its canonical bytes and hash, so a declarative file can be
+// compared with a version without drafting anything.
+func DefinitionHash(d Definition) (json.RawMessage, string, error) {
+	n, err := Normalize(d)
+	if err != nil {
+		return nil, "", err
+	}
+	return digest(n)
+}
+
+// Newest reads a workflow's newest version, whatever its state, with the
+// same authority as reading any version; a workflow with no version is
+// store.ErrNotFound.
+func (s *Service) Newest(ctx context.Context, scope store.Scope, id string) (*store.Configuration, error) {
+	if !store.ValidID(id) {
+		return nil, store.ErrNotFound
+	}
+	t, err := s.beginWorkflow(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if !t.Has("workflow_manage") && !t.Has("workflow_approve") && !t.Has("workflow_execute") {
+		return nil, store.ErrForbidden
+	}
+	version, err := t.ConfigurationVersion(ctx, false, id)
+	if err != nil {
+		return nil, err
+	}
+	if version == 0 {
+		return nil, store.ErrNotFound
+	}
+	c, err := t.Configuration(ctx, false, id, version, false)
+	if err != nil {
+		return nil, err
+	}
+	if err = workflowConfigurationScope(t, c); err != nil {
+		return nil, err
+	}
+	return c, t.Tx.Commit(ctx)
+}
+
 func (s *Service) Configuration(ctx context.Context, scope store.Scope, id string, version int) (*store.Configuration, error) {
 	t, err := s.beginWorkflow(ctx, scope)
 	if err != nil {

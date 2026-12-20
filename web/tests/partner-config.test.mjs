@@ -53,9 +53,22 @@ test("a plan may name a group's own unused-accounts rule, and hold the largest p
   const change = { resource: "account_group_inactivity", key: group, action: "create", expected_revision: 0, to: { inactive_days: 30 } };
   const plan = { schema: "freightctl-partner-config/v1", config_sha256: d("a"), plan_sha256: d("b"), pending: 1, changes: [change] };
   assert.equal(asConfigPlan(plan).changes[0].resource, "account_group_inactivity");
-  // 200 folders, 100 templates, 100 groups, their 100 rules and three
-  // partner settings: 503 changes, all pending.
-  const largest = { ...plan, pending: 503, changes: Array.from({ length: 503 }, () => change) };
-  assert.equal(asConfigPlan(largest).changes.length, 503);
-  assert.throws(() => asConfigPlan({ ...largest, pending: 504, changes: [...largest.changes, change] }), /invalid_server_response/);
+  // 200 folders, 100 templates, 100 groups, their 100 rules, three
+  // partner settings and 50 workflows: 553 changes, all pending.
+  const largest = { ...plan, pending: 553, changes: Array.from({ length: 553 }, () => change) };
+  assert.equal(asConfigPlan(largest).changes.length, 553);
+  assert.throws(() => asConfigPlan({ ...largest, pending: 554, changes: [...largest.changes, change] }), /invalid_server_response/);
+});
+
+test("a plan may draft a new workflow version, which is applied as a draft (internal/partnerconfig TestWorkflowDefinitionsArePlannedAsDraftsOfNewVersions)", () => {
+  const workflow = ["6f1c2b3a", "4d5e", "4f60", "8a7b", "9c0d1e2f3a4b"].join("-");
+  const change = { resource: "workflow", key: workflow, action: "draft", expected_revision: 1, from: { version: 1, definition_hash: d("c"), state: "approved" }, to: { definition_hash: d("e") } };
+  const plan = { schema: "freightctl-partner-config/v1", config_sha256: d("a"), plan_sha256: d("b"), pending: 1, changes: [change] };
+  const p = asConfigPlan(plan);
+  assert.equal(p.changes[0].resource, "workflow");
+  assert.equal(p.changes[0].action, "draft");
+  assert.equal(p.changes[0].from, JSON.stringify(change.from));
+  const applied = { report: { plan_sha256: d("b"), outcomes: [{ index: 0, resource: "workflow", key: workflow, action: "draft", result: "applied", revision: 2 }] }, pending_after: 0, plan_sha256_after: d("f") };
+  assert.equal(asConfigApplied(applied, d("b")).outcomes[0].revision, 2);
+  assert.throws(() => asConfigPlan({ ...plan, changes: [{ ...change, action: "approve" }] }), /invalid_server_response/);
 });

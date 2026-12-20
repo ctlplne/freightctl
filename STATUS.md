@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F953](docs/qualification/evidence/F953-partner-config-workflows.json)
+keeps workflow definitions in the declarative partner file.
+
 [F952](docs/qualification/evidence/F952-workflow-rollback.json)
 rolls a workflow back to an earlier version as a new draft to approve.
 

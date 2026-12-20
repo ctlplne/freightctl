@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F953",
+  "observed_at": "2026-12-20",
+  "base_candidate": "06e9b64c",
+  "qualification_claim": false,
+  "scope": "GOAL §8 'Git-based configuration workflows' and §16 'declarative configuration': workflow definitions live in the declarative partner file and reach workflows through the same plan and apply.",
+  "first_failures": [
+    "Recorded by the partner configuration guide: 'Not yet covered by the file: connections, schedules, workflows'; workflow definitions could not be kept in Git beside the rest of a partner's declared state."
+  ],
+  "contract": "freightctl-partner-config/v1 gains workflows: at most 50 existing workflows, each its id and the definition its newest version should hold, read with the workflow's own strict decoder and hashed as drafting would. Plan compares each with the newest version (needs workflow_manage, workflow_approve or workflow_execute) and lists draft when the hashes differ (from: version, hash, state; to: hash; expected_revision: that version). Apply, after the reviewed digest, drafts exactly that version through the ordinary draft (workflow_manage) with a plan-derived key, so a retry replays; it never approves, revokes or runs anything. An unknown workflow is invalid_partner_configuration; creating one stays workflow-draft. The HTTPS contract, browser decoders (resource workflow, action draft, up to 553 changes) and words follow.",
+  "focused_green": {
+    "environment": "Development Mac; real PostgreSQL 16.15 at schema 179; HTTPS through the real API server; the CLI run in process; sandboxed Brave for the existing walk. No inference.",
+    "unit": "TestWorkflowDefinitionsArePlannedAsDraftsOfNewVersions: draft planned after version 1 with the found state and both hashes, applied as version 2 (a draft, version 1 still approved), then unchanged; strict refusals (a definition drafting refuses, a mixed-case key, no definition, a workflow named twice, an unknown workflow).",
+    "cli": "TestPartnerConfigCLIDraftsWorkflowDefinitionsForApproval: a reader cannot plan a file naming workflows; an unknown workflow is refused; config-plan lists the draft, config-apply makes version 2 a draft with the declared hash and nothing pending, version 1 stays approved, and approval follows separately.",
+    "https": "TestPartnerConfigurationOverHTTPSDraftsWorkflowDefinitions: POST configuration/plan and /apply draft version 2, read back as a draft over GET workflows/ID/2.",
+    "regression": "The original CLI, HTTPS and native browser partner-configuration tests pass; the partner-config contract is regenerated and all 51 contracts validate; partnerconfig, API, CLI and workflow unit tests and 420 browser tests pass.",
+    "red": "With plan never noticing a changed definition, the unit and CLI tests fail on the missing draft.",
+    "cli_log": {
+      "sha256": "542f369b0029556a1f2b4d35a2412ac524319cbe82184414deb8f702950854e5",
+      "bytes": 354
+    },
+    "https_log": {
+      "sha256": "3eaa57391fd3c33f15c61da0f622e103b3a8f66c9a1a80ac3f195acb78b346a8",
+      "bytes": 354
+    },
+    "browser_log": {
+      "sha256": "62a245a0e22cdfb37f98cc80e26ac356db1b910e433ee91c1446210bfd766799",
+      "bytes": 584
+    },
+    "red_log": {
+      "sha256": "c38ba6a72e36b90dc8ea7dfde3921d38c49e012737f47822b1fd51c21a1e6a17",
+      "bytes": 1306
+    }
+  },
+  "limits": "Existing workflows only (create once with workflow-draft); approvals stay separate; schedules and connections are not in the file yet; the browser walk does not include a workflow row (its decoder is unit-tested)."
+}

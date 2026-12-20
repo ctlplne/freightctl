@@ -152,6 +152,15 @@ than brought back with it. A retry with the same key replays the first
 answer. A `WorkflowRollbackDrafted` event records the restored version,
 its hash and the new version number.
 
+### Keep definitions in Git
+
+Workflow definitions can live in the partner's declarative configuration
+file, beside its folders and settings, and so in Git under ordinary review
+([workflows in the file](partner-config.md#workflows-in-the-file)).
+`config-plan` lists each workflow whose newest version differs from the
+file, and `config-apply` drafts exactly those versions; approving each
+stays the ordinary decision above.
+
 ## Create and execute a run
 
 Use the approved reference and exact accepted source ID:

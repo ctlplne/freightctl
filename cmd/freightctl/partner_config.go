@@ -14,6 +14,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/partnerconfig"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 // partnerState reads and changes one partner through the ordinary guarded
@@ -67,6 +68,12 @@ func (s partnerState) SetRetention(ctx context.Context, key string, c store.Rete
 }
 func (s partnerState) SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error) {
 	return s.db.SetBranding(ctx, s.scope, in)
+}
+func (s partnerState) Workflow(ctx context.Context, id string) (*store.Configuration, error) {
+	return (&workflow.Service{Custody: s.svc}).Newest(ctx, s.scope, id)
+}
+func (s partnerState) DraftWorkflow(ctx context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error) {
+	return (&workflow.Service{Custody: s.svc}).Draft(ctx, s.scope, key, r)
 }
 
 var planDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
