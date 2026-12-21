@@ -287,15 +287,16 @@ request.
   in before sharing and revoking.
 
   `TestJ04GuestUploadRecoversAfterServerCrash` starts a separate
-  `freightctl serve` process on loopback. With the guest's second chunk
-  pending, it kills that process and starts a different PID on the same
+  `freightctl serve` process on loopback. It holds the browser's second
+  upload request and sends the first 256 KiB of that 1 MiB chunk through
+  a separate pinned HTTPS request. The server has no full body to accept;
+  the test kills it before the request completes and starts a different PID on the same
   PostgreSQL database, custody directory, address and TLS identity. The
   guest and staff sign in again because browser session keys belong to the
   old process. The guest finds the same ticket at the first committed MiB
   and sends only the missing chunks. The complete share, retrieval, recall
-  and revocation journey still passes. This covers a process death between
-  committed chunks; a partial chunk already received by a dying server
-  remains a separate fault case.
+  and revocation journey still passes. The incomplete second chunk never
+  advances the durable offset or appears as a published file.
 
 Not yet done:
 

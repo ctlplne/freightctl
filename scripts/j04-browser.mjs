@@ -1,6 +1,7 @@
 // J04 in one native served-browser walk: an invited human uploads a large
-// file through the browser, resumes it after a connection cut or a killed
-// browser process. A staff member then shares the exact file under expiry
+// file through the browser, resumes it after a connection cut, a killed
+// browser process or a killed HTTPS process receiving a partial chunk.
+// A staff member then shares the exact file under expiry
 // and access rules; an outside recipient retrieves it, and the staff
 // member recalls the link and revokes the guest. A real Chromium-family
 // browser drives the embedded UI served by the real HTTPS API on PostgreSQL,
@@ -13,6 +14,7 @@ import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
 import { lstat, readFile, writeFile } from "node:fs/promises";
+import { request as httpsRequest } from "node:https";
 import { createRequire } from "node:module";
 import { createConnection } from "node:net";
 
@@ -56,6 +58,7 @@ const summary = {
   browser_crashed: false,
   server_crashed: false,
   server_pids: [],
+  partial_chunk_bytes_sent: 0,
   accessibility: 0,
   external_requests: 0,
 };
@@ -161,6 +164,28 @@ async function killServer() {
   }
   serverProcess = undefined;
 }
+async function sendPartialChunk(route) {
+  const browserRequest = route.request();
+  const headers = await browserRequest.allHeaders();
+  const body = browserRequest.postDataBuffer();
+  assert.ok(body && body.length === Number(headers["x-file-size"]), "the pending PATCH has its full browser body");
+  assert.equal(Number(headers["upload-offset"]), 1 << 20);
+  const partial = body.subarray(0, 256 << 10);
+  let responseStatus;
+  const request = httpsRequest(browserRequest.url(), {
+    method: "PATCH", headers, ca: await readFile(config.server.cert), timeout: 5000,
+  }, (response) => { responseStatus = response.statusCode; response.resume(); });
+  await new Promise((resolve, reject) => {
+    request.once("error", reject);
+    request.write(partial, (error) => error ? reject(error) : resolve());
+  });
+  // A reply before the process dies would mean the server did not wait for
+  // the complete body. Keep this request open at one quarter of the chunk.
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(responseStatus, undefined, "the partial PATCH answered before the crash");
+  summary.partial_chunk_bytes_sent = partial.length;
+  return request;
+}
 try {
   if (config.crash_server) await startServer();
   const channel = process.env.FREIGHTCTL_BROWSER_CHANNEL;
@@ -242,7 +267,7 @@ try {
   assert.ok(summary.confined, "the guest sees only its delegated folder");
 
   // 4. The guest uploads a large file. The second chunk is interrupted by
-  // either a connection cut or a browser-process kill. The browser keeps
+  // a connection cut, a browser-process kill or an HTTPS-process kill. The browser keeps
   // nothing but the server's confirmed position; a reload or new process
   // picks the saved ticket and the same source file to continue.
   // An oversized file is refused in the browser before a byte is sent, with
@@ -265,8 +290,10 @@ try {
   const gate = new Promise((resolve) => (release = resolve));
   let reached;
   const held = new Promise((resolve) => (reached = resolve));
+  let partialRequest;
   await guest.route("**/uploads/*", async (route) => {
     if (route.request().method() === "PATCH" && ++patches === 2) {
+      if (config.crash_server) partialRequest = await sendPartialChunk(route);
       reached();
       await gate;
       try {
@@ -300,6 +327,7 @@ try {
   } else if (config.crash_server) {
     summary.phase = "guest-server-crashes";
     await killServer();
+    partialRequest.destroy();
     release();
     await startServer();
     assert.notEqual(summary.server_pids[0], summary.server_pids[1]);

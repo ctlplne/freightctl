@@ -43,8 +43,8 @@ func TestJ04GuestUploadRecoversAfterBrowserCrash(t *testing.T) {
 	runJ04Browser(t, true, false)
 }
 
-// Kill the actual HTTPS process after the first durable chunk, then let a
-// new process use the same PostgreSQL journal and custody directory.
+// Kill the actual HTTPS process after it receives only part of the second
+// chunk, then let a new process use the same PostgreSQL journal and custody.
 func TestJ04GuestUploadRecoversAfterServerCrash(t *testing.T) {
 	runJ04Browser(t, false, true)
 }
@@ -204,6 +204,7 @@ func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
 		Crashed     bool     `json:"browser_crashed"`
 		ServerCrash bool     `json:"server_crashed"`
 		ServerPIDs  []int    `json:"server_pids"`
+		PartialSent int      `json:"partial_chunk_bytes_sent"`
 	}
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
@@ -218,6 +219,9 @@ func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
 	}
 	if crashServer && (len(observed.ServerPIDs) != 2 || observed.ServerPIDs[0] <= 0 || observed.ServerPIDs[0] == observed.ServerPIDs[1]) {
 		t.Fatalf("server process was not replaced: %v", observed.ServerPIDs)
+	}
+	if crashServer && observed.PartialSent != 256<<10 {
+		t.Fatalf("server crash did not cut a partial second chunk: %d bytes", observed.PartialSent)
 	}
 
 	// Read through the non-owner runtime role with row-level security on:
@@ -322,7 +326,7 @@ func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
 		interruption = "Chromium process killed, then fresh browser sign-in"
 	}
 	if crashServer {
-		interruption = "HTTPS process killed, then fresh process on the same PostgreSQL and custody"
+		interruption = "HTTPS process killed after 256 KiB of an incomplete PATCH, then fresh process on the same PostgreSQL and custody"
 	}
 	t.Logf("sandboxed %s, Node %s, %.1f s: guest invited and redeemed; %d-byte upload interrupted by %s at %d and resumed from that position in %d chunks; staff shared the exact revision; a recipient with no account downloaded it; retrieval recorded; link recalled and the recipient refused; guest revoked; %d axe checks",
 		observed.Browser, observed.Node, elapsed.Seconds(), len(large), interruption, observed.Interrupted, chunks, observed.Axe)

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F1015",
+  "observed_at": "2026-12-21",
+  "base_candidate": "f6dfaee8243d0a8f6ee8ecdac41b8ce993d5ebde",
+  "qualification_claim": false,
+  "scope": "J04 and R006: kill the separate HTTPS process while an authenticated guest upload PATCH has sent only part of its body, then recover the original browser journey without counting or publishing that incomplete chunk.",
+  "first_failure": "The new assertion required 262,144 bytes of the second PATCH to be sent before the server died. The previous process-crash walk still passed its end-to-end outcome but failed this new check with 0 bytes: it held the second browser request before any body reached the server.",
+  "contract": "The browser's second 1 MiB PATCH is intercepted. The driver takes that exact request's headers and body and opens a separate HTTPS PATCH verified against the task's self-signed certificate. It writes the first 256 KiB, waits for the write callback and confirms that the still-running server has sent no response after 250 ms. It then kills the server process, destroys the incomplete request, starts a different server PID on the same PostgreSQL and custody, and releases the held browser request as a connection reset. Guest and staff sign in again. The guest resumes the same upload at PostgreSQL's first 1 MiB checkpoint. The ordinary event-journal assertion requires contiguous checkpoints to the exact final bytes, followed by one share retrieval, recall and guest revocation.",
+  "focused_green": {
+    "environment": "macOS arm64; Go 1.27.5; task-owned PostgreSQL 16.15; real on-disk custody and loopback HTTPS; sandboxed Chromium 151.0.7922.34 through Playwright and Node v26.0.0; no inference.",
+    "command": "PLAYWRIGHT_BROWSERS_PATH=<task browser cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags='integration sharebrowser' -run '^TestJ04GuestUploadRecoversAfterServerCrash$' -count=1 -v ./internal/api",
+    "observed": "The incomplete-body server-crash walk passed in 19.81 seconds. The first 256 KiB of the second 1 MiB PATCH was written to the TLS request without a response; different server PIDs were asserted. The new process reported offset 1,048,576, and the guest completed 25 contiguous checkpoints for 25,165,901 exact bytes. The outside recipient's native download matched SHA-256, PostgreSQL recorded one completed retrieval, and recall and guest revocation refused access. Six axe checks passed; no browser request left the served origin.",
+    "original_journeys": "The connection-cut reload and killed-Chromium variants passed after the shared driver changed, in 14.06 and 24.65 seconds respectively, with the same exact-byte and PostgreSQL custody checks.",
+    "static": "node --check scripts/j04-browser.mjs, go vet -tags='integration sharebrowser' ./internal/api, git diff --check and JSON parse checks passed.",
+    "protected_logs": [
+      {"path": ".private/F1015-red.log", "sha256": "6a778fc3eb0ada64215161ee5cd23c3e3c8466a4a508d14286d9ae847249856e", "bytes": 279, "mode": "0600"},
+      {"path": ".private/F1015-green.log", "sha256": "645a33e7d7094c30c9e3057642a931d6f98ea2d9b333eb97dd2412a300c0b7e2", "bytes": 625, "mode": "0600"},
+      {"path": ".private/F1015-originals.log", "sha256": "44584fa2be00bd290dcea8ef4a668e035e42c968e9a27dd958738a51d6034008", "bytes": 1142, "mode": "0600"}
+    ]
+  },
+  "remaining": "The HTTPS write callback proves that the TLS request sent bytes and the absence of a reply shows it remained incomplete; it does not measure how many of those bytes the dying server had read into its own memory. The handler stages only full request bodies, and the new process's durable offset and journal show no checkpoint for the incomplete chunk. Native Linux CI, native Windows browser proof, 100 GiB, licensed incumbent comparison and independent operator adoption remain open."
+}

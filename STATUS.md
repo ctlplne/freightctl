@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1015](docs/qualification/evidence/F1015-j04-partial-chunk-server-crash.json)
+strengthens J04's server crash walk: a separate HTTPS request sends 256 KiB
+of the guest's next 1 MiB chunk before the server process is killed. The new
+process still reports only the first complete checkpoint; the guest sends
+the missing chunks and finishes the share, retrieval, recall and revocation
+walk. Native Linux CI, the 100 GiB target and independent adoption remain
+due.
+
 [F1014](docs/qualification/evidence/F1014-j04-guest-server-crash.json)
 kills a separate HTTPS server process with the guest's next upload chunk
 pending. A new server PID uses the same PostgreSQL and custody; the guest
