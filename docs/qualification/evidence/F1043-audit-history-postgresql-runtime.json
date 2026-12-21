@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "F1043",
+  "observed_at": "2026-12-21",
+  "source_commit": "b9e40e52",
+  "qualification_claim": false,
+  "scope": "Replay the existing audit-history service and HTTPS interface contracts unchanged on real PostgreSQL and the current local source.",
+  "change": "No production code or assertion changed. The PostgreSQL service test inserts six immutable events at the same timestamp, pages by stable event ID without skips or duplicates, binds the cursor to filters and authenticated scope, uses a half-open time range, omits all private payload fields, refuses a confined reader and a reader after audit_read revocation, hides source metadata from another tenant, and makes no file, receipt, intent or event writes. The HTTPS test proves cookie and bearer reads agree, a missing CSRF token is denied, a reader without audit_read is denied, private bytes are absent and search does not create browser commands or domain events.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; fresh real PostgreSQL 16.15 databases through protected administrator and non-owner runtime DSNs; actual HTTPS TLS fixture; inference off",
+    "original": "The unchanged two-package command passed: service 24.57 seconds and HTTPS 24.14 seconds.",
+    "race": "The unchanged two-package race replay passed: service 46.54 seconds and HTTPS 37.65 seconds.",
+    "protected_logs": [
+      {
+        "path": ".private/F1043-audit-history-original.log",
+        "sha256": "342b35e821f6d0e7829e105a95f840ca3ba7552320bfcdfe010c0098a69148fa",
+        "bytes": 442,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1043-audit-history-race.log",
+        "sha256": "592be99636e59e268c9e04f18e24b13556d69aee1b0843128e1d48d6a1c1d7b8",
+        "bytes": 442,
+        "mode": "0600"
+      }
+    ]
+  },
+  "remaining": "This proves the named service and HTTPS contracts on one local host. A native executable CLI and browser/operator journey, independent operator, PostgreSQL migration/restore, native Linux/Windows source replay, whole O-HISTORY parity and complete J06 remain open."
+}

@@ -3353,12 +3353,13 @@
       "state": "implementing",
       "evidence": [
         "docs/qualification/evidence/F132-operator-audit-history.json",
-        "docs/qualification/evidence/F133-browser-audit-history.json"
+        "docs/qualification/evidence/F133-browser-audit-history.json",
+        "docs/qualification/evidence/F1043-audit-history-postgresql-runtime.json"
       ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"
       ],
-      "current_limit": "Root audit_read metadata API/CLI/browser implemented with focused/static and shared serialization proof only. Actual native PG/public-interface/privacy/isolation/revocation/pagination/migration/restore/independent-operator outcomes remain owed;no whole-row or comparison qualification."
+      "current_limit": "Local real-PostgreSQL service and HTTPS audit-history journeys pass ordinarily and with race detection: stable same-time pagination, filter/scope cursor binding, omitted payloads, current audit_read/root authority and no mutation. Native executable CLI/browser, independent operator, migration/restore and final-source native CI remain owed; no whole-row or incumbent comparison qualification."
     },
     {
       "id": "O-NETWORK",

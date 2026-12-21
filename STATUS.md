@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1043](docs/qualification/evidence/F1043-audit-history-postgresql-runtime.json)
+replays the unchanged audit-history service and HTTPS contracts on fresh
+PostgreSQL. Six same-time events page without skips; changed filters or
+identity cannot reuse a cursor; private payloads stay out of responses.
+A confined or revoked reader is denied, and searches make no writes.
+Ordinary and race runs pass. Native CLI/browser, independent operator and
+whole O-HISTORY/J06 qualification remain due.
+
 [F1042](docs/qualification/evidence/F1042-stock-curl-collection-overwrite.json)
 adds a real stock curl WebDAV collection overwrite journey for full COPY,
 shallow COPY and MOVE. Exact source and destination revisions gate each
