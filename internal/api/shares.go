@@ -175,7 +175,7 @@ func (s *Server) shareSlot(w http.ResponseWriter) bool {
 }
 
 // admitShare checks the link secret and passcode. The secret also comes back
-// as a short-lived HttpOnly cookie scoped to this one link's path, so the
+// as a short-lived HttpOnly cookie scoped to the retrieval path, so the
 // browser's native download (an ordinary GET navigation) can present it.
 func (s *Server) admitShare(w http.ResponseWriter, r *http.Request) {
 	if !s.shareSlot(w) {
@@ -195,8 +195,9 @@ func (s *Server) admitShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base := "/v1/shared/" + tenant + "/" + partner + "/" + id + "/"
-	http.SetCookie(w, &http.Cookie{Name: shareSecretCookie, Value: in.Secret, Path: base, MaxAge: int(store.ShareTicket.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-	respond(w, 200, ShareAdmission{RetrievalID: retrieval, Download: base + "retrievals/" + retrieval, TicketSeconds: int(store.ShareTicket.Seconds()),
+	download := base + "retrievals/" + retrieval
+	admitGuestCookie(w, download, in.Secret)
+	respond(w, 200, ShareAdmission{RetrievalID: retrieval, Download: download, TicketSeconds: int(store.ShareTicket.Seconds()),
 		FileName: share.FileName, FileSize: share.FileSize, FileSHA256: share.FileSHA256, DownloadsRemaining: share.MaxDownloads - share.Downloads})
 }
 
@@ -252,12 +253,6 @@ func (s *Server) streamGuest(w http.ResponseWriter, r *http.Request, kind string
 		return
 	}
 	defer func() { <-s.shareSlots }()
-	secret := r.Header.Get(shareSecretHeader)
-	if secret == "" {
-		if c, err := r.Cookie(shareSecretCookie); err == nil {
-			secret = c.Value
-		}
-	}
 	tenant, partner, id := r.PathValue("tenant"), r.PathValue("partner"), r.PathValue(kind)
 	var requested *custody.ShareRange
 	if offset, ok := resumeOffset(r); ok {
@@ -270,6 +265,7 @@ func (s *Server) streamGuest(w http.ResponseWriter, r *http.Request, kind string
 			requested.SHA256 = tags[0][1:65]
 		}
 	}
+	secret := s.guestSecret(r, requested != nil, time.Now())
 	stream, err := open(r.Context(), tenant, partner, id, secret, r.PathValue("retrieval"), requested)
 	if err != nil {
 		failure(w, err)
@@ -286,12 +282,9 @@ func (s *Server) streamGuest(w http.ResponseWriter, r *http.Request, kind string
 	h.Set("X-File-Revision-ID", stream.File.ID)
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("X-Content-Type-Options", "nosniff")
-	// Drop the link cookie as the bytes go out.
-	base := "/v1/shared/" + tenant + "/" + partner + "/"
-	if kind == "package" {
-		base += "packages/"
+	if r.Header.Get(shareSecretHeader) == "" {
+		s.continueGuestCookie(w, r.URL.Path, secret, time.Now())
 	}
-	http.SetCookie(w, &http.Cookie{Name: shareSecretCookie, Value: "", Path: base + id + "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	status := 200
 	if requested != nil && stream.File.Size > 0 {
 		status = 206

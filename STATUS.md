@@ -1,9 +1,19 @@
 # freightctl status
 
-Updated 2026-12-05. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
+Updated 2026-12-21. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
 from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
+
+[F1011](docs/qualification/evidence/F1011-browser-guest-download-resume.json)
+lets a native browser finish a cut share or package download from the byte
+where it stopped. A short-lived encrypted cookie works for one retrieval
+path and only for a range request; the original permissions and byte limits
+still apply. The share and package browser journeys, stock curl replays,
+cookie boundary checks and affected static checks passed on local
+PostgreSQL. A package status read now uses one database snapshot so member
+counts and retrieval history describe the same moment. Native Linux/Windows,
+independent adoption, and the full acceptance journeys remain open.
 
 [F1010](docs/qualification/evidence/F1010-guest-download-ticket-guards.json)
 keeps header probes and refused resumes from spending guest download tickets.

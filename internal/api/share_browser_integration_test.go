@@ -24,6 +24,14 @@ import (
 // sandboxed Chromium-family browser as two people: a signed-in creator and a
 // recipient with no account in a separate browser profile.
 func TestShareNativeBrowserCreatesDownloadsAndRecalls(t *testing.T) {
+	runShareBrowser(t, false)
+}
+
+func TestShareNativeBrowserResumesAfterCut(t *testing.T) {
+	runShareBrowser(t, true)
+}
+
+func runShareBrowser(t *testing.T, cut bool) {
 	service, scope, _, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
@@ -49,7 +57,11 @@ func TestShareNativeBrowserCreatesDownloadsAndRecalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute}))
+	handler := NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute})
+	if cut {
+		handler = cutFirstGuestDownload(t, handler)
+	}
+	server := httptest.NewUnstartedServer(handler)
 	server.TLS = tlsConfig
 	server.Config.ReadHeaderTimeout = 5 * time.Second
 	server.StartTLS()
@@ -140,6 +152,12 @@ func TestShareNativeBrowserCreatesDownloadsAndRecalls(t *testing.T) {
 	var completed, sent int64
 	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='completed'),coalesce(sum(bytes_sent),0) FROM file_share_retrievals`).Scan(&completed, &sent); err != nil || completed != 1 || sent != file.Size {
 		t.Fatalf("retrievals completed %d, bytes %d: %v", completed, sent, err)
+	}
+	if cut {
+		var resumed int
+		if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM file_share_retrievals WHERE resumes=1 AND bytes_total=bytes_sent AND state='completed'`).Scan(&resumed); err != nil || resumed != 1 {
+			t.Fatalf("expected one completed resume without resending bytes, got %d: %v", resumed, err)
+		}
 	}
 	t.Logf("sandboxed %s, Node %s: creator issued a link, recipient refused once then saved %d verified bytes natively, creator saw it and recalled, %d axe checks", observed.Browser, observed.Node, sent, observed.Axe)
 }

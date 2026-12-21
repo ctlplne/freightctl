@@ -26,6 +26,14 @@ import (
 // profiles: a sender, the approver the sender names, and a recipient with no
 // account.
 func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
+	runPackageBrowser(t, false)
+}
+
+func TestPackageNativeBrowserResumesAfterCut(t *testing.T) {
+	runPackageBrowser(t, true)
+}
+
+func runPackageBrowser(t *testing.T, cut bool) {
 	service, scope, _, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
@@ -51,7 +59,11 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute}))
+	handler := NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute})
+	if cut {
+		handler = cutFirstGuestDownload(t, handler)
+	}
+	server := httptest.NewUnstartedServer(handler)
 	server.TLS = tlsConfig
 	server.Config.ReadHeaderTimeout = 5 * time.Second
 	server.StartTLS()
@@ -164,6 +176,12 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 	var completed, sent int64
 	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='completed'),coalesce(sum(bytes_sent),0) FROM file_package_retrievals`).Scan(&completed, &sent); err != nil || completed != 3 || sent != members[0].Size+2*members[1].Size {
 		t.Fatalf("retrievals completed %d, bytes %d: %v", completed, sent, err)
+	}
+	if cut {
+		var resumed int
+		if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FROM file_package_retrievals WHERE resumes=1 AND bytes_total=bytes_sent AND state='completed'`).Scan(&resumed); err != nil || resumed != 1 {
+			t.Fatalf("expected one completed resume without resending bytes, got %d: %v", resumed, err)
+		}
 	}
 	t.Logf("sandboxed %s, Node %s: sender proposed, recipient was refused before approval, approver approved the exact list, recipient saved verified bytes in native downloads, sender recalled; then a manager required two approvers, the recipient was refused after one approval and downloaded after both; %d bytes in 3 downloads, %d axe checks", observed.Browser, observed.Node, sent, observed.Axe)
 }

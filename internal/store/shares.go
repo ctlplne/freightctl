@@ -501,7 +501,8 @@ func (s *Store) ShareStatus(ctx context.Context, scope Scope, id string) (*Share
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	t, err := s.Begin(ctx, scope)
+	// The completed count and retrieval list must describe the same moment.
+	t, err := s.begin(ctx, scope, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
 	}

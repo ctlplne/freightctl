@@ -117,6 +117,12 @@ allowed to make it.
   one strong ETag from the original response. A different or repeated tag
   returns `416 share_range_not_satisfiable` without spending the ticket or a
   resume. Check the saved file's identity before continuing.
+  A browser download manager can make the same range request itself after a
+  connection cut. The first GET replaces its one-minute secret cookie with
+  an encrypted, five-minute continuation cookie bound to this exact
+  retrieval URL. The continuation works only with a byte range. A server
+  restart ends it; a client holding the original link secret may still
+  resume with the header while the package and retrieval remain eligible.
   These are the same rules as
   [share links](shares.md) (migration 190 for packages).
 - **Every attempt is recorded** per file: admitted, started, then `completed`
@@ -332,6 +338,10 @@ the **Propose a guest package** form, or `"mail_to"` over HTTPS.
   (the second list never offers the first), the first approver approve and
   see that it waits for the other, the recipient be turned away, the second
   approver approve, and the recipient download the exact bytes.
+- `TestPackageNativeBrowserResumesAfterCut` closes the first 3 MiB member's
+  HTTPS response after 1 MiB. The native browser requests the rest with
+  `Range` and `If-Range`, saves the original SHA-256, and PostgreSQL records
+  one completed retrieval with one resume and no second download used.
 - Two approvers: `TestGuestPackagesWithTwoApprovers` (real PostgreSQL) covers
   the rule (account managers only, the revision reviewed, replays, a reused
   key with another meaning), proposals that must name two different
@@ -354,9 +364,6 @@ Not yet done:
 - recipient identity beyond the passcode (guest accounts, SSO);
 - a partner policy that makes approval optional, or requires more than two
   approvers;
-- resuming in a browser's own download manager: the page's ticket cookie
-  is dropped as the bytes go out, so only a client that sends the link
-  secret header (such as `curl -C -`) can resume;
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer Ad Hoc
   installation.

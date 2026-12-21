@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "F1011",
+  "observed_at": "2026-12-21",
+  "base_candidate": "48e804eba65a594c7170741a5b9f57e10c475d1f",
+  "qualification_claim": false,
+  "scope": "J04, H-SHARE, H-GUEST and R006: a native browser can finish a cut guest share or package download without another admission or another counted download.",
+  "first_failures": [
+    "F1009 recorded that the admission cookie was dropped as the bytes went out; stock clients with the secret header could resume, but a browser download manager could not.",
+    "The initial native-browser run could not launch because the task-owned Playwright browser path was not supplied; setting PLAYWRIGHT_BROWSERS_PATH to the already installed task cache resolved the harness prerequisite.",
+    "A stock-curl replay returned after receiving all bytes while the server's finish transaction was still running. A package status read could also mix an older member count with a newer retrieval row under READ COMMITTED. The status reads now use one PostgreSQL snapshot; the stock-client assertions wait for the committed finish event, without relaxing byte or range requirements."
+  ],
+  "contract": "Each admission secret cookie is scoped to its exact retrieval URL. On a successful browser GET the server clears that cookie and returns an AES-GCM continuation cookie encrypted with a per-process key, bound to the same URL and expiring in five minutes. Only a byte-range request may use it. PostgreSQL still enforces the original retrieval's state, live link or package approval, exact revision, resume count and byte allowance. A changed URL, cookie, process key, or expiry cannot recover the secret. Clients holding the original link secret may continue with its header after a server restart. Completed means bytes written to the connection, not recipient storage.",
+  "focused_red_green": {
+    "mutation": "Inverted the ranged-request guard in guestSecret: TestGuestBrowserResumeCookieBoundToOneRangedRetrieval failed because the interrupted retrieval could not continue. Restored the guard; the same test passed.",
+    "environment": "Development macOS arm64; Go 1.27.5; task-owned PostgreSQL 16.15 at loopback; on-disk custody; stock curl 8.23.0; Node v26.0.0 and task-cached Playwright Chromium 151.0.7922.34. No model inference.",
+    "command": "PLAYWRIGHT_BROWSERS_PATH=<task cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags='integration sharebrowser' -count=1 -run '^Test((Share|Package)DownloadResumesWithStockCurl|ShareLinksOverHTTPSWithStockCurl|GuestPackagesOverHTTPSWithStockCurl|ShareNativeBrowserCreatesDownloadsAndRecalls|PackageNativeBrowserProposesApprovesDownloadsAndRecalls|(Share|Package)NativeBrowserResumesAfterCut)$' -v ./internal/api",
+    "observed": "Eight of eight tests passed in 54.831 seconds. In each browser proof the first HTTPS response ended after 1 MiB; Chromium itself sent Range: bytes=1048576- with If-Range, saved the exact file, and PostgreSQL recorded one completed retrieval with one resume and no second download. Original browser and stock-curl share/package journeys passed, including wrong-validator and allowance refusals. The unit cookie test rejects whole-file replay, another retrieval path, expiry, tampering and a new process key.",
+    "affected_checks": "git diff --check; focused API contract and cookie unit tests; architecture import/process guards; go vet -tags=integration ./internal/api ./internal/store: all passed.",
+    "protected_log": {
+      "path": ".private/F1011-focused.log",
+      "sha256": "33fa7e185da78eb59675edb42961a1856b526f4b9b77df833587c944f5dc7809",
+      "bytes": 3213,
+      "mode": "0600"
+    }
+  },
+  "remaining": "Native Linux and Windows browser replay, independent adoption, licensed incumbent comparison, complete J04 and all other GOAL.md gates remain open. A browser continuation expires after five minutes or server restart; a user then needs the original secret or a new admission if allowed."
+}

@@ -89,6 +89,18 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 		}
 		return v
 	}
+	completedStatus := func(id string) store.Package {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			p := status(id)
+			if len(p.Retrievals) == 1 && p.Retrievals[0].State == "completed" {
+				return p
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("server did not commit the download finish: %+v", p.Retrievals)
+			}
+		}
+	}
 	dir := t.TempDir()
 	ca := filepath.Join(dir, "ca.pem")
 	if err = os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
@@ -169,7 +181,7 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 	if saved, _ := os.ReadFile(got); !bytes.Equal(saved, content) {
 		t.Fatal("the resumed download differs from the file")
 	}
-	p := status(one.Package.ID)
+	p := completedStatus(one.Package.ID)
 	if r := p.Retrievals; p.Downloads != 1 || len(r) != 1 || r[0].State != "completed" || r[0].BytesSent != int64(len(content)) || r[0].Resumes != 1 ||
 		r[0].BytesTotal < int64(len(content)) || r[0].BytesTotal > int64(len(content))+store.ShareResumeAllowance(int64(len(content))) || p.Members[0].Completed != 1 {
 		t.Fatalf("after the resume: %+v", p)
@@ -183,7 +195,7 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 	other := issue("resume-two", 2)
 	url = admit(other, 200)
 	got = filepath.Join(dir, "second.bin")
-	sent := cut(other, url, got, "7M", "2")
+	sent := cut(other, url, got, "5M", "4")
 	if sent >= int64(len(content)) || sent <= store.ShareResumeAllowance(int64(len(content))) {
 		t.Fatalf("the cut sent %d bytes; the test needs more than the allowance and less than the file", sent)
 	}
@@ -216,7 +228,7 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 	if saved, _ := os.ReadFile(got); !bytes.Equal(saved, content) {
 		t.Fatal("the second resumed download differs from the file")
 	}
-	if p := status(other.Package.ID); p.Downloads != 1 || p.Retrievals[0].State != "completed" || p.Retrievals[0].Resumes != 1 {
+	if p := completedStatus(other.Package.ID); p.Downloads != 1 || p.Retrievals[0].Resumes != 1 {
 		t.Fatalf("second package: %+v", p)
 	}
 }

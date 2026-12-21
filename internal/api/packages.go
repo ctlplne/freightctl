@@ -166,8 +166,8 @@ func (s *Server) packageContents(w http.ResponseWriter, r *http.Request) {
 }
 
 // admitPackageMember uses one download of one member. Like a share link, the
-// secret also comes back as a short-lived HttpOnly cookie scoped to this one
-// package's path, so the browser's native download can present it.
+// secret also comes back as a short-lived HttpOnly cookie scoped to the
+// retrieval path, so the browser's native download can present it.
 func (s *Server) admitPackageMember(w http.ResponseWriter, r *http.Request) {
 	if !s.shareSlot(w) {
 		return
@@ -186,8 +186,9 @@ func (s *Server) admitPackageMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base := "/v1/shared/" + tenant + "/" + partner + "/packages/" + id + "/"
-	http.SetCookie(w, &http.Cookie{Name: shareSecretCookie, Value: in.Secret, Path: base, MaxAge: int(store.ShareTicket / time.Second), HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-	respond(w, 200, PackageAdmission{RetrievalID: retrieval, Download: base + "retrievals/" + retrieval, TicketSeconds: int(store.ShareTicket / time.Second), Member: *member})
+	download := base + "retrievals/" + retrieval
+	admitGuestCookie(w, download, in.Secret)
+	respond(w, 200, PackageAdmission{RetrievalID: retrieval, Download: download, TicketSeconds: int(store.ShareTicket / time.Second), Member: *member})
 }
 
 func (s *Server) streamPackageMember(w http.ResponseWriter, r *http.Request) {

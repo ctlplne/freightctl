@@ -734,7 +734,9 @@ func (s *Store) PackageStatus(ctx context.Context, scope Scope, id string) (*Pac
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	t, err := s.Begin(ctx, scope)
+	// Members and retrievals are read separately; one snapshot keeps their
+	// counts from describing different moments of a finishing download.
+	t, err := s.begin(ctx, scope, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
 	}

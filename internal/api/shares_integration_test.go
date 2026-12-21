@@ -228,8 +228,8 @@ func TestShareLinksOverHTTPSWithStockCurl(t *testing.T) {
 			ticketCookie = c
 		}
 	}
-	if ticketCookie == nil || !ticketCookie.HttpOnly || !ticketCookie.Secure || ticketCookie.SameSite != http.SameSiteStrictMode || ticketCookie.Path != otherShared+"/" || ticketCookie.MaxAge != 60 {
-		t.Fatalf("ticket cookie: %+v", ticketCookie)
+	if ticketCookie == nil || !ticketCookie.HttpOnly || !ticketCookie.Secure || ticketCookie.SameSite != http.SameSiteStrictMode || ticketCookie.Path != otherShared+"/retrievals/"+pending.RetrievalID || ticketCookie.Path != pending.Download || ticketCookie.MaxAge != 60 {
+		t.Fatal("missing or incorrectly scoped ticket cookie")
 	}
 	// Recall ends it before the bytes are requested.
 	_, raw = exchangeAPIRequest(t, server, "POST", base+"/shares/"+other.Share.ID+"/recall", nil, bearer("recall-other"), nil, 200)

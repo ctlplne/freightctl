@@ -71,6 +71,18 @@ func TestShareDownloadResumesWithStockCurl(t *testing.T) {
 		}
 		return v
 	}
+	completedStatus := func(id string) store.Share {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			s := status(id)
+			if len(s.Retrievals) == 1 && s.Retrievals[0].State == "completed" {
+				return s
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("server did not commit the download finish: %+v", s.Retrievals)
+			}
+		}
+	}
 	dir := t.TempDir()
 	ca := filepath.Join(dir, "ca.pem")
 	if err = os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
@@ -154,7 +166,7 @@ func TestShareDownloadResumesWithStockCurl(t *testing.T) {
 	if saved, _ := os.ReadFile(got); !bytes.Equal(saved, content) {
 		t.Fatal("the resumed download differs from the file")
 	}
-	s := status(share.Share.ID)
+	s := completedStatus(share.Share.ID)
 	if r := s.Retrievals; s.Downloads != 1 || len(r) != 1 || r[0].State != "completed" || r[0].BytesSent != int64(len(content)) || r[0].Resumes != 1 ||
 		r[0].BytesTotal < int64(len(content)) || r[0].BytesTotal > int64(len(content))+store.ShareResumeAllowance(int64(len(content))) {
 		t.Fatalf("after the resume: %+v", s)
@@ -168,7 +180,7 @@ func TestShareDownloadResumesWithStockCurl(t *testing.T) {
 	other := issue("resume-two", 2)
 	url = admit(other, 200)
 	got = filepath.Join(dir, "second.bin")
-	sent := cut(other, url, got, "7M", "2")
+	sent := cut(other, url, got, "5M", "4")
 	if sent >= int64(len(content)) || sent <= store.ShareResumeAllowance(int64(len(content))) {
 		t.Fatalf("the cut sent %d bytes; the test needs more than the allowance and less than the file", sent)
 	}
@@ -201,7 +213,7 @@ func TestShareDownloadResumesWithStockCurl(t *testing.T) {
 	if saved, _ := os.ReadFile(got); !bytes.Equal(saved, content) {
 		t.Fatal("the second resumed download differs from the file")
 	}
-	if s := status(other.Share.ID); s.Downloads != 1 || s.Retrievals[0].State != "completed" || s.Retrievals[0].Resumes != 1 {
+	if s := completedStatus(other.Share.ID); s.Downloads != 1 || s.Retrievals[0].Resumes != 1 {
 		t.Fatalf("second link: %+v", s)
 	}
 }

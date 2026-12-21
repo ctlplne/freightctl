@@ -52,6 +52,7 @@ type Server struct {
 	mfaKey                 *secure.MFAKey
 	passkeyOrigin          store.PasskeyOrigin
 	shareSlots             chan struct{}
+	guestResume            *secure.CookieSealer
 	formSlots              chan struct{}
 	uploadSlots            chan struct{}
 	downloadSlots          chan struct{}
@@ -141,6 +142,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	s.guestResume = newGuestResumeSealer()
 	s.lastReady.Store(-1)
 	s.Assistance = &assistance.Service{DB: service.DB, Enabled: enabled}
 	s.Checks = &checks.Service{Custody: service}

@@ -1825,7 +1825,8 @@
         "docs/qualification/evidence/F783-j04-browser-walk.json",
         "docs/qualification/evidence/F784-share-from-file-row.json",
         "docs/qualification/evidence/F982-emailed-share-links.json",
-        "docs/qualification/evidence/F1010-guest-download-ticket-guards.json"
+        "docs/qualification/evidence/F1010-guest-download-ticket-guards.json",
+        "docs/qualification/evidence/F1011-browser-guest-download-resume.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -2281,7 +2282,8 @@
         "docs/qualification/evidence/F1002-package-approver-list.json",
         "docs/qualification/evidence/F1008-package-two-approvers.json",
         "docs/qualification/evidence/F1009-package-download-resume.json",
-        "docs/qualification/evidence/F1010-guest-download-ticket-guards.json"
+        "docs/qualification/evidence/F1010-guest-download-ticket-guards.json",
+        "docs/qualification/evidence/F1011-browser-guest-download-resume.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

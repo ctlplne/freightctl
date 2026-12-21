@@ -51,7 +51,7 @@ forwarding, no listing and no authority to run it.
      `{"secret":"...","passcode":"..."}`. A correct passcode uses one
      download and returns a single-use ticket that lasts 60 seconds. A wrong
      one counts towards the lock. The response also sets an `HttpOnly`,
-     `Secure`, `SameSite=Strict` cookie scoped to this share's path, so a
+     `Secure`, `SameSite=Strict` cookie scoped to this retrieval's path, so a
      browser can follow the ticket without the secret in a URL.
   2. `GET /v1/shared/{tenant}/{partner}/{share}/retrievals/{retrieval}` with
      the `X-Freightctl-Share-Secret` header or that cookie streams the whole
@@ -74,6 +74,12 @@ forwarding, no listing and no authority to run it.
   one strong ETag from the original response. A different or repeated tag
   returns `416 share_range_not_satisfiable` without spending the ticket or a
   resume. Check the saved file's identity before continuing.
+  A browser download manager can issue this range request itself after a
+  connection cut. The first GET replaces its one-minute secret cookie with
+  an encrypted, five-minute continuation cookie bound to this exact
+  retrieval URL. The continuation works only with a byte range. A server
+  restart ends it; a client holding the original link secret may still
+  resume with the header while the share and retrieval remain eligible.
   The creator's view
   shows each retrieval's `resumes` and `bytes_total` once it was resumed.
 - **Every attempt is recorded:** admitted (passcode accepted), started (bytes
@@ -274,12 +280,13 @@ Refusals tell the recipient what to do next:
   Chromium-family browser drives the served UI as the sender and, in a
   separate profile with no account, as the recipient. Node's own SHA-256
   checks the native download, and axe checks accessibility four times.
+- `TestShareNativeBrowserResumesAfterCut` closes the HTTPS response after
+  1 MiB. The native browser asks for the remaining bytes with `Range` and
+  `If-Range`, saves the exact SHA-256, and PostgreSQL records one completed
+  retrieval with one resume and no second download used.
 
 Not yet done:
 
-- resuming in a browser's own download manager: the page drops the secret
-  cookie once the download starts, so only clients that send the secret
-  header (such as `curl -C -`) can resume;
 - recipient identity checks beyond the passcode (guest accounts, SSO);
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed GoAnywhere installation.
