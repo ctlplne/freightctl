@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "F1013",
+  "observed_at": "2026-12-21",
+  "base_candidate": "61f02d6a413418b7c932b609d97125a8a7dbde94",
+  "qualification_claim": false,
+  "scope": "J04 and R006: recover a guest's large browser upload after the browser process itself dies, then finish the original share, retrieval, recall and revocation journey.",
+  "first_failures": [
+    "The new full-journey test first failed at phase complete: the existing driver had only aborted a request and reloaded a live browser, so browser_crashed stayed false.",
+    "After the driver killed and relaunched Chromium, the upload and staff share reached recipient-downloads, where the test tried Playwright download.path(). That path is unavailable through launchServer/remote connection. Saving the native download to the protected task directory with download.saveAs() preserved the independent SHA-256 check."
+  ],
+  "contract": "The driver pauses the guest's second 1 MiB PATCH before it leaves Chromium, kills the actual sandboxed Chromium process through Playwright BrowserServer.kill(), checks that its connection closed, and starts a different Chromium PID. The fresh browser holds no prior page or session cookie. The guest signs in with the credential saved at invitation redemption; the staff member also signs in again. The guest lists the saved server upload ticket, selects the original complete file and resumes from PostgreSQL's committed offset. The existing journal assertion requires one upload identity, contiguous checkpoint offsets without a repeated chunk, completion of the exact 25,165,901 bytes, and the same later share, independent retrieval, recall and guest revocation.",
+  "focused_green": {
+    "environment": "macOS arm64; Go 1.27.5; task-owned PostgreSQL 16.15; real on-disk custody and loopback HTTPS; task-cached sandboxed Chromium 151.0.7922.34 through Playwright and Node v26.0.0; no inference.",
+    "command": "PLAYWRIGHT_BROWSERS_PATH=<task browser cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags='integration sharebrowser' -count=1 -run '^TestJ04(InvitedGuestUploadsResumesSharesAndIsRevoked|GuestUploadRecoversAfterBrowserCrash)$' -v ./internal/api",
+    "observed": "Both complete J04 variants passed in 84.822 seconds. The connection-cut walk reloaded its original browser; the crash walk killed Chromium and signed into a fresh process. Each resumed at 1,048,576, stored 25 contiguous checkpoints for the 25,165,901-byte file, shared the exact revision, saved and SHA-256-checked the recipient's native download, recorded one retrieval, refused it after recall and refused the revoked guest. Six axe accessibility checks per walk passed; no browser request left the served origin.",
+    "static": "node --check scripts/j04-browser.mjs, go vet -tags='integration sharebrowser' ./internal/api, offline actionlint v1.7.12 for stock-peers.yml and git diff --check passed.",
+    "protected_log": {
+      "path": ".private/F1013-focused.log",
+      "sha256": "1fe1be22bb2619453551a010f42cecd3ede698263c00c678a13dc31a8e009615",
+      "bytes": 1142,
+      "mode": "0600"
+    }
+  },
+  "remaining": "The second PATCH is intercepted before server receipt, so this proves a browser-process crash between committed chunks, not a partial second-chunk commit. A server crash during a guest upload, native Linux/Windows replay, the 100 GiB target, licensed incumbent comparison and independent operator adoption remain open. The new crash variant is now included in the native Linux stock-peers J04 step; its result is owed."
+}

@@ -1,8 +1,10 @@
 // J04 in one native served-browser walk: an invited human uploads a large
-// file through the browser, resumes it after the connection is cut, and the
-// file is shared under expiry and access rules, retrieved, recalled and the
-// guest revoked. A real Chromium-family browser drives the embedded UI
-// served by the real HTTPS API on real PostgreSQL, as four people in four
+// file through the browser, resumes it after a connection cut or a killed
+// browser process. A staff member then shares the exact file under expiry
+// and access rules; an outside recipient retrieves it, and the staff
+// member recalls the link and revokes the guest. A real Chromium-family
+// browser drives the embedded UI served by the real HTTPS API on PostgreSQL,
+// as four people in four
 // separate profiles: an account manager who delegates a folder, a staff
 // member who invites a guest and later shares and recalls, the guest, and an
 // outside recipient with no account at all.
@@ -48,6 +50,7 @@ const summary = {
   refusals: [],
   confined: false,
   revoked_signed_out: false,
+  browser_crashed: false,
   accessibility: 0,
   external_requests: 0,
 };
@@ -108,17 +111,22 @@ async function json(page, path) {
 }
 
 let browser;
+let browserServer;
 try {
   const channel = process.env.FREIGHTCTL_BROWSER_CHANNEL;
   assert.ok(channel === undefined || channel === "chrome");
-  browser = await chromium.launch({
+  const launchOptions = {
     ...(channel ? { channel } : {}),
     ...(process.env.FREIGHTCTL_BROWSER_EXECUTABLE ? { executablePath: process.env.FREIGHTCTL_BROWSER_EXECUTABLE } : {}),
     headless: true,
     chromiumSandbox: true,
     timeout: 15000,
     args: ["--ignore-certificate-errors-spki-list=" + pin, "--disable-background-networking", "--disable-component-update", "--disable-sync", "--renderer-process-limit=1", "--js-flags=--max-old-space-size=256"],
-  });
+  };
+  if (config.crash_browser) {
+    browserServer = await chromium.launchServer({ ...launchOptions, host: "127.0.0.1" });
+    browser = await chromium.connect(browserServer.wsEndpoint());
+  } else browser = await chromium.launch(launchOptions);
   summary.browser = browser.version();
 
   // 1. The account manager lets the staff member invite guests into one
@@ -141,10 +149,10 @@ try {
 
   // 2. The staff member invites the guest.
   summary.phase = "staff-invites";
-  const staff = await signIn(browser, config.staff_credential);
+  let staff = await signIn(browser, config.staff_credential);
   pages.staff = staff;
   await staff.getByRole("button", { name: "Guests", exact: true }).click();
-  const guests = staff.getByRole("region", { name: "Guest accounts" });
+  let guests = staff.getByRole("region", { name: "Guest accounts" });
   const invite = guests.getByRole("form", { name: "Invite a guest" });
   await invite.getByLabel("Guest name").fill("Acme courier");
   await invite.getByLabel("Folder", { exact: true }).fill("/clients/acme");
@@ -161,7 +169,7 @@ try {
   // 3. The guest redeems the invitation in its own profile and signs in.
   summary.phase = "guest-redeems";
   const guestContext = await isolated(browser);
-  const guest = await guestContext.newPage();
+  let guest = await guestContext.newPage();
   pages.guest = guest;
   await guest.goto(inviteLink);
   await guest.getByRole("heading", { name: "Accept a guest invitation" }).waitFor();
@@ -183,10 +191,10 @@ try {
   summary.confined = !((await listing.textContent()) ?? "").includes(config.outside_name);
   assert.ok(summary.confined, "the guest sees only its delegated folder");
 
-  // 4. The guest uploads a large file; the connection drops in the middle of
-  // the second chunk. The browser keeps nothing but the server's confirmed
-  // position: after a reload the guest picks the saved upload, chooses the
-  // same file again and the upload continues from that position.
+  // 4. The guest uploads a large file. The second chunk is interrupted by
+  // either a connection cut or a browser-process kill. The browser keeps
+  // nothing but the server's confirmed position; a reload or new process
+  // picks the saved ticket and the same source file to continue.
   // An oversized file is refused in the browser before a byte is sent, with
   // both sizes named, and no upload is created.
   summary.phase = "guest-oversized";
@@ -220,10 +228,31 @@ try {
   await guest.getByLabel("Destination path", { exact: true }).fill("/" + config.large.name);
   await guest.getByRole("button", { name: "Start upload", exact: true }).click();
   await within(held, 60000, "the second upload chunk");
-  release();
-  await guest.getByRole("alert").filter({ hasText: "The connection was interrupted" }).waitFor();
-  await guest.unroute("**/uploads/*");
-  summary.refusals.push("upload_connection_cut");
+  if (config.crash_browser) {
+    summary.phase = "guest-browser-crashes";
+    const oldPID = browserServer.process().pid;
+    assert.ok(oldPID > 0);
+    // Kill the actual Chromium process while its second chunk is waiting.
+    // Nothing is saved in the page: a fresh process must ask PostgreSQL for
+    // the upload ticket and continue from the committed byte count.
+    await browserServer.kill();
+    release();
+    assert.equal(browser.isConnected(), false);
+    browserServer = await chromium.launchServer({ ...launchOptions, host: "127.0.0.1" });
+    assert.notEqual(browserServer.process().pid, oldPID);
+    browser = await chromium.connect(browserServer.wsEndpoint());
+    guest = await signIn(browser, config.guest_credential);
+    staff = await signIn(browser, config.staff_credential);
+    guests = staff.getByRole("region", { name: "Guest accounts" });
+    pages.guest = guest;
+    pages.staff = staff;
+    summary.browser_crashed = true;
+  } else {
+    release();
+    await guest.getByRole("alert").filter({ hasText: "The connection was interrupted" }).waitFor();
+    await guest.unroute("**/uploads/*");
+    summary.refusals.push("upload_connection_cut");
+  }
   const open = (await json(guest, "/uploads")).uploads;
   assert.equal(open.length, 1);
   const upload = open[0];
@@ -232,8 +261,8 @@ try {
   summary.upload_id = upload.id;
   summary.interrupted_at = upload.committed_offset;
   summary.upload_size = upload.expected_size;
-  await accessible(guest, "guest after the connection was cut");
-  await guest.reload();
+  await accessible(guest, config.crash_browser ? "guest after a new browser signed in" : "guest after the connection was cut");
+  if (!config.crash_browser) await guest.reload();
   await guest.getByRole("heading", { name: "Files", exact: true }).waitFor();
   await guest.getByRole("button", { name: "Uploads", exact: true }).click();
   const row = guest.getByRole("row").filter({ hasText: upload.id });
@@ -294,7 +323,9 @@ try {
   await ask.getByLabel("Passcode").fill(sharePasscode);
   const [download] = await Promise.all([recipient.waitForEvent("download", { timeout: 60000 }), ask.getByRole("button", { name: "Download" }).click()]);
   assert.equal(download.suggestedFilename(), config.large.name);
-  const body = await readFile(await download.path());
+  const received = config.private + "/recipient-download.bin";
+  await download.saveAs(received);
+  const body = await readFile(received);
   assert.equal(body.length, config.large.size);
   assert.equal(createHash("sha256").update(body).digest("hex"), config.large.sha256);
   summary.downloads++;
@@ -347,6 +378,7 @@ try {
   }
   process.exitCode = 1;
 } finally {
-  await browser?.close();
+  if (browserServer) await browserServer.close();
+  else await browser?.close();
   await writeFile(config.result, JSON.stringify(summary) + "\n", { mode: 0o600 });
 }

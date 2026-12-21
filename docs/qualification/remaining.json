@@ -952,7 +952,8 @@
         "docs/qualification/evidence/F1008-package-two-approvers.json",
         "docs/qualification/evidence/F1009-package-download-resume.json",
         "docs/qualification/evidence/F1010-guest-download-ticket-guards.json",
-        "docs/qualification/evidence/F1011-browser-guest-download-resume.json"
+        "docs/qualification/evidence/F1011-browser-guest-download-resume.json",
+        "docs/qualification/evidence/F1013-j04-guest-browser-crash.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1110,7 +1111,8 @@
         "F1008: an account manager can require two different approvers for every guest package; the first approval only signs it, the other approver's opens it, and the rule in force is rechecked at every approval and retrieval (migration 189). Making approval optional remains open.",
         "F1009: a cut guest-package member download resumes as the same retrieval with Range: bytes=N- (migration 190), within share links' limits, without spending another download; browser download managers still cannot resume.",
         "F1010: On shares and package members HEAD no longer records a false completion, and a rejected If-Range leaves the ticket and resume count intact. Verified with stock curl on macOS. Browser resume and native CI remain open.",
-        "F1011: native Chromium resumes a cut share and package member from an exact retrieval-bound encrypted cookie (five minutes, one process key). Both original downloads complete with one counted attempt and one PostgreSQL-recorded resume. Native Linux/Windows, independent adoption and the whole J04 journey remain open."
+        "F1011: native Chromium resumes a cut share and package member from an exact retrieval-bound encrypted cookie (five minutes, one process key). Both original downloads complete with one counted attempt and one PostgreSQL-recorded resume. Native Linux/Windows, independent adoption and the whole J04 journey remain open.",
+        "F1013: the full J04 native-browser walk kills Chromium with the guest's second upload chunk pending. A new process signs in, resumes the same saved ticket at PostgreSQL's 1 MiB checkpoint and completes the exact file before share, retrieval, recall and revocation. The server itself was not killed. Native Linux CI, 100 GiB and independent adoption remain open."
       ]
     },
     {

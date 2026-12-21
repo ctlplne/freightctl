@@ -276,6 +276,17 @@ request.
   Six axe checks pass. The staff member's own database scope must agree with
   the share and its retrieval.
 
+  `TestJ04GuestUploadRecoversAfterBrowserCrash` walks the same journey with
+  a process failure. When the second chunk is about to leave Chromium, the
+  test kills that browser process. A new process has no old page or cookie:
+  the guest signs in from the credential it saved earlier, opens the one
+  server-held upload ticket and selects the original complete file. The
+  server reports the first committed MiB, so the browser sends only the
+  missing chunks. The ordinary event journal shows one upload, contiguous
+  checkpoints and the exact final SHA-256. The staff member also signs back
+  in before sharing and revoking. The server itself stays running in this
+  proof; a server crash during a guest upload remains to be tested.
+
 Not yet done:
 
 - guest sign-in through an external identity provider (SSO);

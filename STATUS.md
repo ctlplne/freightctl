@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1013](docs/qualification/evidence/F1013-j04-guest-browser-crash.json)
+walks J04 again after killing the real browser process during the guest's
+upload. A fresh process signs in, reads the saved upload ticket from
+PostgreSQL and sends the missing chunks of the same 24 MiB file. The
+original reload walk and the new crash walk both passed through sharing,
+retrieval, recall and revocation. Native Linux CI and a server-crash walk
+remain due.
+
 [F1012](docs/qualification/evidence/F1012-macos-openssl-signature-gate.json)
 repairs the native macOS security test's tool prerequisite. The prior CI
 runner's stock OpenSSL refused the Ed25519 verification option. The job now

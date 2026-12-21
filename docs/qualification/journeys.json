@@ -155,7 +155,8 @@
         "docs/qualification/evidence/F964-guest-open-sessions.json",
         "docs/qualification/evidence/F968-share-download-resume.json",
         "docs/qualification/evidence/F1010-guest-download-ticket-guards.json",
-        "docs/qualification/evidence/F1011-browser-guest-download-resume.json"
+        "docs/qualification/evidence/F1011-browser-guest-download-resume.json",
+        "docs/qualification/evidence/F1013-j04-guest-browser-crash.json"
       ],
       "failures": [],
       "limits": [
@@ -171,7 +172,8 @@
         "F964: a guest's open FTPS or SFTP session stops within one bounded read or write of suspension or revocation (stock curl and OpenSSH, one machine).",
         "F968: a cut share download resumes as the same download with stock curl -C -; browser download managers cannot resume yet.",
         "F1010: On shares and package members HEAD no longer records a false completion, and a rejected If-Range leaves the ticket and resume count intact. Verified with stock curl on macOS. Browser resume and native CI remain open.",
-        "F1011: native Chromium resumes a cut share and package member through an exact retrieval-bound, five-minute encrypted cookie. Real PostgreSQL records one completed download and one resume; native Linux/Windows and the full J04 outcome remain open."
+        "F1011: native Chromium resumes a cut share and package member through an exact retrieval-bound, five-minute encrypted cookie. Real PostgreSQL records one completed download and one resume; native Linux/Windows and the full J04 outcome remain open.",
+        "F1013: the full J04 walk also passes when Chromium itself is killed with the second guest-upload chunk pending. A new process signs in, finds the same server ticket and sends only the missing chunks. The browser-crash step is in native Linux CI but has no native result yet; server-crash, 100 GiB and independent adoption remain open."
       ]
     },
     {

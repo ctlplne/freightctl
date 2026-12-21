@@ -32,6 +32,16 @@ import (
 // recorded, recalls the link and revokes the guest. The database must agree
 // with every screen.
 func TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked(t *testing.T) {
+	runJ04Browser(t, false)
+}
+
+// The same full journey kills Chromium while the guest has a second upload
+// chunk pending, then signs in from a new browser process to finish the ticket.
+func TestJ04GuestUploadRecoversAfterBrowserCrash(t *testing.T) {
+	runJ04Browser(t, true)
+}
+
+func runJ04Browser(t *testing.T, crashBrowser bool) {
 	service, scope, _, _ := browserAPI(t, 10*time.Minute)
 	// The shared fixture admits files up to 8 MiB; a deployment that takes
 	// large files from people configures more, as this one does.
@@ -128,7 +138,8 @@ func TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked(t *testing.T) {
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"tenant": scope.Tenant, "partner": scope.Partner, "manager_credential": managerCredential, "staff_credential": staffCredential,
 		"staff_id": staffID, "private": private, "guest_credential": filepath.Join(private, "guest.credential"), "result": result,
-		"visible_name": "statement.csv", "outside_name": "payroll.csv",
+		"crash_browser": crashBrowser,
+		"visible_name":  "statement.csv", "outside_name": "payroll.csv",
 		"large":     map[string]any{"path": largePath, "name": "handover.bin", "size": len(large), "sha256": largeSHA},
 		"oversized": map[string]any{"path": oversizedPath, "size": service.MaxFile + 1<<20}, "max_file_bytes": service.MaxFile})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
@@ -162,11 +173,16 @@ func TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked(t *testing.T) {
 		SignedOut   bool     `json:"revoked_signed_out"`
 		Axe         int      `json:"accessibility"`
 		External    int      `json:"external_requests"`
+		Crashed     bool     `json:"browser_crashed"`
 	}
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
+	wantRefusals := "file_too_large,upload_connection_cut,share_recalled,guest_revoked_sign_in"
+	if crashBrowser {
+		wantRefusals = "file_too_large,share_recalled,guest_revoked_sign_in"
+	}
 	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || observed.Downloads != 1 ||
-		!observed.Confined || !observed.SignedOut || observed.Axe != 6 || observed.External != 0 || strings.Join(observed.Refusals, ",") != "file_too_large,upload_connection_cut,share_recalled,guest_revoked_sign_in" ||
+		!observed.Confined || !observed.SignedOut || observed.Axe != 6 || observed.External != 0 || observed.Crashed != crashBrowser || strings.Join(observed.Refusals, ",") != wantRefusals ||
 		observed.UploadSize != int64(len(large)) || observed.Interrupted <= 0 || observed.Interrupted >= observed.UploadSize {
 		t.Fatalf("native J04 browser walk failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
@@ -268,6 +284,10 @@ func TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked(t *testing.T) {
 	if len(retrievals) != 1 || retrievals[0] != "completed:"+strconv.Itoa(len(large)) {
 		t.Fatalf("share retrievals %v", retrievals)
 	}
-	t.Logf("sandboxed %s, Node %s, %.1f s: guest invited and redeemed; %d-byte upload cut at %d and resumed after a reload from that position in %d chunks; staff shared the exact revision; a recipient with no account downloaded it; retrieval recorded; link recalled and the recipient refused; guest revoked; %d axe checks",
-		observed.Browser, observed.Node, elapsed.Seconds(), len(large), observed.Interrupted, chunks, observed.Axe)
+	interruption := "connection cut, then page reload"
+	if crashBrowser {
+		interruption = "Chromium process killed, then fresh browser sign-in"
+	}
+	t.Logf("sandboxed %s, Node %s, %.1f s: guest invited and redeemed; %d-byte upload interrupted by %s at %d and resumed from that position in %d chunks; staff shared the exact revision; a recipient with no account downloaded it; retrieval recorded; link recalled and the recipient refused; guest revoked; %d axe checks",
+		observed.Browser, observed.Node, elapsed.Seconds(), len(large), interruption, observed.Interrupted, chunks, observed.Axe)
 }
