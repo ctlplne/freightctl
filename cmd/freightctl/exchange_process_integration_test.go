@@ -135,7 +135,7 @@ func qualifyExchangeProcessRecovery(t *testing.T, ctx context.Context, f exchang
 		defer r.Body.Close()
 		b, err := io.ReadAll(io.LimitReader(r.Body, (32<<10)+1))
 		if err != nil || len(b) > 32<<10 || r.StatusCode != expected {
-			t.Fatal("actual HTTPS status/bound failed", r.StatusCode, expected, err)
+			t.Fatal("actual HTTPS status/bound failed", r.Request.Method, r.Request.URL.Path, r.StatusCode, expected, err)
 		}
 		return b
 	}
@@ -435,7 +435,98 @@ func qualifyExchangeProcessRecovery(t *testing.T, ctx context.Context, f exchang
 			t.Fatal("daemon process instance did not change")
 		}
 	}
+	// The incoming view cannot become B's source. An operator must first
+	// grant independent send authority, and B must accept its own new bytes.
+	account, err = f.DB.Account(ctx, f.Administrator, f.Recipient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy = account.AccountPolicy
+	policy.Permissions = []string{"read", "write", "list", "deliver"}
+	control("POST", "/accounts/commands", "process-authorize-reply", owner,
+		encode(store.AccountCommand{Operation: "update", ID: f.Recipient, ExpectedRevision: account.Revision, Policy: &policy}), 200)
+	participant := func(token *secure.Secret) store.ExchangeParticipant {
+		t.Helper()
+		var identity store.Identity
+		if json.Unmarshal(control("GET", "/identity", "", token, nil, 200), &identity) != nil || !store.ValidID(identity.Actor) {
+			t.Fatal("new reply authority lacked an authenticated identity")
+		}
+		return store.ExchangeParticipant{Tenant: identity.Tenant, Partner: identity.Partner, Actor: identity.Actor,
+			AuthorityRevision: identity.AuthorityRevision, RootPolicyDigest: identity.RootPolicyDigest}
+	}
+	actorA, actorB := participant(sender), participant(receiver)
+	replyEndpointCommand := store.ExchangeEndpointCommand{Operation: "create", ID: secure.NewID(), Definition: &store.ExchangeEndpointDefinition{
+		Schema: 1, Profile: "custody-https-poll-v1", Recipient: actorA, Senders: []store.ExchangeParticipant{actorB},
+	}}
+	var replyEndpoint store.ExchangeEndpointResult
+	if json.Unmarshal(control("POST", "/exchange-endpoints/commands", "process-reply-endpoint", owner,
+		encode(replyEndpointCommand), 200), &replyEndpoint) != nil || replyEndpoint.Endpoint.ID != replyEndpointCommand.ID {
+		t.Fatal("operator did not register the reverse endpoint")
+	}
+	replyRequest := request
+	replyRequest.Endpoint = store.ExchangeEndpointReference{ID: replyEndpoint.Endpoint.ID, Revision: replyEndpoint.Endpoint.Revision, Hash: replyEndpoint.Endpoint.Hash}
+	replyRequest.ReplyTo = original.Exchange.ID
+	replyRequest.ExpiresAt = time.Now().UTC().Add(10 * time.Minute).Truncate(time.Microsecond)
+	control("POST", "/exchanges", "process-reply-cannot-forward", receiver, encode(replyRequest), 404)
+	replyBytes := []byte("agent B's separately authorized response\n")
+	r, err = call("POST", origin, "/files", "process-reply-source", receiver, replyBytes,
+		map[string]string{"Content-Type": "application/octet-stream", "X-File-Size": strconv.Itoa(len(replyBytes)), "X-Content-SHA256": secure.Digest(replyBytes)})
+	var replyFile struct {
+		File store.File `json:"file"`
+	}
+	if json.Unmarshal(read(r, err, 201), &replyFile) != nil || !store.ValidID(replyFile.File.ID) ||
+		replyFile.File.ID == accepted.File.ID || replyFile.File.SHA256 != secure.Digest(replyBytes) {
+		t.Fatal("B's newly owned reply bytes were not durably accepted")
+	}
+	replyRequest.Artifact = store.ExchangeArtifact{ID: replyFile.File.ID, Size: replyFile.File.Size,
+		SHA256: replyFile.File.SHA256, Policy: replyFile.File.Policy}
+	_, replyHash, err := store.CanonicalExchangeRequest(replyRequest, limits)
+	if err != nil {
+		t.Fatal("new reply request is not canonical", err)
+	}
+	stockRecipient = connectStockMCP(receiver)
+	var reply store.ArtifactExchangeResult
+	callStockMCP(stockRecipient, "offer_exchange", map[string]any{"request": replyRequest, "request_hash": replyHash,
+		"request_key": "process-separate-reply"}, &reply)
+	_ = stockRecipient.Close()
+	if reply.Replayed || reply.Exchange.Request.ReplyTo != original.Exchange.ID || reply.Exchange.ID == original.Exchange.ID ||
+		reply.Exchange.Request.Artifact != replyRequest.Artifact || reply.Exchange.Sender != f.Recipient || reply.Exchange.Recipient != f.SenderActor {
+		t.Fatal("B's new MCP offer reused the source or original authority")
+	}
+	stockSender = connectStockMCP(sender)
+	callStockMCP(stockSender, "incoming_exchanges", map[string]any{"endpoint_id": replyEndpoint.Endpoint.ID}, &mcpIncoming)
+	_ = stockSender.Close()
+	if len(mcpIncoming.Exchanges) != 1 || mcpIncoming.Exchanges[0].ID != reply.Exchange.ID {
+		t.Fatal("A did not discover B's separate reply")
+	}
+	if !bytes.Equal(control("GET", "/exchanges/"+reply.Exchange.ID+"/file", "", sender, nil, 200), replyBytes) {
+		t.Fatal("A received different reply bytes")
+	}
+	senderHeader := filepath.Join(work, "sender.headers")
+	if err = os.WriteFile(senderHeader, append(append([]byte("Authorization: Bearer "), sender.Bytes...), '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replyOutput := filepath.Join(work, "reply-received.bin")
+	curl = exec.CommandContext(ctx, "curl", "--silent", "--show-error", "--noproxy", "*", "--cacert", cert,
+		"--max-time", "15", "--header", "@"+senderHeader, "--output", replyOutput, "--write-out", "%{http_code}",
+		origin+prefix+"/exchanges/"+reply.Exchange.ID+"/file")
+	status, err = curl.Output()
+	if err != nil || string(status) != "200" {
+		t.Fatal("stock curl could not retrieve B's reply", err)
+	}
+	actual, err = os.ReadFile(replyOutput)
+	if err != nil || !bytes.Equal(actual, replyBytes) || secure.Digest(actual) != replyFile.File.SHA256 {
+		t.Fatal("independent stock reply bytes differ", err)
+	}
+	var replyReplay store.ArtifactExchangeResult
+	if json.Unmarshal(control("POST", "/exchanges", "process-separate-reply", receiver, encode(replyRequest), 200), &replyReplay) != nil ||
+		!replyReplay.Replayed || replyReplay.Exchange.ID != reply.Exchange.ID || replyReplay.Exchange.EventID != reply.Exchange.EventID ||
+		countIntents() != intentsBefore {
+		t.Fatal("HTTPS did not recover B's original MCP reply receipt")
+	}
 	evidence := map[string]any{"kind": "native-artifact-exchange-process-recovery", "state": "passed", "binary_sha256": binaryHash, "artifact_sha256": accepted.File.SHA256, "size_bytes": len(f.Payload), "file_id": accepted.File.ID, "exchange_id": original.Exchange.ID, "request_hash": original.Exchange.RequestHash, "starts": len(pids), "process_kills": kills, "committed_response_dropped": true, "original_receipt_recovered": true, "independent_receiver": "stock-curl-exact-bytes", "revocation_survives_restart": true, "extra_delivery_intents": 0, "receiver_persistence": "unknown", "business_processing": "unknown"}
+	evidence["reply_exchange_id"] = reply.Exchange.ID
+	evidence["reply_artifact_sha256"] = replyFile.File.SHA256
 	evidence["source_commit"] = sourceCommit
 	encoded, _ := json.Marshal(evidence)
 	t.Log(string(encoded))

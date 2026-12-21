@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1035",
+  "observed_at": "2026-12-21",
+  "source_commit": "bbcb61a9",
+  "qualification_claim": false,
+  "scope": "Extend the existing native process-recovery journey through a separately authorized agent B reply to agent A. This is a focused qualification extension; no production exchange behavior changed.",
+  "change": "After A's committed offer reply is lost, three actual daemon kills, B's stock MCP discovery, exact stock curl retrieval, no-forwarding refusal and B's revocation, an operator grants B independent read/write/deliver authority and registers a new reverse endpoint. B still cannot offer A's source revision. B durably uploads a new owned artifact and offers it through its stock MCP session with reply_to pointing only to the earlier exchange. A's separate stock MCP session discovers the new offer; A reads the exact bytes through HTTPS and stock curl. B recovers the original MCP reply receipt over HTTPS with the same key and event, and the extra delivery-intent count remains zero.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; real PostgreSQL 16.15 in the existing protected loopback fixture; actual freightctl executable and TLS server; stock MCP Go SDK 1.8.0 and stock curl; inference off",
+    "red": "Before the new grant, B's original forwarding attempt is refused 403. After the new reverse endpoint, B's attempt to offer A's source revision is hidden as 404. The first race attempts exposed two distinct test-fixture status expectations on the old revocation and new forwarding paths; the exact method/path diagnostic kept the original revocation assertion at 403 and the new forwarding refusal at 404. No product authorization was loosened.",
+    "green": "The unchanged named CLI exchange journey passed ordinarily in 68.78 seconds with the new MCP reply. After the stock curl reply observer and no-extra-intent assertion were added, the complete original journey passed with Go race detection in 60.70 seconds, including estate export/restore. The original 25-byte artifact and the new reply have distinct immutable file IDs and SHA-256 digests; both stock curl reads matched their accepted bytes. Affected tagged vet, gofmt and git diff --check passed.",
+    "artifact_bytes": 25,
+    "artifact_sha256": "4efa6ffc54bb2a0ff74779112cca68aaaba4811ff2547f5204d0589af3ce8187",
+    "reply_sha256": "93bcf34f560973474f8a45885343dc897f3943079bc7a4f454982f2f808d5445",
+    "protected_logs": [
+      {
+        "path": ".private/F1035-native-agent-reply-first.log",
+        "sha256": "12562fb08ac3bf8cd313366afc1d4034b021a26ccc622936985033464bf3961e",
+        "bytes": 5654,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1035-native-agent-reply-race.log",
+        "sha256": "2b8d04c645d82200bdfdc9b72dea4d7ea42c337cea4a28cec10399e422411f7c",
+        "bytes": 3476,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1035-native-agent-reply-race-corrected.log",
+        "sha256": "0bec691966ba8bf5f8c2be38a037e9b7f3ebf5159908fc85403ad25f7614ea9b",
+        "bytes": 3586,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1035-native-agent-reply-race-pass.log",
+        "sha256": "1abc060e5ac995acb1bf5db67af605232008b16eed1baf46ee3340fa2583eee0",
+        "bytes": 5654,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1035-affected-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "mode": "0600"
+      }
+    ]
+  },
+  "remaining": "This is one assisted same-host two-agent path. It has no owner-approved Trust Control integration, multi-host or power-loss proof, independent adoption, stock external receiver business contract, complete AX-J01 held-byte and wrong-scope matrix, final-source native CI or enterprise qualification. All baseline parity rows and customer journeys remain open."
+}

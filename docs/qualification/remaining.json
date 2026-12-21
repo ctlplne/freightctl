@@ -3052,7 +3052,8 @@
         "docs/qualification/evidence/F1021-native-browser-as2-replay.json",
         "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json",
         "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json",
-        "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json"
+        "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
+        "docs/qualification/evidence/F1035-native-two-agent-reply.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3291,7 +3292,8 @@
         "F1021: a person can review the same contracted AS2 retry through Chromium that a scoped MCP agent can queue. The browser reuses its key after a lost reply and displays the updated state without private key paths. Independent operator use and complete AX07/J03 remain open.",
         "F1024: in the stock MCP two-agent exchange, B sees an exact second offer and retrieval descriptor, then an operator revokes B before download. The live MCP session cannot discover or inspect the offer; HTTPS returns 401 without bytes. A sees unavailable with retrieval and receiver persistence unknown. The focused real-PostgreSQL and TLS journey passes locally with race detection. Native Linux CI, a combined clean AX-J01 journey and independent adoption remain due.",
         "F1027: the actual CLI exchange process-recovery profile now passes locally as part of its complete named CLI journey, including stock curl exact-byte retrieval and estate export/restore. It is one assisted same-host exchange, not the complete bidirectional AX-J01 journey or independent adoption.",
-        "F1033: after a committed HTTPS offer reply was cut and the native service was killed, the stock MCP sender recovered the exact original keyed offer and a separately authenticated stock MCP recipient discovered it. HTTPS replay, stock curl exact-byte retrieval, no-forwarding refusal, revocation after another kill, one-offer PostgreSQL cardinality and estate restore passed in the complete CLI journey with race detection. This is same-host assisted proof; full AX-J01, native CI, multi-host recovery and adoption remain open."
+        "F1033: after a committed HTTPS offer reply was cut and the native service was killed, the stock MCP sender recovered the exact original keyed offer and a separately authenticated stock MCP recipient discovered it. HTTPS replay, stock curl exact-byte retrieval, no-forwarding refusal, revocation after another kill, one-offer PostgreSQL cardinality and estate restore passed in the complete CLI journey with race detection. This is same-host assisted proof; full AX-J01, native CI, multi-host recovery and adoption remain open.",
+        "F1035: after that process recovery and B's revocation, an operator granted B separate send authority and registered a reverse endpoint. B could not reuse A's source, uploaded its own immutable reply and offered it through stock MCP. A discovered the reply through a separate MCP session; HTTPS and stock curl matched its bytes, and HTTPS replay recovered B's original keyed receipt. The full CLI and estate journey passed locally with race detection. Full AX-J01, native CI, multi-host recovery and adoption remain open."
       ],
       "current_item": {
         "id": "F425",

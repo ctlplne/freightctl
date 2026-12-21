@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1035](docs/qualification/evidence/F1035-native-two-agent-reply.json)
+extends the real executable exchange through a separate reply. After A's
+offer recovery and B's revocation, an operator grants B send authority and
+registers the reverse endpoint. B cannot reuse A's source; it uploads new
+bytes and offers them through stock MCP. A discovers the reply through its
+own MCP session, and HTTPS plus stock curl match the accepted bytes. The
+complete CLI, process and estate journey passes locally with race detection.
+Native CI and the full AX-J01 matrix remain due.
+
 [F1034](docs/qualification/evidence/F1034-native-as2-certless-receipt-regression.json)
 corrects the stock OpenSSL receipt test's stale certificate-free assertion
 after F1028. The pinned verifier accepts that signed CMS and refuses a
