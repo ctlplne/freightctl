@@ -236,7 +236,8 @@
         "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
         "docs/qualification/evidence/F1037-native-agent-notice-revocation.json",
         "docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json",
-        "docs/qualification/evidence/F1039-held-exchange-scope-isolation.json"
+        "docs/qualification/evidence/F1039-held-exchange-scope-isolation.json",
+        "docs/qualification/evidence/F1041-native-held-recipient-revocation.json"
       ]
     },
     {
@@ -291,7 +292,8 @@
         "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
         "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json",
         "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
-        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json"
+        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json",
+        "docs/qualification/evidence/F1041-native-held-recipient-revocation.json"
       ]
     },
     {
@@ -368,7 +370,8 @@
         "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json",
         "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
         "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json",
-        "docs/qualification/evidence/F1040-native-held-agent-release-recovery.json"
+        "docs/qualification/evidence/F1040-native-held-agent-release-recovery.json",
+        "docs/qualification/evidence/F1041-native-held-recipient-revocation.json"
       ]
     },
     {
@@ -529,7 +532,8 @@
         "docs/qualification/evidence/F1037-native-agent-notice-revocation.json",
         "docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json",
         "docs/qualification/evidence/F1039-held-exchange-scope-isolation.json",
-        "docs/qualification/evidence/F1040-native-held-agent-release-recovery.json"
+        "docs/qualification/evidence/F1040-native-held-agent-release-recovery.json",
+        "docs/qualification/evidence/F1041-native-held-recipient-revocation.json"
       ]
     },
     {

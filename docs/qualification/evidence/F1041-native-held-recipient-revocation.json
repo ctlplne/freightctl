@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F1041",
+  "observed_at": "2026-12-21",
+  "source_commit": "341ae3ff",
+  "qualification_claim": false,
+  "scope": "Extend the actual-executable, real-PostgreSQL held-agent journey with a second released-revision notice followed by live recipient revocation and one more native process restart.",
+  "change": "After A's exact CSV-checked release survived three process kills, B discovered and independently downloaded the first authorized offer through stock MCP and stock curl. An operator then registered a fresh A-to-B endpoint and A offered the same released immutable revision as a separate notice. B's live stock MCP session saw the second offer and its exact retrieval descriptor. The operator removed B's read permission before retrieval. That same MCP session could neither inspect nor list the pending offer; HTTPS returned 403 without bytes; A's stock MCP receipt reported unavailable, retrieval unknown and receiver persistence unknown. A fourth exact daemon kill and fifth start retained the denial. The earlier downloaded copy was not claimed to be recalled.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; actual freightctl executable and pinned loopback TLS; real PostgreSQL 16.15 and custody storage; independently authenticated stock MCP Go SDK 1.8.0 agents and stock curl; inference off",
+    "red_boundary": "The second notice was visible before revocation, but its retrieval descriptor, incoming list and HTTPS bytes were denied after read permission was removed. The refusal did not reveal the file or exchange ID, credential or payload. Denial remained after another process restart.",
+    "green": "The first released offer still completed exact stock curl byte retrieval. The sender saw the second revoked offer as unavailable with retrieval and receiver persistence unknown. The expanded named native journey passed ordinarily in 36.29 seconds and with race detection in 16.00 seconds; affected tagged vet, gofmt and git diff --check passed.",
+    "protected_logs": [
+      {
+        "path": ".private/F1041-native-held-revocation-first.log",
+        "sha256": "6cd289693824376f1d5a94ba723e0c34ddee3c18e9d4a48850f237c202dae9ca",
+        "bytes": 405,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1041-native-held-revocation-race.log",
+        "sha256": "0a7cc89c6a15b2d43dc976a92c7881449271e559084ef657139f384843051353",
+        "bytes": 405,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1041-affected-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "mode": "0600"
+      }
+    ]
+  },
+  "native_ci": "The expanded named test remains in the native Linux artifact-exchange workflow. Final-source CI has not run.",
+  "remaining": "This is one same-host process-kill and revocation journey, not power loss, multi-host recovery or a receiver business outcome. The full AX-J01 profile, native final-source CI, independent adoption and all remaining GOAL.md gates remain open."
+}

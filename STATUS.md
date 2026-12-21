@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1041](docs/qualification/evidence/F1041-native-held-recipient-revocation.json)
+extends that native held journey through a second notice for the released
+revision. B sees it in a live stock MCP session; removing B's read grant
+then blocks the same session and HTTPS byte retrieval. A's receipt keeps
+retrieval and receiver persistence unknown, and another daemon restart
+preserves denial. Ordinary and race runs pass. Full AX-J01 and native CI
+remain due.
+
 [F1040](docs/qualification/evidence/F1040-native-held-agent-release-recovery.json)
 extends held-byte proof to the actual executable. A's accepted revision
 stays held after a daemon kill; a passing CSV check remains insufficient

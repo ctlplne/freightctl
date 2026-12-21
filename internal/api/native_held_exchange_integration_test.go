@@ -313,5 +313,107 @@ func TestNativeHeldAgentExchangeSurvivesCheckAndReleaseRestarts(t *testing.T) {
 	if err != nil || !bytes.Equal(actual, payload) || secure.Digest(actual) != accepted.File.SHA256 || starts != 4 || kills != 3 {
 		t.Fatal("native held acceptance, restarts or independent bytes differed", err, starts, kills)
 	}
-	t.Logf("native held check and release survived %d process kills and %d starts; stock MCP and curl received the exact revision", kills, starts)
+	// A second notice for the released revision must use live recipient
+	// authority at retrieval time. The first stock curl copy cannot be recalled.
+	lateEndpoint, err := service.DB.RegisterExchangeEndpoint(ctx, scope, "native-held-late-endpoint", store.ExchangeEndpointCommand{
+		Operation: "create", ID: secure.NewID(), Definition: &store.ExchangeEndpointDefinition{
+			Schema: 1, Profile: "custody-https-poll-v1", Recipient: actorB, Senders: []store.ExchangeParticipant{actorA},
+		},
+	}, limits, 16)
+	if err != nil {
+		t.Fatal("native late endpoint registration", err)
+	}
+	lateRequest := request
+	lateRequest.Endpoint = store.ExchangeEndpointReference{ID: lateEndpoint.Endpoint.ID, Revision: lateEndpoint.Endpoint.Revision, Hash: lateEndpoint.Endpoint.Hash}
+	lateRequest.ExpiresAt = time.Now().UTC().Add(10 * time.Minute).Truncate(time.Microsecond)
+	_, lateHash, err := store.CanonicalExchangeRequest(lateRequest, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender = connect(aToken)
+	result, err = sender.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.offer_exchange", Arguments: map[string]any{
+		"request": lateRequest, "request_hash": lateHash, "request_key": "native-held-before-revocation",
+	}})
+	if err != nil {
+		t.Fatal("native second offer failed", err)
+	}
+	var lateOffer store.ArtifactExchangeResult
+	mcpDecodeResult(t, result, &lateOffer)
+	sender.Close()
+	if lateOffer.Replayed || lateOffer.Exchange.Request.Artifact != request.Artifact || lateOffer.Exchange.Recipient != actorB.Actor {
+		t.Fatal("native second notice changed the released revision or recipient")
+	}
+	receiver = connect(bToken)
+	result, err = receiver.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.incoming_exchanges",
+		Arguments: map[string]any{"endpoint_id": lateEndpoint.Endpoint.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mcpDecodeResult(t, result, &incoming)
+	if len(incoming.Exchanges) != 1 || incoming.Exchanges[0].ID != lateOffer.Exchange.ID {
+		t.Fatal("B did not see the released second notice before revocation")
+	}
+	var descriptor struct {
+		Path     string                 `json:"relative_download_path"`
+		Artifact store.ExchangeArtifact `json:"artifact"`
+	}
+	result, err = receiver.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.retrieval_descriptor",
+		Arguments: map[string]any{"exchange_id": lateOffer.Exchange.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mcpDecodeResult(t, result, &descriptor)
+	if descriptor.Path != prefix+"/exchanges/"+lateOffer.Exchange.ID+"/file" || descriptor.Artifact != request.Artifact {
+		t.Fatal("B's second notice changed exact bytes or retrieval route")
+	}
+	account, err := service.DB.Account(ctx, scope, actorB.Actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountPolicy := account.AccountPolicy
+	accountPolicy.Permissions = []string{"list"}
+	call("POST", "/accounts/commands", "native-held-revoke-read", admin, encode(store.AccountCommand{
+		Operation: "update", ID: actorB.Actor, ExpectedRevision: account.Revision, Policy: &accountPolicy,
+	}), map[string]string{"Content-Type": "application/json"}, 200)
+	for _, operation := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"retrieval_descriptor", map[string]any{"exchange_id": lateOffer.Exchange.ID}},
+		{"incoming_exchanges", map[string]any{"endpoint_id": lateEndpoint.Endpoint.ID}},
+	} {
+		denied, callErr := receiver.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl." + operation.name, Arguments: operation.args})
+		if callErr == nil && (denied == nil || !denied.IsError) {
+			t.Fatal("revoked B reused its live MCP session", operation.name)
+		}
+		wire, _ := json.Marshal(denied)
+		if callErr != nil {
+			wire = append(wire, callErr.Error()...)
+		}
+		if bytes.Contains(wire, payload) || bytes.Contains(wire, bToken.Bytes) ||
+			bytes.Contains(wire, []byte(accepted.File.ID)) || bytes.Contains(wire, []byte(lateOffer.Exchange.ID)) {
+			t.Fatal("revoked MCP session disclosed released artifact metadata", operation.name)
+		}
+	}
+	receiver.Close()
+	call("GET", "/exchanges/"+lateOffer.Exchange.ID+"/file", "", bToken, nil, nil, 403)
+	sender = connect(aToken)
+	result, err = sender.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.exchange_receipt",
+		Arguments: map[string]any{"exchange_id": lateOffer.Exchange.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lateReceipt store.OutgoingExchange
+	mcpDecodeResult(t, result, &lateReceipt)
+	sender.Close()
+	if lateReceipt.State != "unavailable" || lateReceipt.Retrieval != "unknown" || lateReceipt.ReceiverPersistence != "unknown" {
+		t.Fatal("sender receipt overstated B's revoked pending delivery")
+	}
+	stop()
+	start()
+	call("GET", "/exchanges/"+lateOffer.Exchange.ID+"/file", "", bToken, nil, nil, 403)
+	if starts != 5 || kills != 4 {
+		t.Fatal("native revocation was not checked after a distinct process restart", starts, kills)
+	}
+	t.Logf("native held release and recipient revocation survived %d process kills and %d starts; stock MCP and curl received only the authorized exact revision", kills, starts)
 }
