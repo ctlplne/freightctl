@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "F1027",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "R004, R011, R016, AX06 and AX-J01: local execution of the existing F121 native CLI artifact-exchange process-recovery profile at source aa14c1d57e8014e23c1e0236f223f07f30593115.",
+  "change": "No product source changed. The original TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload journey was executed locally with its real PostgreSQL, loopback TLS, stock curl and stock XLSX prerequisites. Its F121 segment builds the actual executable, kills three successive daemon processes around accepted custody, a committed offer whose response is dropped, and recipient revocation, then reopens the same metadata and storage. The entire named CLI journey also continues through namespace, intake, workflow, estate export and restore checks.",
+  "local_proof": {
+    "environment": "macOS arm64; task-owned PostgreSQL 16.15 with a fresh per-test database and non-owner runtime role; actual on-disk custody; four separate native serve process instances and three process kills; verified loopback TLS; stock curl with certificate validation; 13 protected synthetic XLSX fixtures from stock xlsxwriter 3.3.1, each independently checked against the retained manifest; inference disabled.",
+    "test": "FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> FREIGHTCTL_TEST_XLSX_DIR=<protected stock XLSX fixture directory> sh scripts/go.sh test -p 1 -race -tags=integration ./cmd/freightctl -run '^TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload$' -count=1 -v",
+    "observed": "The actual executable digest was e8d8c26cafff56219742005bdf49947d941d1faa5a413bf5199f244f8f8d167e in both successful runs. The accepted 25-byte source digest was 4efa6ffc54bb2a0ff74779112cca68aaaba4811ff2547f5204d0589af3ce8187. The fault relay saw a real upstream committed offer and cut only the client response. After process death, the same key recovered its original exchange/event/hash, while changed meaning refused. A stock curl recipient downloaded the exact bytes; unauthorized forwarding and unrelated reads refused. A later recipient revocation survived another restart; the sender's historical receipt remained, with receiver persistence and business processing still unknown. PostgreSQL retained one original offer/command/file and no extra delivery intents. The complete named journey passed ordinarily and with Go race detection; its later estate restore rebound two connections and three workflows and a collector read the stock 5777-byte XLSX fixture.",
+    "source_commit": "aa14c1d57e8014e23c1e0236f223f07f30593115",
+    "binary_sha256": "e8d8c26cafff56219742005bdf49947d941d1faa5a413bf5199f244f8f8d167e",
+    "artifact_sha256": "4efa6ffc54bb2a0ff74779112cca68aaaba4811ff2547f5204d0589af3ce8187",
+    "protected_logs": [
+      {
+        "path": ".private/F1027-cli-exchange-process-first.log",
+        "sha256": "b962bb43fd6e1e2d90404be23ce9301d60efcd4fd4a978ec98bfb2f538f21baa",
+        "bytes": 4671,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1027-cli-exchange-process-green.log",
+        "sha256": "1cf2b71f2be254945427d9f515f361455609f6f35ce767f2e9cbff6d664a6132",
+        "bytes": 5317,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1027-cli-exchange-process-race.log",
+        "sha256": "a7ec36d32ccb7eabd1fb74ec90e5af2c970c6aa0783e1cbf88bcf28761d6d47a",
+        "bytes": 5317,
+        "mode": "0600"
+      }
+    ]
+  },
+  "first_failure": "The first local run reached and passed the actual F121 process-recovery segment, then the broader CLI journey failed at its later JSON intake prerequisite with 'actual stock XLSX sources required'. The stock XLSX fixture directory already existed but FREIGHTCTL_TEST_XLSX_DIR was missing from this local invocation. All 13 fixture files matched the protected stock-producer manifest by length, SHA-256 and 0600 mode. Rerunning the unchanged complete named journey with that environment reference passed; the same journey then passed with Go race detection. No product behavior was relaxed.",
+  "native_ci": "The pre-existing native Linux workflow runs this named CLI test with race detection and the stock XLSX setup. This local source batch has not been pushed while the preceding push's Windows job is still in progress; native replay is owed.",
+  "remaining": "This is an assisted same-host loopback process-death and restore proof, not power-loss durability, multi-host failover, independent receiver persistence or business processing, every AX-J01 step in one two-agent customer journey, native cross-platform CI, independent adoption or enterprise qualification. The earlier F121 record remains historical compile-only evidence; this record supplies the later local runtime result."
+}

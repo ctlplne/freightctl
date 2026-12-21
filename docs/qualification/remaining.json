@@ -596,7 +596,8 @@
         "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
         "docs/qualification/evidence/F1021-native-browser-as2-replay.json",
         "docs/qualification/evidence/F1022-stock-as2-duplicate-contract.json",
-        "docs/qualification/evidence/F1026-as2-slow-sender-admission.json"
+        "docs/qualification/evidence/F1026-as2-slow-sender-admission.json",
+        "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -685,7 +686,8 @@
         "F1020: a stock MCP agent queues a contracted AS2 replay under the ordinary delivery command; HTTPS and CLI recover its original key, and the worker settles one fenced POST with the receiver fixture's saved signed receipt. The browser presents the reviewed decision; native browser and stock AS2 application retry proof remain due.",
         "F1021: native Chromium reviews the exact ambiguous AS2 delivery, loses its first command reply, retries with the same key and queues one replay without another receiver contact. The ordinary worker settles one new fenced POST on the original signed receipt. Stock AS2 application and multi-host recovery remain due.",
         "F1022: one unmodified stock Mendelson b69 receiver accepted the first encrypted request with a positive signed MDN, but an identical retry returned a different signed processing error while keeping one inbox file. This tested receiver profile cannot satisfy the outbound exact-request-replays-committed-mdn contract. The receipt fixture certificate was expired, so current-certificate sender interoperability and concurrent duplicates remain open.",
-        "F1026: two incomplete TLS 1.3 AS2 requests occupied the native listener's two slots; a stock OpenSSL third request got unsigned HTTP 503 busy within 26 ms. No inbound record was created for the partial requests, and closing them restored the original signed receipt on exact retry. Local race test passes; whole-service fairness, timeout and memory budgets, process death and native CI remain open."
+        "F1026: two incomplete TLS 1.3 AS2 requests occupied the native listener's two slots; a stock OpenSSL third request got unsigned HTTP 503 busy within 26 ms. No inbound record was created for the partial requests, and closing them restored the original signed receipt on exact retry. Local race test passes; whole-service fairness, timeout and memory budgets, process death and native CI remain open.",
+        "F1027: the existing F121 actual-executable process profile now passes locally with PostgreSQL, TLS and stock curl. Three kills around accepted bytes, a lost committed offer response and recipient revocation retain the exact keyed receipt, one offer/file and no new delivery intent. The full CLI journey passes with race detection; power loss, multi-host recovery and native CI remain due."
       ]
     },
     {
@@ -2373,7 +2375,8 @@
         "docs/qualification/evidence/F963-gateway-health.json",
         "docs/qualification/evidence/F974-ftps-through-gateway.json",
         "docs/qualification/evidence/F975-gateway-proxy-protocol.json",
-        "docs/qualification/evidence/F980-active-ftps-through-gateway.json"
+        "docs/qualification/evidence/F980-active-ftps-through-gateway.json",
+        "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json"
       ],
       "remaining_details": [
         "F015 restores fresh independent native GnuPG verification and a complete 27/27 implemented-core run on unchanged source. Parent-death, sandbox, runtime-pin and resource refusal gates pass. Historical Docker/aged-fixture failures remain recorded; default Docker startup on this host is unresolved. No model or scanner engine started. CI is wired and structure-linted but GitHub execution and native Linux qualification remain unverified. Complete product requirements stay open.",
@@ -2452,7 +2455,8 @@
         "F963: gateway edge readiness and metrics on a loopback health address.",
         "F974: the gateway carries FTPS passive data through port-range routes; serve-ftps fixes and maps its passive ports.",
         "F975: PROXY protocol v2 from the gateway edge, read by serve-ftps from trusted forwarders only; HTTPS and SFTP remain.",
-        "F980: active-mode FTPS (PORT/EPRT) through the gateway: serve-ftps --ftps-active-relay asks the link, which asks the edge on a dial-purpose connection, and the edge dials back only a client connected on that active_data route. HTTPS and SFTP PROXY reading, multi-host and real-DMZ runs remain."
+        "F980: active-mode FTPS (PORT/EPRT) through the gateway: serve-ftps --ftps-active-relay asks the link, which asks the edge on a dial-purpose connection, and the edge dials back only a client connected on that active_data route. HTTPS and SFTP PROXY reading, multi-host and real-DMZ runs remain.",
+        "F1027: four local serve process instances and three actual kills recover one acknowledged file and one committed offer after its response is cut, then preserve recipient revocation after another restart. This is same-host recovery, not multi-host HA, and native CI remains due."
       ]
     },
     {
@@ -3020,7 +3024,8 @@
         "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json",
         "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
         "docs/qualification/evidence/F1021-native-browser-as2-replay.json",
-        "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json"
+        "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json",
+        "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3257,7 +3262,8 @@
         "F1019: direct outbound delivery approve, cancel and restore-release are available to a stock MCP agent with the same live management and source checks as HTTPS and CLI. Exact hash, revision and key bind the decision; cross-surface replay is one original receipt. Worker contact and independent adoption are not claimed.",
         "F1020: an MCP agent queues the exact contracted AS2 retry with live delivery authority and hash, revision and key binding. The agent gets only redacted state, and HTTPS/CLI recover the same command receipt. The worker uses the original sealed request; independent operator and full AX07/J03 proof remain open.",
         "F1021: a person can review the same contracted AS2 retry through Chromium that a scoped MCP agent can queue. The browser reuses its key after a lost reply and displays the updated state without private key paths. Independent operator use and complete AX07/J03 remain open.",
-        "F1024: in the stock MCP two-agent exchange, B sees an exact second offer and retrieval descriptor, then an operator revokes B before download. The live MCP session cannot discover or inspect the offer; HTTPS returns 401 without bytes. A sees unavailable with retrieval and receiver persistence unknown. The focused real-PostgreSQL and TLS journey passes locally with race detection. Native Linux CI, a combined clean AX-J01 journey and independent adoption remain due."
+        "F1024: in the stock MCP two-agent exchange, B sees an exact second offer and retrieval descriptor, then an operator revokes B before download. The live MCP session cannot discover or inspect the offer; HTTPS returns 401 without bytes. A sees unavailable with retrieval and receiver persistence unknown. The focused real-PostgreSQL and TLS journey passes locally with race detection. Native Linux CI, a combined clean AX-J01 journey and independent adoption remain due.",
+        "F1027: the actual CLI exchange process-recovery profile now passes locally as part of its complete named CLI journey, including stock curl exact-byte retrieval and estate export/restore. It is one assisted same-host exchange, not the complete bidirectional AX-J01 journey or independent adoption."
       ],
       "current_item": {
         "id": "F425",

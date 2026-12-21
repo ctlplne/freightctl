@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1027](docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json)
+executes the existing F121 process-recovery profile locally. The actual
+freightctl executable survived three selected process kills across accepted
+custody, a lost committed offer response and recipient revocation; stock curl
+verified exact bytes, and PostgreSQL kept one original offer and receipt.
+The complete CLI journey, including estate export and restore, passed with
+Go race detection after its stock XLSX fixture directory was supplied.
+Native CI and multi-host recovery remain due.
+
 [F1026](docs/qualification/evidence/F1026-as2-slow-sender-admission.json)
 proves the native AS2 listener's two-slot admission limit with real TLS and
 PostgreSQL. Two senders leave bodies incomplete; a stock OpenSSL client gets
