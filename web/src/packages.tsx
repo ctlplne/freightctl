@@ -6,7 +6,7 @@ import { auditHistorySessionStamp } from "./audit-history-types";
 import { operationKey } from "./crypto";
 import { mailDomain, validMailAddress, validPasscode } from "./share-types";
 import { mailWords, shareMessages } from "./shares";
-import { maxPackageMembers, packageLink, validPackageInput, type GuestPackage, type PackageApproverList, type PackageAdmission, type PackageContents, type PackageFile, type PackageFragment, type PackageIssue } from "./package-types";
+import { approvalWords, maxPackageMembers, packageLink, validPackageInput, type GuestPackage, type PackageApprovalRule, type PackageApproverList, type PackageAdmission, type PackageContents, type PackageFile, type PackageFragment, type PackageIssue } from "./package-types";
 import { FilePicker } from "./file-picker";
 
 // Refusals only packages return, in words that say what to do next. The
@@ -20,6 +20,10 @@ export const packageMessages: Record<string, string> = {
   package_already_decided: "This package was already approved, rejected or recalled.",
   package_manifest_changed: "This package is not the one you reviewed. Open it again and review the current list.",
   package_reviewer_not_eligible: "That approver cannot approve: they need read, inspect and workflow approval at the partner root, must be someone other than you, and must be able to read every file.",
+  package_second_approver_required: "This partner needs two different approvers for every package. Choose a second approver.",
+  package_awaiting_other_approver: "You already approved this package. It opens when the other approver approves it too.",
+  package_approval_rule_changed: "This partner now needs more approvers than this package names, so it can no longer be approved or opened. Ask the sender for a new package.",
+  invalid_package_approval_rule: "Choose one or two approvers.",
 };
 
 export function packagesAllowed(session: Session): boolean {
@@ -27,6 +31,8 @@ export function packagesAllowed(session: Session): boolean {
   return p.includes("read") && (p.includes("deliver") || (p.includes("inspect") && p.includes("workflow_approve")));
 }
 const canSend = (session: Session) => ["read", "deliver"].every((p) => session.identity.permissions.includes(p));
+// The server also requires the partner root; the form is only offered here.
+const canSetRule = (session: Session) => ["admin", "accounts_manage"].every((p) => session.identity.permissions.includes(p));
 
 const lifetimes: [string, number][] = [["1 hour", 3600], ["1 day", 86400], ["7 days", 7 * 86400], ["30 days", 30 * 86400]];
 const statusWords: Record<GuestPackage["status"], string> = {
@@ -51,6 +57,9 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
     [mailTo, setMailTo] = useState(""),
     [recipient, setRecipient] = useState(""),
     [reviewer, setReviewer] = useState(""),
+    [second, setSecond] = useState(""),
+    [rule, setRule] = useState<PackageApprovalRule | null>(null),
+    [ruleChoice, setRuleChoice] = useState<1 | 2>(1),
     [files, setFiles] = useState<PackageFile[]>([{ file_id: initialFile?.id ?? "", file_name: initialFile?.name ?? "" }]),
     [picking, setPicking] = useState<number | null>(null),
     [lifetime, setLifetime] = useState(86400),
@@ -84,6 +93,18 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
     }).catch((e) => current() && !c.signal.aborted && onError(e));
     return () => c.abort();
   }, [api, session, reload]);
+  // The partner's rule: how many different approvers each package needs.
+  // Without it (an older server, a refusal) one approver is assumed and the
+  // server still checks.
+  useEffect(() => {
+    const c = new AbortController();
+    api.packageApprovalRule(c.signal).then((r) => {
+      if (!current()) return;
+      setRule(r);
+      setRuleChoice(r.approvers);
+    }).catch(() => current() && setRule(null));
+    return () => c.abort();
+  }, [api, session, reload]);
   // Colleagues who could approve, so the sender picks one instead of typing
   // an account ID. Without the list (an older server, a refusal) the ID box
   // still works.
@@ -95,7 +116,8 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
   }, [api, session]);
   const mailing = mailTo.trim() !== "";
   const mailOK = !mailing || (validMailAddress(mailTo.trim()) && mailDomains.includes(mailDomain(mailTo.trim())));
-  const input = { recipient, reviewer_id: reviewer, expires_in_seconds: lifetime, max_downloads: max, files, ...(mailing ? { mail_to: mailTo.trim() } : {}) };
+  const two = rule?.approvers === 2;
+  const input = { recipient, reviewer_id: reviewer, ...(two ? { second_reviewer_id: second } : {}), expires_in_seconds: lifetime, max_downloads: max, files, ...(mailing ? { mail_to: mailTo.trim() } : {}) };
   const valid = validPackageInput(input) && mailOK;
   const setFile = (i: number, change: Partial<PackageFile>) => setFiles(files.map((f, j) => (j === i ? { ...f, ...change } : f)));
   function create() {
@@ -123,9 +145,20 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
     void run(() => api.decidePackage(p.id, approve, p.manifest_sha256), (r) => {
       setDetail(r.package);
       setReload((v) => v + 1);
-      onNotice(approve ? `Approved the package for ${p.recipient}. Its link now works until it expires or is used up.` : `Rejected the package for ${p.recipient}. Its link will never open.`);
+      onNotice(!approve ? `Rejected the package for ${p.recipient}. Its link will never open.`
+        : r.package.state === "pending" ? `You approved the package for ${p.recipient}. It opens when the other approver approves it too.`
+        : `Approved the package for ${p.recipient}. Its link now works until it expires or is used up.`);
     });
   }
+  function saveRule() {
+    if (!rule) return;
+    void run(() => api.setPackageApprovalRule(rule.revision, ruleChoice), (r) => {
+      setRule(r.rule);
+      setReload((v) => v + 1);
+      onNotice(r.rule.approvers === 2 ? "Every new package now needs two different approvers. A package that names one approver can no longer be approved or opened." : "Every new package now needs one approver.");
+    });
+  }
+  const me = session.identity.actor_id;
   const fragment: PackageFragment | null = issued?.link_secret ? { tenant: session.identity.tenant_id, partner: session.identity.partner_id, package: issued.package.id, secret: issued.link_secret } : null;
   return (
     <section aria-label="Guest packages" className="panel">
@@ -133,6 +166,18 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
       <p className="help">
         Send someone without an account a fixed set of exact file versions. A colleague you name must approve the exact list before the link opens. The recipient sees this package's list and nothing else. Each file can be downloaded a set number of times. Send the link and the passcode by different routes.
       </p>
+      {two && <p className="help">This partner's rule needs two different approvers for every package: name two colleagues, and the link opens only after both approve.</p>}
+      {canSetRule(session) && rule && (
+        <form aria-label="Package approval rule" onSubmit={(e) => { e.preventDefault(); saveRule(); }}>
+          <fieldset>
+            <legend>Approvers each package needs</legend>
+            <label><input type="radio" name="package-approvers" checked={ruleChoice === 1} onChange={() => setRuleChoice(1)} /> One approver</label>
+            <label><input type="radio" name="package-approvers" checked={ruleChoice === 2} onChange={() => setRuleChoice(2)} /> Two different approvers</label>
+          </fieldset>
+          <p className="help">Like a vault that opens only with two keys held by two people. Packages already proposed keep the approvers they name; one that names fewer than the rule needs can no longer be approved or opened. Rule revision {rule.revision}.</p>
+          <button type="submit" disabled={busy || ruleChoice === rule.approvers}>Save approval rule</button>
+        </form>
+      )}
       {canSend(session) && (
         <form aria-label="Propose a guest package" onSubmit={(e) => { e.preventDefault(); if (valid) create(); }}>
           <label>Recipient<input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Acme receiving desk" autoComplete="off" /></label>
@@ -150,6 +195,18 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
           {approvers && approvers.approvers.length === 0 && <p className="help">No colleague can approve packages yet: an approver needs read, inspect and workflow approval at the partner root. Ask an administrator.</p>}
           {approvers?.truncated && <p className="help">Showing the first 200 approvers by name; type the account ID of anyone else.</p>}
           <label>Approver account ID<input value={reviewer} onChange={(e) => setReviewer(e.target.value.trim())} spellCheck={false} autoComplete="off" /></label>
+          {two && approvers && approvers.approvers.length > 1 && (
+            <label>
+              Choose a second approver
+              <select value={approvers.approvers.some((a) => a.account_id === second) ? second : ""} onChange={(e) => setSecond(e.target.value)}>
+                <option value="">Pick another colleague</option>
+                {approvers.approvers.filter((a) => a.account_id !== reviewer).map((a) => (
+                  <option key={a.account_id} value={a.account_id}>{a.label ? `${a.label} (${a.account_id.slice(0, 8)})` : a.account_id}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {two && <label>Second approver account ID<input value={second} onChange={(e) => setSecond(e.target.value.trim())} spellCheck={false} autoComplete="off" /></label>}
           <fieldset>
             <legend>Files ({files.length} of {maxPackageMembers})</legend>
             {files.map((f, i) => (
@@ -214,11 +271,11 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
               <td>{p.role === "sender" ? "Sender" : "Approver"}</td>
               <td>{p.recipient}</td>
               <td>{p.member_count} ({bytes(p.total_size)})</td>
-              <td>{statusWords[p.status]}{p.mail && `, ${mailWords(p.mail)}`}</td>
+              <td>{statusWords[p.status]}{approvalWords(p, me) && ` (${approvalWords(p, me)})`}{p.mail && `, ${mailWords(p.mail)}`}</td>
               <td>{p.downloads} of {p.max_downloads * p.member_count} used</td>
               <td>{p.expires_at}</td>
               <td>
-                <button type="button" className="quiet" disabled={busy} onClick={() => inspect(p)} aria-label={`${p.role === "reviewer" && p.status === "awaiting_approval" ? "Review" : "Details for"} package for ${p.recipient}`}>{p.role === "reviewer" && p.status === "awaiting_approval" ? "Review" : "Details"}</button>
+                <button type="button" className="quiet" disabled={busy} onClick={() => inspect(p)} aria-label={`${p.role === "reviewer" && p.status === "awaiting_approval" && p.first_approver_id !== me ? "Review" : "Details for"} package for ${p.recipient}`}>{p.role === "reviewer" && p.status === "awaiting_approval" && p.first_approver_id !== me ? "Review" : "Details"}</button>
                 {p.role === "sender" && ["pending", "active", "locked"].includes(p.state) && <button type="button" className="secondary" disabled={busy} onClick={() => recall(p)} aria-label={`Recall package for ${p.recipient}`}>Recall</button>}
               </td>
             </tr>
@@ -238,10 +295,17 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
               ))}
             </tbody>
           </table>
+          {detail.approvals_required === 2 && <p>Approvers: two, and the link opens only after both approve{approvalWords(detail, me) && ` (${approvalWords(detail, me)})`}.</p>}
           {detail.role === "reviewer" && detail.status === "awaiting_approval" && (
             <div role="group" aria-label="Decide on this package">
-              <p className="help">You are deciding on exactly this list, for this recipient, with these limits. Approving lets anyone holding the link and passcode download these files until the package expires. It gives no one any other access.</p>
-              <button type="button" disabled={busy} onClick={() => decide(detail, true)}>Approve this exact list</button>
+              {detail.first_approver_id === me ? (
+                <p className="help">You approved this exact list. It opens when the other approver approves it too. You can still reject it until then.</p>
+              ) : (
+                <>
+                  <p className="help">You are deciding on exactly this list, for this recipient, with these limits. Approving lets anyone holding the link and passcode download these files until the package expires. It gives no one any other access.</p>
+                  <button type="button" disabled={busy} onClick={() => decide(detail, true)}>Approve this exact list</button>
+                </>
+              )}
               <button type="button" className="secondary" disabled={busy} onClick={() => decide(detail, false)}>Reject</button>
             </div>
           )}

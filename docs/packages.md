@@ -44,17 +44,42 @@ holding the link and passcode download those files until the package closes.
 It grants no account, no folder listing, no forwarding and no authority to
 run anything.
 
+## Two approvers
+
+A partner can require two different approvers for every package, like a
+vault that opens only with two keys held by two people. An account manager
+(`admin` and `accounts_manage` at the partner root) sets the partner's
+**approval rule**: one approver (the default) or two. Each change is a new
+revision, names the revision it replaces, and is an immutable
+`PackageApprovalPolicyChanged` event.
+
+Under the two-approver rule a sender names two different colleagues, neither
+of them the sender, each meeting the approver rules above. The first to
+approve the exact list signs it; the package stays `awaiting_approval` and
+the link stays shut. Only the other approver's approval of the same list
+opens it. Either may reject it while it waits, including the one who signed
+first. Both approvers' authority is checked at every retrieval, so a change
+to either closes the package. A sender may also name a second approver under
+the one-approver rule; then both must approve too.
+
+The rule is read again at every approval and every download, not only at
+proposal: once a partner needs two approvers, a package that names one can
+no longer be approved or opened (`package_approval_rule_changed`), because an
+approval never counts for less than the rule in force demands. A package
+with two approvers stays valid if the rule later drops back to one, and a
+one-approver package opens again then.
+
 ## The lifecycle
 
 | State | How it gets there | Recipient sees |
 | --- | --- | --- |
 | `pending` (`awaiting_approval`) | the sender proposes | `409 package_awaiting_approval` |
-| `active` (`available`, `expired`, `used_up`) | the named approver approves the exact manifest | the list, then each file |
+| `active` (`available`, `expired`, `used_up`) | the named approver approves the exact manifest (with two approvers, the second of them) | the list, then each file |
 | `rejected` | the named approver rejects | `410 package_rejected` |
 | `locked` | five wrong passcodes | `410 share_locked` |
 | `recalled` | the sender recalls (pending, active or locked) | `410 share_recalled` |
 
-Only the named approver can approve or reject, and only once. Only the sender
+Only the named approvers can approve or reject, each once. Only the sender
 can recall. The database enforces both: each change needs an exact
 `FilePackageChanged` event written in the same transaction by the account
 allowed to make it.
@@ -109,13 +134,22 @@ file** adds another. Choose **Expires after** and **Downloads allowed per
 file**, then **Propose package**. Choosing only fills in the form; the
 server checks each file again when the package is proposed. Copy the link
 and passcode at once; they are shown only once. They work only after
-approval.
+approval. Under the two-approver rule the panel says so, and the form also
+has **Choose a second approver** (which never offers the first) and
+**Second approver account ID**.
+
+Account manager: **Guest packages** has **Package approval rule**. Choose
+**One approver** or **Two different approvers** and **Save approval rule**;
+the form shows the rule's revision.
 
 Approver: open **Guest packages** and choose **Review** on a package waiting
 for you. Check each file's name, size and SHA-256, the recipient and the
 limits. Then choose **Approve this exact list** or **Reject**. If the package
 changed since you opened it, approval is refused with
-`package_manifest_changed`. Open it again.
+`package_manifest_changed`. Open it again. For a two-approver package the
+details say so; after you approve, the list shows *you approved; waiting for
+the other approver*, **Approve** is gone, and **Reject** stays until the
+other approver decides.
 
 Recipient: open the link, type the passcode and choose **Open package**. The
 page lists this package's files. **Download** saves each one as an ordinary
@@ -157,14 +191,17 @@ curl --fail-with-body -sS -OJ -H @.private/share-secret.header https://HOST/v1/s
 | `package-approve -package-id ID -request-file D.json -idempotency-key KEY` | approver | Approves the manifest named in `D.json` |
 | `package-reject -package-id ID -request-file D.json -idempotency-key KEY` | approver | Rejects it |
 | `package-recall -package-id ID -idempotency-key KEY` | sender | Closes the package for good |
+| `package-approval-rule` | anyone in the partner | The approval rule in force: `{"revision":N,"approvers":1}` or `2` |
+| `package-approval-rule-set -request-file A.json -idempotency-key KEY` | account manager | Sets the rule from `{"expected_revision":N,"approvers":2}` |
 
 `R.json` is `{"recipient":"Acme receiving desk","reviewer_id":"APPROVER",
 "expires_in_seconds":86400,"max_downloads":2,"files":[{"file_id":"...",
-"file_name":"invoices.csv"}]}`. `D.json` is
+"file_name":"invoices.csv"}]}`; add `"second_reviewer_id":"APPROVER2"` under
+the two-approver rule. `D.json` is
 `{"manifest_sha256":"..."}`, copied from `package-status`. The HTTPS routes
 are `POST/GET .../packages`, `GET .../packages/approvers` (the possible
 approvers for a sender, at most 200 by label, with `truncated`),
-`GET .../packages/{package}` and
+`GET`/`POST .../packages/approval-rule`, `GET .../packages/{package}` and
 `POST .../packages/{package}/approve|reject|recall`, under
 `/v1/tenants/{tenant}/partners/{partner}`. The contract is
 [packages.openapi.json](api/packages.openapi.json). Every command needs an
@@ -182,6 +219,13 @@ Package-only refusals:
 | `package_manifest_changed` | 409 | the approval names a different list; review it again |
 | `package_reviewer_not_eligible` | 422 | the named approver lacks the permissions, is you, or cannot read every file |
 | `package_rejected` | 410 | the approver rejected it; ask for a new package |
+| `package_second_approver_required` | 409 | the partner's rule needs two different approvers; name a second |
+| `package_awaiting_other_approver` | 409 | you already approved; it opens when the other approver approves |
+| `package_approval_rule_changed` | 409 | the rule now needs more approvers than this package names; it can no longer be approved or opened |
+| `invalid_package_approval_rule` | 400 | the rule takes 1 or 2 approvers |
+
+Setting the rule also answers `403 permission_denied` (not an account
+manager) and `409 revision_conflict` (it changed since you read it).
 
 The share-link codes (`share_expired`, `share_used_up`, `share_locked`,
 `share_recalled`, `share_passcode_rejected`, `share_ticket_expired`,
@@ -249,13 +293,33 @@ the **Propose a guest package** form, or `"mail_to"` over HTTPS.
   fills itself. `TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals`
   checks the list follows the proposal's rule (eligible colleagues by label;
   never the sender or an account without `workflow_approve`) and refuses an
-  account that cannot send.
+  account that cannot send. The same browser walk then has an account
+  manager set the two-approver rule, the sender pick two approvers by name
+  (the second list never offers the first), the first approver approve and
+  see that it waits for the other, the recipient be turned away, the second
+  approver approve, and the recipient download the exact bytes.
+- Two approvers: `TestGuestPackagesWithTwoApprovers` (real PostgreSQL) covers
+  the rule (account managers only, the revision reviewed, replays, a reused
+  key with another meaning), proposals that must name two different
+  approvers, the first approval leaving the package shut, a repeated
+  approval refused, either approver rejecting, a one-approver package that
+  can neither be approved nor opened under the two-approver rule and opens
+  again when the rule drops to one, a second approver named voluntarily, and
+  a change to the second approver's authority closing the package. Raw SQL
+  forgeries refused by PostgreSQL: one approval opening a two-approver
+  package, a first approval signed in the other approver's name, the first
+  approver opening it alone, the second approver rewriting who signed first,
+  a second approver changed after proposal, a one-approver package written
+  under the two-approver rule, and a rule written by a sender, rewritten in
+  place or skipping a revision. `TestPackageTwoApproverRuleOverHTTPS` walks
+  the same rule over HTTPS against the contract, with stock `curl` as the
+  recipient, and the CLI test sets it from a request file.
 
 Not yet done:
 
 - recipient identity beyond the passcode (guest accounts, SSO);
-- a partner policy that makes approval optional or requires more than one
-  approver;
+- a partner policy that makes approval optional, or requires more than two
+  approvers;
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer Ad Hoc
   installation.

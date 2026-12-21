@@ -151,4 +151,23 @@ func TestPackageCLIProposesApprovesRecallsAndKeepsSecretsOffStdout(t *testing.T)
 	if err != nil || !strings.Contains(string(out), `"status":"recalled"`) {
 		t.Fatal("recall", err, string(out))
 	}
+	// The partner's approval rule: shown to anyone, set by an account
+	// manager from a request file, and then binding on new proposals.
+	if out, err = command(readerToken, "package-approval-rule"); err != nil || strings.TrimSpace(string(out)) != `{"revision":0,"approvers":1}` {
+		t.Fatal("rule", err, string(out))
+	}
+	twoApprovers := filepath.Join(dir, "rule.json")
+	if err = os.WriteFile(twoApprovers, []byte(`{"expected_revision":0,"approvers":2}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = command(readerToken, "package-approval-rule-set", "-request-file", twoApprovers, "-idempotency-key", "reader-rule"); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("an approver set the rule", err)
+	}
+	if out, err = command(adminToken, "package-approval-rule-set", "-request-file", twoApprovers, "-idempotency-key", "cli-rule"); err != nil ||
+		!strings.Contains(string(out), `"policy":{"revision":1,"approvers":2}`) {
+		t.Fatal("set rule", err, string(out))
+	}
+	if _, err = command(adminToken, "package-create", "-request-file", request, "-idempotency-key", "one-approver", "-output", filepath.Join(dir, "one.json")); !errors.Is(err, store.ErrPackageSecondApprover) {
+		t.Fatal("one approver under the two-approver rule", err)
+	}
 }

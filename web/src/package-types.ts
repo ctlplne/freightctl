@@ -20,6 +20,9 @@ export interface PackageFile {
 export interface PackageInput {
   recipient: string;
   reviewer_id: string;
+  // A second, different approver: required when the partner's rule needs
+  // two approvers, and then both must approve.
+  second_reviewer_id?: string;
   expires_in_seconds: number;
   max_downloads: number;
   files: PackageFile[];
@@ -47,6 +50,12 @@ export interface GuestPackage {
   role: "sender" | "reviewer";
   sender_id: string;
   reviewer_id: string;
+  // A two-approver package names a second approver; the first of the two
+  // to approve is recorded, and the package opens when the other approves.
+  second_reviewer_id?: string;
+  approvals_required: 1 | 2;
+  first_approver_id?: string;
+  first_approved_at?: string;
   recipient: string;
   manifest_sha256: string;
   member_count: number;
@@ -149,7 +158,8 @@ export function validPackageInput(input: PackageInput): boolean {
     && Number.isSafeInteger(input.expires_in_seconds) && input.expires_in_seconds >= 300 && input.expires_in_seconds <= 30 * 86400
     && input.files.length >= 1 && input.files.length <= maxPackageMembers && names.size === input.files.length && files.size === input.files.length
     && input.files.every((f) => uuid(f.file_id) && validShareFileName(f.file_name))
-    && (input.mail_to === undefined || validMailAddress(input.mail_to));
+    && (input.mail_to === undefined || validMailAddress(input.mail_to))
+    && (input.second_reviewer_id === undefined || (uuid(input.second_reviewer_id) && input.second_reviewer_id.toLowerCase() !== input.reviewer_id.toLowerCase()));
 }
 
 function asMember(value: unknown, max: number): PackageMember {
@@ -183,13 +193,14 @@ function asRetrieval(value: unknown, members: PackageMember[] | undefined, count
 }
 
 export function asPackage(value: unknown, expected?: string): GuestPackage {
-  const o = exact(value, ["id", "role", "sender_id", "reviewer_id", "recipient", "manifest_sha256", "member_count", "total_size", "max_downloads", "downloads", "passcode_failures", "created_at", "expires_at", "state", "status", "revision", "last_operation"],
-    ["decided_at", "members", "retrievals", "mail"]);
+  const o = exact(value, ["id", "role", "sender_id", "reviewer_id", "approvals_required", "recipient", "manifest_sha256", "member_count", "total_size", "max_downloads", "downloads", "passcode_failures", "created_at", "expires_at", "state", "status", "revision", "last_operation"],
+    ["decided_at", "members", "retrievals", "mail", "second_reviewer_id", "first_approver_id", "first_approved_at"]);
   const p: GuestPackage = {
     id: id(o.id),
     role: oneOf(o.role, ["sender", "reviewer"] as const),
     sender_id: id(o.sender_id),
     reviewer_id: id(o.reviewer_id),
+    approvals_required: count(o.approvals_required, 1, 2) as 1 | 2,
     recipient: text(o.recipient, 200),
     manifest_sha256: sha(o.manifest_sha256),
     member_count: count(o.member_count, 1, maxPackageMembers),
@@ -207,6 +218,14 @@ export function asPackage(value: unknown, expected?: string): GuestPackage {
   p.downloads = count(o.downloads, 0, p.max_downloads * p.member_count);
   if (o.decided_at !== undefined) p.decided_at = when(o.decided_at);
   if ((expected !== undefined && p.id !== expected) || p.sender_id === p.reviewer_id) bad();
+  // Two approvers: the second is named, differs from the sender and the
+  // first, and only one of the two can have signed first.
+  if (o.second_reviewer_id !== undefined) p.second_reviewer_id = id(o.second_reviewer_id);
+  if (o.first_approver_id !== undefined) p.first_approver_id = id(o.first_approver_id);
+  if (o.first_approved_at !== undefined) p.first_approved_at = when(o.first_approved_at);
+  if ((p.approvals_required === 2) !== (p.second_reviewer_id !== undefined) || [p.sender_id, p.reviewer_id].includes(p.second_reviewer_id ?? "")) bad();
+  if ((p.first_approver_id === undefined) !== (p.first_approved_at === undefined)
+    || (p.first_approver_id !== undefined && (p.approvals_required !== 2 || ![p.reviewer_id, p.second_reviewer_id].includes(p.first_approver_id)))) bad();
   if ((p.state === "locked") !== (p.passcode_failures === 5)) bad();
   if (p.state === "pending" ? p.decided_at !== undefined || p.downloads !== 0 : ["active", "rejected", "locked"].includes(p.state) && p.decided_at === undefined) bad();
   const derived: Record<(typeof packageStates)[number], PackageStatus[]> = {
@@ -248,7 +267,8 @@ export function asPackageIssue(value: unknown, input?: PackageInput): PackageIss
   if (input && (input.mail_to === undefined ? issue.package.mail !== undefined : issue.package.mail?.address !== input.mail_to)) bad();
   if (input) {
     const p = issue.package;
-    if (p.role !== "sender" || p.recipient !== input.recipient || p.reviewer_id !== input.reviewer_id.toLowerCase() || p.max_downloads !== input.max_downloads || p.member_count !== input.files.length) bad();
+    if (p.role !== "sender" || p.recipient !== input.recipient || p.reviewer_id !== input.reviewer_id.toLowerCase() || p.max_downloads !== input.max_downloads || p.member_count !== input.files.length
+      || p.second_reviewer_id !== input.second_reviewer_id?.toLowerCase()) bad();
     if (p.members && p.members.some((m, i) => m.file_name !== input.files[i]!.file_name || m.file_id !== input.files[i]!.file_id.toLowerCase())) bad();
   }
   return issue;
@@ -258,6 +278,33 @@ export function asPackageResult(value: unknown, expected: string): PackageResult
   const o = exact(value, ["package", "replayed"]);
   if (typeof o.replayed !== "boolean") bad();
   return { package: asPackage(o.package, expected), replayed: o.replayed };
+}
+
+// The partner's approval rule: how many different approvers each package
+// needs, set by an account manager. Revision 0 means it was never set and
+// one approver is needed.
+export interface PackageApprovalRule {
+  revision: number;
+  approvers: 1 | 2;
+}
+export function asPackageApprovalRule(value: unknown): PackageApprovalRule {
+  const o = exact(value, ["revision", "approvers"]);
+  return { revision: count(o.revision, 0, Number.MAX_SAFE_INTEGER), approvers: count(o.approvers, 1, 2) as 1 | 2 };
+}
+export function asPackageApprovalRuleResult(value: unknown, expected: number, approvers: number): { rule: PackageApprovalRule; replayed: boolean } {
+  const o = exact(value, ["policy", "replayed"]);
+  if (typeof o.replayed !== "boolean") bad();
+  const rule = asPackageApprovalRule(o.policy);
+  if (rule.revision !== expected + 1 || rule.approvers !== approvers) bad();
+  return { rule, replayed: o.replayed };
+}
+
+// Where a package stands with its approvers, in words, for the person
+// looking at it (me is their account ID).
+export function approvalWords(p: GuestPackage, me: string): string {
+  if (p.approvals_required === 1 || p.state !== "pending") return "";
+  if (p.first_approver_id === undefined) return "needs both approvers";
+  return p.first_approver_id === me ? "you approved; waiting for the other approver" : "one of two approved; waiting for the other approver";
 }
 
 // The colleagues a sender could name as approver, by account label (an

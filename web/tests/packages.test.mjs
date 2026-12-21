@@ -6,14 +6,14 @@ async function load(entry) {
   return import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 }
 const { Api } = await load("src/api.ts");
-const { asPackage, asPackageAdmission, asPackageApprovers, asPackageContents, asPackageIssue, parsePackageFragment, packageLink, validPackageInput } = await load("src/package-types.ts");
+const { approvalWords, asPackage, asPackageAdmission, asPackageApprovalRule, asPackageApprovers, asPackageContents, asPackageIssue, parsePackageFragment, packageLink, validPackageInput } = await load("src/package-types.ts");
 const { parseShareFragment } = await load("src/share-types.ts");
 const id = (n) => n.toString(16).padStart(8, "0") + "-1111-4111-8111-111111111111";
 const tenant = id(1), partner = id(2), me = id(3), approver = id(4), fileA = id(5), fileB = id(6), packageID = id(7);
 const sha = "a".repeat(64), manifest = "c".repeat(64), secret = "b".repeat(64);
 const member = (ordinal, extra = {}) => ({ ordinal, file_id: ordinal === 1 ? fileA : fileB, file_sha256: sha, file_size: 10, file_name: `f${ordinal}.csv`, downloads: 0, completed_retrievals: 0, ...extra });
 const pkg = (extra = {}) => ({
-  id: packageID, role: "sender", sender_id: me, reviewer_id: approver, recipient: "Acme", manifest_sha256: manifest, member_count: 2, total_size: 20,
+  id: packageID, role: "sender", sender_id: me, reviewer_id: approver, approvals_required: 1, recipient: "Acme", manifest_sha256: manifest, member_count: 2, total_size: 20,
   max_downloads: 1, downloads: 0, passcode_failures: 0, created_at: "2026-12-04T10:00:00Z", expires_at: "2026-12-05T10:00:00Z",
   state: "pending", status: "awaiting_approval", revision: 1, last_operation: "propose", members: [member(1), member(2)], ...extra,
 });
@@ -156,4 +156,43 @@ test("the approver list is the exact shape, never the sender, and saves typing a
   assert.equal((await t.api.packageApprovers()).approvers[0].label, "Ana in finance");
   assert.match(t.calls[0].path, new RegExp(`/v1/tenants/${tenant}/partners/${partner}/packages/approvers$`));
   assert.equal(t.calls[0].options.method, "GET");
+});
+
+test("two approvers: the decoder, the proposal, the rule and the words agree", async () => {
+  const second = id(13);
+  const pair = (extra = {}) => pkg({ approvals_required: 2, second_reviewer_id: second, ...extra });
+  assert.equal(asPackage(pair()).second_reviewer_id, second);
+  const signed = asPackage(pair({ first_approver_id: approver, first_approved_at: "2026-12-04T10:01:00Z" }));
+  assert.equal(approvalWords(signed, approver), "you approved; waiting for the other approver");
+  assert.equal(approvalWords(signed, second), "one of two approved; waiting for the other approver");
+  assert.equal(approvalWords(asPackage(pair()), second), "needs both approvers");
+  assert.equal(approvalWords(asPackage(pkg()), approver), "");
+  for (const bad of [
+    pkg({ approvals_required: 2 }),
+    pkg({ second_reviewer_id: second }),
+    pair({ second_reviewer_id: approver }),
+    pair({ second_reviewer_id: me }),
+    pair({ first_approver_id: approver }),
+    pair({ first_approver_id: me, first_approved_at: "2026-12-04T10:01:00Z" }),
+    pkg({ first_approver_id: approver, first_approved_at: "2026-12-04T10:01:00Z" }),
+    pkg({ approvals_required: 3 }),
+    (() => { const p = pkg(); delete p.approvals_required; return p; })(),
+  ]) assert.throws(() => asPackage(JSON.parse(JSON.stringify(bad))), /invalid_server_response/);
+  assert.equal(validPackageInput({ ...input, second_reviewer_id: second }), true);
+  assert.equal(validPackageInput({ ...input, second_reviewer_id: approver.toUpperCase() }), false);
+  assert.equal(validPackageInput({ ...input, second_reviewer_id: "" }), false);
+  // The second approver is sent and must come back as proposed.
+  const { api, calls } = client((path) => ({ package: pair(), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false }));
+  await api.createPackage({ ...input, second_reviewer_id: second }, "n1");
+  assert.equal(JSON.parse(calls[0].options.body).second_reviewer_id, second);
+  await assert.rejects(api.createPackage({ ...input, second_reviewer_id: id(14) }, "n2"), /invalid_server_response/);
+  // The rule: read exactly, and a change must answer the next revision.
+  assert.deepEqual(asPackageApprovalRule({ revision: 0, approvers: 1 }), { revision: 0, approvers: 1 });
+  for (const bad of [{ revision: 0, approvers: 3 }, { revision: -1, approvers: 1 }, { revision: 0 }, { revision: 0, approvers: 1, extra: 1 }]) assert.throws(() => asPackageApprovalRule(bad), /invalid_server_response/);
+  const rules = client((path, options) => ({ policy: { revision: 2, approvers: 2 }, replayed: false }));
+  assert.deepEqual((await rules.api.setPackageApprovalRule(1, 2)).rule, { revision: 2, approvers: 2 });
+  assert.deepEqual(JSON.parse(rules.calls[0].options.body), { expected_revision: 1, approvers: 2 });
+  assert.match(rules.calls[0].options.headers["Idempotency-Key"], /^browser-share-package-approval-rule-/);
+  await assert.rejects(rules.api.setPackageApprovalRule(0, 2), /invalid_server_response/);
+  await assert.rejects(rules.api.setPackageApprovalRule(1, 3), /invalid_package_approval_rule/);
 });

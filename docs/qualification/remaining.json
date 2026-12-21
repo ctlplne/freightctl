@@ -948,7 +948,8 @@
         "docs/qualification/evidence/F1002-package-approver-list.json",
         "docs/qualification/evidence/F1004-form-limits-follow-the-server.json",
         "docs/qualification/evidence/F1006-sync-large-files-in-pieces.json",
-        "docs/qualification/evidence/F1007-sync-reads-only-changed-files.json"
+        "docs/qualification/evidence/F1007-sync-reads-only-changed-files.json",
+        "docs/qualification/evidence/F1008-package-two-approvers.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1102,7 +1103,8 @@
         "F1002: a package sender picks the approver by name from the colleagues who could approve (the proposal's own rule, never the sender); typing an ID still works.",
         "F1004: a form never promises a larger file than the server stores: publishing more is refused, the page shows the server's limit, and an over-limit file is refused before it is recorded (docs/forms.md's 10 GiB claim was wrong).",
         "F1006: sync moves files over 4 MiB piece by piece (segmented upload tickets up, ranged reads into a journaled partial file down), so no request has to outlast the server's 90-second deadline, and a stopped run's next run sends or fetches only the missing pieces; unusable tickets are aborted and unused partial downloads removed.",
-        "F1007: on Linux and macOS a sync run reads only local files whose size, times, inode or device moved since sync last confirmed their agreed bytes (with a 2-second window for coarse clocks); reports count the files read, and --rehash reads everything."
+        "F1007: on Linux and macOS a sync run reads only local files whose size, times, inode or device moved since sync last confirmed their agreed bytes (with a 2-second window for coarse clocks); reports count the files read, and --rehash reads everything.",
+        "F1008: an account manager can require two different approvers for every guest package; the first approval only signs it, the other approver's opens it, and the rule in force is rechecked at every approval and retrieval (migration 189). Making approval optional remains open."
       ]
     },
     {

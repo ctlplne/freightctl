@@ -23,6 +23,8 @@ var packageRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/reject",
 	"POST /v1/tenants/{tenant}/partners/{partner}/packages/{package}/recall",
 	"GET /v1/tenants/{tenant}/partners/{partner}/packages/approvers",
+	"GET /v1/tenants/{tenant}/partners/{partner}/packages/approval-rule",
+	"POST /v1/tenants/{tenant}/partners/{partner}/packages/approval-rule",
 }
 
 var packagedRoutes = []string{
@@ -78,6 +80,15 @@ func (s *Server) packages(w http.ResponseWriter, r *http.Request) {
 	switch r.Pattern {
 	case packageRoutes[6]:
 		result, err = s.Service.DB.PackageApprovers(r.Context(), scope)
+	case packageRoutes[7]:
+		result, err = s.Service.DB.PackageApprovalPolicy(r.Context(), scope)
+	case packageRoutes[8]:
+		var in store.PackageApprovalPolicyInput
+		if boundedControlInput(w, r, 1<<10, &in) != nil {
+			err = store.ErrPackagePolicyInput
+			break
+		}
+		result, err = s.Service.DB.SetPackageApprovalPolicy(r.Context(), scope, key, in)
 	case packageRoutes[0]:
 		var in store.PackageInput
 		if boundedControlInput(w, r, 16<<10, &in) != nil {
@@ -274,6 +285,14 @@ func packageStatus(err error) (int, string, bool) {
 		return 422, "package_reviewer_not_eligible", true
 	case errors.Is(err, store.ErrPackageNotReady):
 		return 409, "package_not_ready", true
+	case errors.Is(err, store.ErrPackageSecondApprover):
+		return 409, "package_second_approver_required", true
+	case errors.Is(err, store.ErrPackageAwaitingOther):
+		return 409, "package_awaiting_other_approver", true
+	case errors.Is(err, store.ErrPackagePolicyChanged):
+		return 409, "package_approval_rule_changed", true
+	case errors.Is(err, store.ErrPackagePolicyInput):
+		return 400, "invalid_package_approval_rule", true
 	case errors.Is(err, errPackageMailUnavailable):
 		return 409, "package_mail_unavailable", true
 	case errors.Is(err, errPackageMailRecipient):

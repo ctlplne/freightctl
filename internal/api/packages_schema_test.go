@@ -54,6 +54,13 @@ func TestPackageContractMatchesTypesAndRoutes(t *testing.T) {
 		"PackageRetrievalRequest": func() (*jsonschema.Schema, error) { return contractFor[packageRetrievalRequest](nil) },
 		"PackageAdmission":        func() (*jsonschema.Schema, error) { return contractFor[PackageAdmission](nil) },
 		"PackageApproverList":     func() (*jsonschema.Schema, error) { return contractFor[store.PackageApproverList](nil) },
+		"PackageApprovalPolicy":   func() (*jsonschema.Schema, error) { return contractFor[store.PackageApprovalPolicy](nil) },
+		"PackageApprovalPolicyInput": func() (*jsonschema.Schema, error) {
+			return contractFor[store.PackageApprovalPolicyInput](nil)
+		},
+		"PackageApprovalPolicyResult": func() (*jsonschema.Schema, error) {
+			return contractFor[store.PackageApprovalPolicyResult](nil)
+		},
 	} {
 		schema, err := build()
 		if err != nil {
@@ -76,7 +83,7 @@ func TestPackageContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 12 {
+		if len(schemas) != 15 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

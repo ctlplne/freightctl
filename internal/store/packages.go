@@ -12,9 +12,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Guest packages (090_file_packages.sql). A package is a share link for a
-// fixed list of 1 to 32 exact file revisions, and it opens only after a
-// second, named account approves that exact list. The recipient has no
+// Guest packages (090_file_packages.sql, 189_package_second_approver.sql).
+// A package is a share link for a fixed list of 1 to 32 exact file
+// revisions, and it opens only after a second, named account approves that
+// exact list; a partner whose rule needs two approvers names two, and the
+// package opens only when both have approved. The recipient has no
 // account: the link secret and a passcode are their only authority, and they
 // reach this one package's list and nothing else. Every retrieval runs on the
 // sender's own current credential and also needs the approver's authority to
@@ -29,6 +31,16 @@ var (
 	ErrPackageManifest = errors.New("the package changed since it was reviewed")
 	ErrPackageReviewer = errors.New("the named approver cannot approve this package")
 	ErrPackageNotReady = errors.New("this package's email is not confirmed sent yet")
+	// ErrPackageSecondApprover: the partner's rule needs two different
+	// approvers and the proposal named one.
+	ErrPackageSecondApprover = errors.New("this partner's packages need a second, different approver")
+	// ErrPackageAwaitingOther: the caller already approved; the package
+	// waits for the other approver.
+	ErrPackageAwaitingOther = errors.New("you approved this package; it waits for the other approver")
+	// ErrPackagePolicyChanged: the partner now needs more approvers than
+	// this package names, so it can no longer be approved or opened.
+	ErrPackagePolicyChanged = errors.New("this partner now needs more approvers than this package names")
+	ErrPackagePolicyInput   = errors.New("invalid package approval rule")
 )
 
 const (
@@ -42,8 +54,12 @@ type PackageFile struct {
 }
 
 type PackageInput struct {
-	Recipient        string        `json:"recipient"`
-	ReviewerID       string        `json:"reviewer_id"`
+	Recipient  string `json:"recipient"`
+	ReviewerID string `json:"reviewer_id"`
+	// SecondReviewerID names a second, different approver. A partner whose
+	// rule needs two approvers requires it; with the one-approver rule it
+	// may still be given, and then both must approve.
+	SecondReviewerID string        `json:"second_reviewer_id,omitempty"`
 	ExpiresInSeconds int64         `json:"expires_in_seconds"`
 	MaxDownloads     int           `json:"max_downloads"`
 	Files            []PackageFile `json:"files"`
@@ -84,26 +100,34 @@ type PackageMember struct {
 // the caller is. Status is derived: awaiting_approval, available, expired,
 // used_up, rejected, locked or recalled.
 type Package struct {
-	ID             string             `json:"id"`
-	Role           string             `json:"role"`
-	SenderID       string             `json:"sender_id"`
-	ReviewerID     string             `json:"reviewer_id"`
-	Recipient      string             `json:"recipient"`
-	ManifestSHA256 string             `json:"manifest_sha256"`
-	MemberCount    int                `json:"member_count"`
-	TotalSize      int64              `json:"total_size"`
-	MaxDownloads   int                `json:"max_downloads"`
-	Downloads      int                `json:"downloads"`
-	Failures       int                `json:"passcode_failures"`
-	CreatedAt      time.Time          `json:"created_at"`
-	ExpiresAt      time.Time          `json:"expires_at"`
-	DecidedAt      *time.Time         `json:"decided_at,omitempty"`
-	State          string             `json:"state"`
-	Status         string             `json:"status"`
-	Revision       int64              `json:"revision"`
-	LastOperation  string             `json:"last_operation"`
-	Members        []PackageMember    `json:"members,omitempty"`
-	Retrievals     []PackageRetrieval `json:"retrievals,omitempty"`
+	ID         string `json:"id"`
+	Role       string `json:"role"`
+	SenderID   string `json:"sender_id"`
+	ReviewerID string `json:"reviewer_id"`
+	// SecondReviewerID is a two-approver package's second approver.
+	SecondReviewerID string `json:"second_reviewer_id,omitempty"`
+	// ApprovalsRequired is how many approvers the package names (1 or 2).
+	ApprovalsRequired int `json:"approvals_required"`
+	// FirstApproverID and FirstApprovedAt record which of two approvers
+	// approved first; the package opens when the other approves too.
+	FirstApproverID string             `json:"first_approver_id,omitempty"`
+	FirstApprovedAt *time.Time         `json:"first_approved_at,omitempty"`
+	Recipient       string             `json:"recipient"`
+	ManifestSHA256  string             `json:"manifest_sha256"`
+	MemberCount     int                `json:"member_count"`
+	TotalSize       int64              `json:"total_size"`
+	MaxDownloads    int                `json:"max_downloads"`
+	Downloads       int                `json:"downloads"`
+	Failures        int                `json:"passcode_failures"`
+	CreatedAt       time.Time          `json:"created_at"`
+	ExpiresAt       time.Time          `json:"expires_at"`
+	DecidedAt       *time.Time         `json:"decided_at,omitempty"`
+	State           string             `json:"state"`
+	Status          string             `json:"status"`
+	Revision        int64              `json:"revision"`
+	LastOperation   string             `json:"last_operation"`
+	Members         []PackageMember    `json:"members,omitempty"`
+	Retrievals      []PackageRetrieval `json:"retrievals,omitempty"`
 	// Mail is freightctl's own email of the link, shown to the sender; the
 	// package cannot be retrieved until it is "sent".
 	Mail *ShareMail `json:"mail,omitempty"`
@@ -130,7 +154,8 @@ type PackageResult struct {
 	Replayed bool    `json:"replayed"`
 }
 
-const packageColumns = `package_id::text,actor_id::text,reviewer_id::text,recipient,manifest_sha256,member_count,total_size,max_downloads,downloads,failures,created_at,expires_at,decided_at,state,revision,operation,passcode_hash,clock_timestamp()`
+const packageColumns = `package_id::text,actor_id::text,reviewer_id::text,recipient,manifest_sha256,member_count,total_size,max_downloads,downloads,failures,created_at,expires_at,decided_at,state,revision,operation,passcode_hash,clock_timestamp(),
+	coalesce(second_reviewer_id::text,''),coalesce(first_approver_id::text,''),first_approved_at`
 
 type packageRow struct {
 	Package
@@ -141,7 +166,7 @@ type packageRow struct {
 func scanPackage(row pgx.Row, actor string) (*packageRow, error) {
 	r := &packageRow{}
 	err := row.Scan(&r.ID, &r.SenderID, &r.ReviewerID, &r.Recipient, &r.ManifestSHA256, &r.MemberCount, &r.TotalSize, &r.MaxDownloads, &r.Downloads, &r.Failures,
-		&r.CreatedAt, &r.ExpiresAt, &r.DecidedAt, &r.State, &r.Revision, &r.LastOperation, &r.passcode, &r.now)
+		&r.CreatedAt, &r.ExpiresAt, &r.DecidedAt, &r.State, &r.Revision, &r.LastOperation, &r.passcode, &r.now, &r.SecondReviewerID, &r.FirstApproverID, &r.FirstApprovedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPackageNotFound
 	}
@@ -149,12 +174,18 @@ func scanPackage(row pgx.Row, actor string) (*packageRow, error) {
 		return nil, err
 	}
 	r.CreatedAt, r.ExpiresAt = r.CreatedAt.UTC(), r.ExpiresAt.UTC()
-	if r.DecidedAt != nil {
-		u := r.DecidedAt.UTC()
-		r.DecidedAt = &u
+	for _, at := range []**time.Time{&r.DecidedAt, &r.FirstApprovedAt} {
+		if *at != nil {
+			u := (*at).UTC()
+			*at = &u
+		}
+	}
+	r.ApprovalsRequired = 1
+	if r.SecondReviewerID != "" {
+		r.ApprovalsRequired = 2
 	}
 	r.Role = "sender"
-	if actor == r.ReviewerID {
+	if actor == r.ReviewerID || actor == r.SecondReviewerID {
 		r.Role = "reviewer"
 	}
 	r.Status = r.State
@@ -196,14 +227,20 @@ func (r *packageRow) usable() error {
 
 // packageManifest is the exact text freightctl_file_package_manifest hashes.
 // File names and the recipient hold no control characters, so tabs and
-// newlines separate fields without ambiguity.
-func packageManifest(id, sender, reviewer, recipient string, maxDownloads int, expires time.Time, members []PackageMember) string {
-	return packageManifestText(id, sender, reviewer, recipient, maxDownloads, expires, len(members), members)
+// newlines separate fields without ambiguity. A two-approver package's text
+// (v2) names both approvers; a one-approver package keeps its v1 text.
+func packageManifest(id, sender, reviewer, second, recipient string, maxDownloads int, expires time.Time, members []PackageMember) string {
+	return packageManifestText(id, sender, reviewer, second, recipient, maxDownloads, expires, len(members), members)
 }
 
-func packageManifestText(id, sender, reviewer, recipient string, maxDownloads int, expires time.Time, count int, members []PackageMember) string {
+func packageManifestText(id, sender, reviewer, second, recipient string, maxDownloads int, expires time.Time, count int, members []PackageMember) string {
 	var b strings.Builder
-	b.WriteString("freightctl-package-v1\n" + id + "\n" + sender + "\n" + reviewer + "\n" + recipient + "\n" + strconv.Itoa(maxDownloads) + "\n" +
+	if second == "" {
+		b.WriteString("freightctl-package-v1\n" + id + "\n" + sender + "\n" + reviewer + "\n")
+	} else {
+		b.WriteString("freightctl-package-v2\n" + id + "\n" + sender + "\n" + reviewer + "\n" + second + "\n")
+	}
+	b.WriteString(recipient + "\n" + strconv.Itoa(maxDownloads) + "\n" +
 		strconv.FormatInt(expires.UnixMicro(), 10) + "\n" + strconv.Itoa(count) + "\n")
 	for _, m := range members {
 		b.WriteString(strconv.Itoa(m.Ordinal) + "\t" + m.FileID + "\t" + m.FileSHA256 + "\t" + strconv.FormatInt(m.FileSize, 10) + "\t" + m.FileName + "\n")
@@ -272,9 +309,16 @@ func packagePayload(p Package, member int, retrieval string) map[string]any {
 	if retrieval != "" {
 		r, m = retrieval, member
 	}
-	return map[string]any{"package_id": p.ID, "reviewer_id": p.ReviewerID, "recipient": p.Recipient, "manifest_sha256": p.ManifestSHA256, "member_count": p.MemberCount,
-		"max_downloads": p.MaxDownloads, "downloads": p.Downloads, "failures": p.Failures, "expires_at": p.ExpiresAt,
-		"state": p.State, "operation": p.LastOperation, "revision": p.Revision, "member": m, "retrieval_id": r}
+	var second, first any
+	if p.SecondReviewerID != "" {
+		second = p.SecondReviewerID
+	}
+	if p.FirstApproverID != "" {
+		first = p.FirstApproverID
+	}
+	return map[string]any{"package_id": p.ID, "reviewer_id": p.ReviewerID, "second_reviewer_id": second, "first_approver_id": first, "recipient": p.Recipient,
+		"manifest_sha256": p.ManifestSHA256, "member_count": p.MemberCount, "max_downloads": p.MaxDownloads, "downloads": p.Downloads, "failures": p.Failures,
+		"expires_at": p.ExpiresAt, "state": p.State, "operation": p.LastOperation, "revision": p.Revision, "member": m, "retrieval_id": r}
 }
 
 // savePackage appends the exact FilePackageChanged event the database guard
@@ -285,8 +329,9 @@ func (t *Transaction) savePackage(ctx context.Context, old *packageRow, next Pac
 	if err != nil {
 		return "", err
 	}
-	_, err = t.Tx.Exec(ctx, `UPDATE file_packages SET downloads=$2,failures=$3,state=$4,operation=$5,revision=$6,changed_event_id=$7,decided_at=$8 WHERE package_id=$1`,
-		old.ID, next.Downloads, next.Failures, next.State, next.LastOperation, next.Revision, event, next.DecidedAt)
+	_, err = t.Tx.Exec(ctx, `UPDATE file_packages SET downloads=$2,failures=$3,state=$4,operation=$5,revision=$6,changed_event_id=$7,decided_at=$8,
+		first_approver_id=nullif($9,'')::uuid,first_approved_at=$10 WHERE package_id=$1`,
+		old.ID, next.Downloads, next.Failures, next.State, next.LastOperation, next.Revision, event, next.DecidedAt, next.FirstApproverID, next.FirstApprovedAt)
 	return event, err
 }
 
@@ -396,7 +441,7 @@ func (t *Transaction) packageReceipt(ctx context.Context, key, meaning, id, even
 // visiblePackage reads a package the caller sent or must review, with its
 // members and every retrieval attempt.
 func (t *Transaction) visiblePackage(ctx context.Context, id string, lock bool) (*packageRow, error) {
-	q := `SELECT ` + packageColumns + ` FROM file_packages WHERE package_id=$1 AND (actor_id=$2 OR reviewer_id=$2)`
+	q := `SELECT ` + packageColumns + ` FROM file_packages WHERE package_id=$1 AND (actor_id=$2 OR reviewer_id=$2 OR second_reviewer_id=$2)`
 	if lock {
 		q += ` FOR UPDATE`
 	}
@@ -445,7 +490,8 @@ func (s *Store) CreateMailedPackage(ctx context.Context, scope Scope, key string
 func (s *Store) createPackage(ctx context.Context, scope Scope, key string, in PackageInput, domain string) (*PackageIssue, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if !validRecipient(in.Recipient) || !ValidID(in.ReviewerID) || in.MaxDownloads < 1 || in.MaxDownloads > ShareMaxDownloads ||
+	if !validRecipient(in.Recipient) || !ValidID(in.ReviewerID) || in.SecondReviewerID != "" && (!ValidID(in.SecondReviewerID) || strings.EqualFold(in.SecondReviewerID, in.ReviewerID)) ||
+		in.MaxDownloads < 1 || in.MaxDownloads > ShareMaxDownloads ||
 		in.ExpiresInSeconds < int64(ShareMinLifetime/time.Second) || in.ExpiresInSeconds > int64(ShareMaxLifetime/time.Second) ||
 		len(in.Files) < 1 || len(in.Files) > PackageMaxMembers {
 		return nil, ErrPackageInput
@@ -483,15 +529,35 @@ func (s *Store) createPackage(ctx context.Context, scope Scope, key string, in P
 		}
 		return &PackageIssue{Package: *p, Replayed: true}, t.Tx.Commit(ctx)
 	}
-	var reviewer string
-	var reviewerRevision int64
-	err = t.Tx.QueryRow(ctx, `SELECT actor_id::text,authority_revision FROM credentials WHERE actor_id=$1 AND actor_id<>$2 AND namespace_root='/' AND revoked_at IS NULL
-		AND (expires_at IS NULL OR expires_at>clock_timestamp()) AND permissions @> ARRAY['read','inspect','workflow_approve']::text[]`, in.ReviewerID, t.Actor).Scan(&reviewer, &reviewerRevision)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrPackageReviewer
-	}
+	required, err := t.packageApprovers(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if required > 1 && in.SecondReviewerID == "" {
+		return nil, ErrPackageSecondApprover
+	}
+	approver := func(id string) (string, int64, error) {
+		var reviewer string
+		var revision int64
+		err := t.Tx.QueryRow(ctx, `SELECT actor_id::text,authority_revision FROM credentials WHERE actor_id=$1 AND actor_id<>$2 AND namespace_root='/' AND revoked_at IS NULL
+			AND (expires_at IS NULL OR expires_at>clock_timestamp()) AND permissions @> ARRAY['read','inspect','workflow_approve']::text[]`, id, t.Actor).Scan(&reviewer, &revision)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", 0, ErrPackageReviewer
+		}
+		return reviewer, revision, err
+	}
+	reviewer, reviewerRevision, err := approver(in.ReviewerID)
+	if err != nil {
+		return nil, err
+	}
+	var second any
+	var secondRevision any
+	if in.SecondReviewerID != "" {
+		id, revision, err := approver(in.SecondReviewerID)
+		if err != nil {
+			return nil, err
+		}
+		second, secondRevision = id, revision
 	}
 	members := make([]PackageMember, 0, len(in.Files))
 	var total int64
@@ -528,18 +594,21 @@ func (s *Store) createPackage(ctx context.Context, scope Scope, key string, in P
 	}
 	defer secret.Close()
 	defer passcode.Close()
-	p := Package{ID: secure.NewID(), Role: "sender", SenderID: t.Actor, ReviewerID: reviewer, Recipient: in.Recipient, MemberCount: len(members), TotalSize: total,
+	p := Package{ID: secure.NewID(), Role: "sender", SenderID: t.Actor, ReviewerID: reviewer, ApprovalsRequired: 1, Recipient: in.Recipient, MemberCount: len(members), TotalSize: total,
 		MaxDownloads: in.MaxDownloads, CreatedAt: now, ExpiresAt: now.Add(time.Duration(in.ExpiresInSeconds) * time.Second), State: "pending", Status: "awaiting_approval",
 		Revision: 1, LastOperation: "propose"}
-	p.ManifestSHA256 = packageManifest(p.ID, p.SenderID, p.ReviewerID, p.Recipient, p.MaxDownloads, p.ExpiresAt, members)
+	if second != nil {
+		p.SecondReviewerID, p.ApprovalsRequired = second.(string), 2
+	}
+	p.ManifestSHA256 = packageManifest(p.ID, p.SenderID, p.ReviewerID, p.SecondReviewerID, p.Recipient, p.MaxDownloads, p.ExpiresAt, members)
 	event, err := t.Append(ctx, "FilePackageChanged", p.ID, packagePayload(p, 0, ""))
 	if err != nil {
 		return nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO file_packages(tenant_id,partner_id,package_id,actor_id,credential_hash,namespace_root,authority_revision,reviewer_id,reviewer_authority_revision,recipient,secret_hash,passcode_hash,member_count,total_size,manifest_sha256,max_downloads,downloads,failures,created_at,expires_at,state,operation,revision,changed_event_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,0,$17,$18,'pending','propose',1,$19)`,
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO file_packages(tenant_id,partner_id,package_id,actor_id,credential_hash,namespace_root,authority_revision,reviewer_id,reviewer_authority_revision,recipient,secret_hash,passcode_hash,member_count,total_size,manifest_sha256,max_downloads,downloads,failures,created_at,expires_at,state,operation,revision,changed_event_id,second_reviewer_id,second_reviewer_authority_revision)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,0,$17,$18,'pending','propose',1,$19,$20,$21)`,
 		t.Scope.Tenant, t.Scope.Partner, p.ID, t.Actor, credential, root, t.AuthorityRevision, reviewer, reviewerRevision, p.Recipient, secretDigest, passcodeDigest,
-		p.MemberCount, p.TotalSize, p.ManifestSHA256, p.MaxDownloads, p.CreatedAt, p.ExpiresAt, event); err != nil {
+		p.MemberCount, p.TotalSize, p.ManifestSHA256, p.MaxDownloads, p.CreatedAt, p.ExpiresAt, event, second, secondRevision); err != nil {
 		return nil, err
 	}
 	for _, m := range members {
@@ -580,7 +649,7 @@ func (s *Store) Packages(ctx context.Context, scope Scope) ([]Package, error) {
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	rows, err := t.Tx.Query(ctx, `SELECT `+packageColumns+` FROM file_packages WHERE actor_id=$1 OR reviewer_id=$1 ORDER BY created_at DESC,package_id LIMIT $2`, t.Actor, packageListLimit)
+	rows, err := t.Tx.Query(ctx, `SELECT `+packageColumns+` FROM file_packages WHERE actor_id=$1 OR reviewer_id=$1 OR second_reviewer_id=$1 ORDER BY created_at DESC,package_id LIMIT $2`, t.Actor, packageListLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -672,9 +741,11 @@ func (s *Store) PackageStatus(ctx context.Context, scope Scope, id string) (*Pac
 	return p, t.Tx.Commit(ctx)
 }
 
-// DecidePackage records the named approver's decision on the exact manifest
+// DecidePackage records a named approver's decision on the exact manifest
 // they reviewed. Approval also needs the approver to be able to read every
-// member now, under their own access.
+// member now, under their own access. Of a two-approver package's
+// approvers, the first to approve signs it and it stays pending; the other
+// approver's approval opens it. Either may reject it while it is pending.
 func (s *Store) DecidePackage(ctx context.Context, scope Scope, key, id string, approve bool, in PackageDecision) (*PackageResult, error) {
 	if !ValidID(id) {
 		return nil, ErrPackageNotFound
@@ -724,8 +795,18 @@ func (s *Store) DecidePackage(ctx context.Context, scope Scope, key, id string, 
 		return nil, ErrPackageManifest
 	}
 	if approve {
+		if old.FirstApproverID == t.Actor {
+			return nil, ErrPackageAwaitingOther
+		}
 		if old.Status == "expired" {
 			return nil, ErrShareExpired
+		}
+		required, err := t.packageApprovers(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if required > old.ApprovalsRequired {
+			return nil, ErrPackagePolicyChanged
 		}
 		if ok, err := t.packageReviewerCurrent(ctx, id); err != nil || !ok {
 			if err == nil {
@@ -740,16 +821,21 @@ func (s *Store) DecidePackage(ctx context.Context, scope Scope, key, id string, 
 		}
 	}
 	next := old.Package
-	next.State, next.LastOperation = "rejected", operation
-	if approve {
-		next.State = "active"
-	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
 		return nil, err
 	}
 	decided := now.UTC().Truncate(time.Microsecond)
-	next.DecidedAt = &decided
+	next.LastOperation = operation
+	switch {
+	case !approve:
+		next.State, next.DecidedAt = "rejected", &decided
+	case old.SecondReviewerID != "" && old.FirstApproverID == "":
+		// The first of two approvals signs the package; it stays pending.
+		next.FirstApproverID, next.FirstApprovedAt = t.Actor, &decided
+	default:
+		next.State, next.DecidedAt = "active", &decided
+	}
 	event, err := t.savePackage(ctx, old, next, 0, "")
 	if err != nil {
 		return nil, err

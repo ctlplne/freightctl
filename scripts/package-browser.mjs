@@ -4,7 +4,9 @@
 // sender and the named approver (each signed in with their own credential
 // file) and the recipient (no account, opening the link). Each file arrives
 // as a native download and Node's own SHA-256 checks it against the revision
-// in the approved list.
+// in the approved list. Then an account manager sets the partner's rule to
+// two approvers, and a second package opens only after both named approvers
+// approve it: the recipient is turned away after the first approval.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -20,20 +22,20 @@ assert.equal(origin.origin, config.origin);
 assert.equal(origin.protocol, "https:");
 assert.equal(origin.hostname, "127.0.0.1");
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-for (const v of [config.tenant, config.partner, config.approver_id]) assert.match(v, uuid);
+for (const v of [config.tenant, config.partner, config.approver_id, config.second_approver_id]) assert.match(v, uuid);
 assert.equal(config.files.length, 2);
 for (const f of config.files) {
   assert.match(f.id, uuid);
   assert.match(f.sha256, /^[0-9a-f]{64}$/);
 }
-for (const credential of [config.sender_credential, config.approver_credential]) {
+for (const credential of [config.sender_credential, config.approver_credential, config.manager_credential, config.second_approver_credential]) {
   const info = await lstat(credential);
   assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && info.size === 64);
 }
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, downloads: 0, refusals: [], secret_left_address_bar: false, accessibility: 0, external_requests: 0, approved: false };
+const summary = { phase: "launch", browser: "", node: process.version, downloads: 0, refusals: [], secret_left_address_bar: false, accessibility: 0, external_requests: 0, approved: false, two_approvers: false };
 
 async function accessible(page, label) {
   // Evaluated through the DevTools protocol, not an inline script, so the
@@ -194,6 +196,80 @@ try {
   await recipient.getByRole("alert").getByText("The sender recalled this link.").waitFor();
   summary.refusals.push("share_recalled");
   assert.equal((await recipientContext.cookies(origin.origin)).filter((c) => c.name === "__Host-freightctl-session").length, 0, "the recipient never signed in");
+
+  summary.phase = "rule";
+  // An account manager makes every new package need two approvers.
+  const manager = await signIn(browser, config.manager_credential);
+  const rules = manager.getByRole("region", { name: "Guest packages" }).getByRole("form", { name: "Package approval rule" });
+  await rules.getByText("Rule revision 0.", { exact: false }).waitFor();
+  await rules.getByLabel("Two different approvers").check();
+  await accessible(manager, "manager choosing the package approval rule");
+  await rules.getByRole("button", { name: "Save approval rule" }).click();
+  await manager.getByText("Every new package now needs two different approvers.", { exact: false }).waitFor();
+  await rules.getByText("Rule revision 1.", { exact: false }).waitFor();
+
+  summary.phase = "two-approver-proposal";
+  const sender2 = await signIn(browser, config.sender_credential);
+  const panel2 = sender2.getByRole("region", { name: "Guest packages" });
+  await panel2.getByText("This partner's rule needs two different approvers for every package", { exact: false }).waitFor();
+  const propose2 = panel2.getByRole("form", { name: "Propose a guest package" });
+  await propose2.getByLabel("Recipient").fill("Beta receiving desk");
+  await propose2.getByLabel("Choose an approver").selectOption({ label: `browser approver (${config.approver_id.slice(0, 8)})` });
+  const second = propose2.getByLabel("Choose a second approver");
+  await second.waitFor();
+  const offered2 = await second.locator("option").allTextContents();
+  assert.ok(!offered2.some((o) => o.startsWith("browser approver (")), "the first approver is not offered again: " + JSON.stringify(offered2));
+  await second.selectOption({ label: `browser second approver (${config.second_approver_id.slice(0, 8)})` });
+  assert.equal(await propose2.getByLabel("Second approver account ID").inputValue(), config.second_approver_id);
+  await propose2.getByLabel("File 1 ID").fill(config.files[1].id);
+  await propose2.getByLabel("File 1 saves as").fill(config.files[1].name);
+  await propose2.getByRole("button", { name: "Propose package" }).click();
+  const fresh2 = panel2.getByRole("region", { name: "New guest package" });
+  const link2 = (await fresh2.getByLabel("Package link").textContent()) ?? "";
+  const passcode2 = (await fresh2.getByLabel("Package passcode").textContent()) ?? "";
+  assert.ok(link2.startsWith(origin.origin + "/#package=") && link2 !== link);
+
+  summary.phase = "first-approval";
+  const first = await signIn(browser, config.approver_credential);
+  const review1 = first.getByRole("region", { name: "Guest packages" });
+  await review1.getByRole("button", { name: "Review package for Beta receiving desk" }).click();
+  await review1.getByRole("region", { name: "Guest package details" }).getByRole("button", { name: "Approve this exact list" }).click();
+  await first.getByText("You approved the package for Beta receiving desk. It opens when the other approver approves it too.", { exact: false }).waitFor();
+  await review1.getByRole("table", { name: "Your guest packages" }).getByText("Waiting for approval (you approved; waiting for the other approver)").waitFor();
+  await review1.getByRole("region", { name: "Guest package details" }).getByText("You approved this exact list.", { exact: false }).waitFor();
+  assert.equal(await review1.getByRole("button", { name: "Approve this exact list" }).count(), 0, "the first approver cannot approve twice");
+
+  summary.phase = "recipient-after-one-approval";
+  const recipient2 = await (await isolated(browser)).newPage();
+  await recipient2.goto(link2);
+  const ask2 = recipient2.getByRole("form", { name: "Open package with passcode" });
+  await ask2.getByLabel("Passcode").fill(passcode2);
+  await ask2.getByRole("button", { name: "Open package" }).click();
+  await recipient2.getByRole("alert").getByText("This package is waiting for the sender's approver.", { exact: false }).waitFor();
+  summary.refusals.push("package_awaiting_approval");
+
+  summary.phase = "second-approval";
+  const other = await signIn(browser, config.second_approver_credential);
+  const review2 = other.getByRole("region", { name: "Guest packages" });
+  await review2.getByRole("table", { name: "Your guest packages" }).getByText("Waiting for approval (one of two approved; waiting for the other approver)").waitFor();
+  await review2.getByRole("button", { name: "Review package for Beta receiving desk" }).click();
+  const details2 = review2.getByRole("region", { name: "Guest package details" });
+  await details2.getByText("Approvers: two, and the link opens only after both approve", { exact: false }).waitFor();
+  await accessible(other, "second approver reviewing a two-approver package");
+  await details2.getByRole("button", { name: "Approve this exact list" }).click();
+  await other.getByText("Approved the package for Beta receiving desk. Its link now works", { exact: false }).waitFor();
+  await review2.getByRole("table", { name: "Your guest packages" }).getByText("Available").waitFor();
+
+  summary.phase = "recipient-after-both";
+  await ask2.getByLabel("Passcode").fill(passcode2);
+  await ask2.getByRole("button", { name: "Open package" }).click();
+  const list2 = recipient2.getByRole("table", { name: "Files you can download" });
+  const [download2] = await Promise.all([recipient2.waitForEvent("download"), list2.getByRole("button", { name: "Download " + config.files[1].name }).click()]);
+  const saved2 = await readFile(await download2.path());
+  assert.equal(createHash("sha256").update(saved2).digest("hex"), config.files[1].sha256);
+  summary.downloads++;
+  await accessible(recipient2, "recipient of a package both approvers approved");
+  summary.two_approvers = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

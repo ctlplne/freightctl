@@ -55,7 +55,7 @@ import {
   type RegistrationStatus,
   type RequestFragment,
 } from "./guest-registration-types";
-import { asPackage, asPackageAdmission, asPackageApprovers, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type PackageApproverList, type PackageListAnswer, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
+import { asPackage, asPackageAdmission, asPackageApprovalRule, asPackageApprovalRuleResult, asPackageApprovers, asPackageContents, asPackageIssue, asPackageList, asPackageResult, validPackageInput, type PackageApprovalRule, type PackageApproverList, type PackageListAnswer, type GuestPackage, type PackageAdmission, type PackageContents, type PackageFragment, type PackageInput, type PackageIssue, type PackageResult } from "./package-types";
 import { asRadiusStep, asSignInMethods, radiusChallengeToken, validDirectorySignIn, validRadiusSecret, validRadiusSignIn, type RadiusStep, type SignInMethods } from "./sign-in-choices";
 import { asShare, asShareAdmission, asShareIssue, asShareList, asShareResult, validMailAddress, validPasscode, validRecipient, validShareFileName, type ShareListAnswer, type Share, type ShareAdmission, type ShareFragment, type ShareInput, type ShareIssue, type ShareResult } from "./share-types";
 import { asDeletionLedgerPage, asFileRetention, asOptionalRetentionPolicy, asReapplyResult, asRetentionResult, caseReferencePattern, DELETION_LEDGER_PROFILE, LEDGER_BATCH, LEDGER_PAGE, MAX_LEDGER_ENTRIES, MAX_RETENTION_SECONDS, type DeletionLedger, type DeletionLedgerPage, type FileRetention, type ReapplyResult, type RetentionPolicy, type RetentionResult } from "./retention-types";
@@ -293,7 +293,8 @@ export class Api {
   // exact manifest, the sender may recall. Keys are derived like share keys.
   async createPackage(input: PackageInput, nonce: string): Promise<PackageIssue> {
     if (!validPackageInput(input)) throw new ApiError("invalid_package_command", 400);
-    const body = { recipient: input.recipient, reviewer_id: input.reviewer_id, expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads, files: input.files.map((f) => ({ file_id: f.file_id, file_name: f.file_name })),
+    const body = { recipient: input.recipient, reviewer_id: input.reviewer_id, ...(input.second_reviewer_id !== undefined ? { second_reviewer_id: input.second_reviewer_id } : {}),
+      expires_in_seconds: input.expires_in_seconds, max_downloads: input.max_downloads, files: input.files.map((f) => ({ file_id: f.file_id, file_name: f.file_name })),
       ...(input.mail_to !== undefined ? { mail_to: input.mail_to } : {}) };
     return this.request(`${this.prefix}/packages`, {
       method: "POST",
@@ -304,6 +305,19 @@ export class Api {
   async packageApprovers(signal?: AbortSignal): Promise<PackageApproverList> {
     const self = this.session?.identity.actor_id ?? "";
     return this.request(`${this.prefix}/packages/approvers`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asPackageApprovers(v, self));
+  }
+  // The partner's package approval rule: read by anyone, changed by an
+  // account manager naming the revision they read.
+  async packageApprovalRule(signal?: AbortSignal): Promise<PackageApprovalRule> {
+    return this.request(`${this.prefix}/packages/approval-rule`, { method: "GET", ...(signal ? { signal } : {}) }, asPackageApprovalRule);
+  }
+  async setPackageApprovalRule(expected: number, approvers: 1 | 2): Promise<{ rule: PackageApprovalRule; replayed: boolean }> {
+    if (!Number.isSafeInteger(expected) || expected < 0 || (approvers !== 1 && approvers !== 2)) throw new ApiError("invalid_package_approval_rule", 400);
+    return this.request(`${this.prefix}/packages/approval-rule`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("package-approval-rule", [expected, approvers]) },
+      body: JSON.stringify({ expected_revision: expected, approvers }),
+    }, (v) => asPackageApprovalRuleResult(v, expected, approvers));
   }
   async packages(signal?: AbortSignal): Promise<PackageListAnswer> {
     return this.request(`${this.prefix}/packages`, { method: "GET", ...(signal ? { signal } : {}) }, asPackageList);

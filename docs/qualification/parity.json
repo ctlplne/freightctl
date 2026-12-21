@@ -1639,7 +1639,8 @@
         "docs/qualification/evidence/F812-template-groups.json",
         "docs/qualification/evidence/F814-bulk-revoke.json",
         "docs/qualification/evidence/F817-account-search.json",
-        "docs/qualification/evidence/F818-bulk-permission.json"
+        "docs/qualification/evidence/F818-bulk-permission.json",
+        "docs/qualification/evidence/F1008-package-two-approvers.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -2276,7 +2277,8 @@
         "docs/qualification/evidence/F990-browser-recovery-by-email.json",
         "docs/qualification/evidence/F991-recover-only-active-guests.json",
         "docs/qualification/evidence/F992-emailed-sign-up-passcodes.json",
-        "docs/qualification/evidence/F1002-package-approver-list.json"
+        "docs/qualification/evidence/F1002-package-approver-list.json",
+        "docs/qualification/evidence/F1008-package-two-approvers.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"

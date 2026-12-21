@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "id": "F1008",
+  "observed_at": "2026-12-21",
+  "base_candidate": "2c249f6c",
+  "qualification_claim": false,
+  "scope": "Parity rows H-GUEST and A-ROLE (GOAL §9 and §11: approval policies, separation of duties): a guest package opened after one named approver approved its exact list, and docs/packages.md listed a partner policy requiring more than one approver as not done.",
+  "first_failures": [
+    "Documented gap, not a defect: file_packages had one reviewer_id, the guard let that one approval open the package, and no partner-level rule existed (090_file_packages.sql; docs/packages.md 'Not yet done')."
+  ],
+  "contract": "Migration 189 adds the partner's approval rule (package_approval_policies, append-only revisions by a current account manager, each with its exact PackageApprovalPolicyChanged event, plus replay receipts) and an optional second approver per package. Under the two-approver rule a proposal must name two different approvers (neither the sender); the first approval records first_approver_id and leaves the package pending; only the other approver's approval of the same manifest opens it; either may reject while pending. A two-approver package's fingerprint text (v2) names both approvers; one-approver packages keep their v1 text. freightctl_file_package_reviewer_current now checks both approvers' recorded authority and that the rule in force needs no more approvers than the package names, so it holds at proposal, approval, admission, stream start and every bounded read. Routes GET/POST .../packages/approval-rule, CLI package-approval-rule and package-approval-rule-set, refusal codes package_second_approver_required, package_awaiting_other_approver, package_approval_rule_changed and invalid_package_approval_rule. The browser offers the rule to account managers and a second-approver picker under the rule.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1 (fresh databases migrated from nothing for store and API tests; the dev database migrated to schema 189 with freightctl init for the CLI test); on-disk custody; stock curl from Homebrew; Node v26.0.0 with Playwright driving Brave 159.0.8154.113 sandboxed and headless. No inference.",
+    "store": "TestGuestPackagesWithTwoApprovers: the rule (default revision 0 with one approver; a sender refused; three approvers, a stale revision and a reused key with another meaning refused; replay); a one-approver package that neither opens nor can be approved under the two-approver rule and opens again when the rule drops to one; proposals naming one approver, the same approver twice or an unknown second refused; the first approval leaving the package shut and a repeated approval refused; the other approval opening it; either approver rejecting, before or after the other approved; a voluntary second approver under the one-approver rule; a change to the second approver's authority closing the package; and PostgreSQL refusing nine raw forgeries. The existing package, mailed-package and schema-guard tests pass.",
+    "api": "TestPackageTwoApproverRuleOverHTTPS walks the rule and a two-approver package over HTTPS with every answer checked against the regenerated packages contract, and stock curl as the recipient: 409 after one approval, 200 after both. TestGuestPackagesOverHTTPSWithStockCurl, the stranger walk (new routes refuse strangers), the route index and the refusal-code inventory (344 codes) pass; 51 of 51 contracts are valid (790 operations).",
+    "cli": "TestPackageCLIProposesApprovesRecallsAndKeepsSecretsOffStdout shows the rule, refuses an approver setting it, sets it from a request file and refuses a one-approver proposal.",
+    "browser": "TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls: after the original journey, an account manager sets two approvers in the browser, the sender picks two approvers by name (the second list never offers the first), the first approver approves and sees it waiting with no Approve button, the recipient is turned away, the second approver approves, and the recipient downloads the exact bytes; 9 axe checks, 3 verified native downloads, and the database's event history matches the screens.",
+    "web": "446 of 446 web tests (decoders refuse inconsistent second-approver and first-approval fields, the rule's shape and next revision), typecheck, and the built assets verify.",
+    "red": "Seven reds, each restored and compared byte for byte. Database: one approval opening a two-approver package, the authority rule ignoring the rule in force, ignoring the second approver's authority, and the proposal check removed (the insert is then still refused, by the authority rule's own rule check, with 42501 instead of 23514). Go: without the repeat-approval check the database refuses with 23514; without the second-approver check the database refuses the proposal with 23514. Browser: showing Approve to the approver who already approved fails the walk at its first-approval phase.",
+    "logs": {
+      "store": {
+        "sha256": "7b0cfb74d6e615cd33904e788b9f8a0d79097243a73787bcf6c0c767f0d3b7d5",
+        "bytes": 813
+      },
+      "api": {
+        "sha256": "03490a43b32a41e68915d7503c09fe8ad5d8ea7875ad5abb834666f493c8fa9b",
+        "bytes": 765
+      },
+      "cli": {
+        "sha256": "76c19d31582d898ef4c8733781a3b740155106b12c0590d0a266309d6bcef020",
+        "bytes": 214
+      },
+      "browser": {
+        "sha256": "59461287846b411d35253ef87ee5813ca2533f8d6878baf43b83c440eba7462d",
+        "bytes": 606
+      },
+      "unit": {
+        "sha256": "09a95a4a23adba2b6a52a9042315d6cf6006005ee7520459fcb7c46f66ac7125",
+        "bytes": 233
+      },
+      "web": {
+        "sha256": "12b4bec5c9eb49e93207fc6639f1ddb118e36ac3ff97c7eee664297efe31633e",
+        "bytes": 45373
+      },
+      "contracts": {
+        "sha256": "062bc36ca28c6cfca2c85a07b220672bc32b19161ca51e74a94dd9d3e26f95e5",
+        "bytes": 2611
+      }
+    },
+    "red_logs": {
+      "db_first_approval_opens": {
+        "sha256": "c6d8be8d11aee66a5b461252e614207174fc0448723a82f5386722808053b43f",
+        "bytes": 253
+      },
+      "db_no_rule_in_force": {
+        "sha256": "27a5e9749992f6011f5ec4bfd7000fcfbfd4c16626131b7d319ed63e2ec9d964",
+        "bytes": 234
+      },
+      "db_no_second_authority": {
+        "sha256": "0e311adf61fda64d3e77ea33f8a0c774f29fdddf44364dfede8fc8c11f91990a",
+        "bytes": 239
+      },
+      "db_no_insert_rule": {
+        "sha256": "a2a99dccb6a27574f9178e8e9cc694dbb6f273294ce32b79d570601cc27a6f0a",
+        "bytes": 364
+      },
+      "go_no_awaiting_other": {
+        "sha256": "fced46c7f2d3d7024c480fe07f71cbacc474ea67f951365e5bcf3aff9aa1e081",
+        "bytes": 289
+      },
+      "go_no_second_check": {
+        "sha256": "0845356899e6b7476943e0ab9a69c6c904fdfd539b4d2a2100a34df809bd7b96",
+        "bytes": 304
+      },
+      "ui_approve_twice": {
+        "sha256": "b23668e2e0df3da3cd9275bff1720e80c2322c41e7047fbbbd19cd8f5738e678",
+        "bytes": 315
+      }
+    }
+  },
+  "limits": "The rule separates authenticated accounts; it cannot prove two accounts are two people. At most two approvers, and approval cannot be made optional. The mailed-package journey with a stock relay (securemailpeer) was not rerun; mail code paths are unchanged. Native Linux and Windows browser runs are owed by CI; no licensed MOVEit Transfer comparison."
+}

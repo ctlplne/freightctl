@@ -59,7 +59,8 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 
 	account := func(name string, permissions ...string) (string, string, store.Scope) {
 		t.Helper()
-		credential := filepath.Join(private, name+".credential")
+		slug := strings.ReplaceAll(name, " ", "-")
+		credential := filepath.Join(private, slug+".credential")
 		if err := secure.WriteToken(credential); err != nil {
 			t.Fatal(err)
 		}
@@ -69,13 +70,15 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 		}
 		command := store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: secure.Digest(secret.Bytes), Policy: &store.AccountPolicy{Label: "browser " + name, Root: "/", Permissions: permissions}}
 		secret.Close()
-		if _, err = service.DB.ChangeAccount(ctx, scope, "create-browser-"+name, command); err != nil {
+		if _, err = service.DB.ChangeAccount(ctx, scope, "create-browser-"+slug, command); err != nil {
 			t.Fatal(err)
 		}
 		return command.ID, credential, store.Scope{Tenant: scope.Tenant, Partner: scope.Partner, TokenHash: command.CredentialHash}
 	}
 	_, senderCredential, senderScope := account("sender", "read", "write", "list", "deliver")
 	approverID, approverCredential, _ := account("approver", "read", "list", "inspect", "workflow_approve")
+	secondApproverID, secondApproverCredential, _ := account("second approver", "read", "list", "inspect", "workflow_approve")
+	_, managerCredential, _ := account("manager", "read", "list", "deliver", "admin", "accounts_manage")
 	type member struct {
 		ID     string `json:"id"`
 		SHA256 string `json:"sha256"`
@@ -100,7 +103,8 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"tenant": scope.Tenant, "partner": scope.Partner, "sender_credential": senderCredential, "approver_credential": approverCredential,
-		"approver_id": approverID, "result": result, "files": members})
+		"approver_id": approverID, "second_approver_id": secondApproverID, "second_approver_credential": secondApproverCredential, "manager_credential": managerCredential,
+		"result": result, "files": members})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -124,11 +128,12 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 		Axe       int      `json:"accessibility"`
 		External  int      `json:"external_requests"`
 		Approved  bool     `json:"approved"`
+		Two       bool     `json:"two_approvers"`
 	}
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
-	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || !observed.Approved ||
-		observed.Downloads != 2 || !observed.Scrubbed || observed.Axe != 6 || observed.External != 0 || len(observed.Refusals) != 3 {
+	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || !observed.Approved || !observed.Two ||
+		observed.Downloads != 3 || !observed.Scrubbed || observed.Axe != 9 || observed.External != 0 || len(observed.Refusals) != 4 {
 		t.Fatalf("native package browser proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// The database saw exactly what the screens claimed.
@@ -150,13 +155,15 @@ func TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls(t *testing.T) {
 		ops = append(ops, op)
 	}
 	rows.Close()
-	want := []string{"propose", "approve", "fail", "retrieve", "retrieve", "recall"}
+	// Then the second package: proposed, approved by each of its two
+	// approvers, and retrieved once.
+	want := []string{"propose", "approve", "fail", "retrieve", "retrieve", "recall", "propose", "approve", "approve", "retrieve"}
 	if strings.Join(ops, ",") != strings.Join(want, ",") {
 		t.Fatalf("package event history %v, want %v", ops, want)
 	}
 	var completed, sent int64
-	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='completed'),coalesce(sum(bytes_sent),0) FROM file_package_retrievals`).Scan(&completed, &sent); err != nil || completed != 2 || sent != members[0].Size+members[1].Size {
+	if err = tx.Tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='completed'),coalesce(sum(bytes_sent),0) FROM file_package_retrievals`).Scan(&completed, &sent); err != nil || completed != 3 || sent != members[0].Size+2*members[1].Size {
 		t.Fatalf("retrievals completed %d, bytes %d: %v", completed, sent, err)
 	}
-	t.Logf("sandboxed %s, Node %s: sender proposed, recipient was refused before approval, approver approved the exact list, recipient saved %d verified bytes in 2 native downloads, sender recalled, %d axe checks", observed.Browser, observed.Node, sent, observed.Axe)
+	t.Logf("sandboxed %s, Node %s: sender proposed, recipient was refused before approval, approver approved the exact list, recipient saved verified bytes in native downloads, sender recalled; then a manager required two approvers, the recipient was refused after one approval and downloaded after both; %d bytes in 3 downloads, %d axe checks", observed.Browser, observed.Node, sent, observed.Axe)
 }

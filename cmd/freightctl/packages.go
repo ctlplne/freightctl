@@ -17,6 +17,9 @@ import (
 // link secret and passcode to a new protected file and prints only the
 // package. package-approve and package-reject read the exact manifest
 // SHA-256 the approver reviewed (from package-status) from a request file.
+// package-approval-rule shows the partner's rule (how many different
+// approvers each package needs) and package-approval-rule-set changes it
+// from {"expected_revision":N,"approvers":1|2} (account managers only).
 // Recipients use HTTPS with any stock client, not this CLI.
 func runPackage(ctx context.Context, command string, o shareCLI, stdout io.Writer) error {
 	if !store.ValidID(o.Tenant) || !store.ValidID(o.Partner) {
@@ -34,6 +37,7 @@ func runPackage(ctx context.Context, command string, o shareCLI, stdout io.Write
 	token.Close()
 	var in store.PackageInput
 	var decision store.PackageDecision
+	var rule store.PackageApprovalPolicyInput
 	switch command {
 	case "package-create":
 		if _, statErr := os.Lstat(o.Output); !os.IsNotExist(statErr) {
@@ -42,6 +46,8 @@ func runPackage(ctx context.Context, command string, o shareCLI, stdout io.Write
 		err = readPackageRequest(o.Input, 16<<10, &in)
 	case "package-approve", "package-reject":
 		err = readPackageRequest(o.Input, 1<<10, &decision)
+	case "package-approval-rule-set":
+		err = readPackageRequest(o.Input, 1<<10, &rule)
 	}
 	if err != nil {
 		return err
@@ -73,6 +79,10 @@ func runPackage(ctx context.Context, command string, o shareCLI, stdout io.Write
 		result, err = db.DecidePackage(ctx, scope, o.Key, o.ID, command == "package-approve", decision)
 	case "package-recall":
 		result, err = db.RecallPackage(ctx, scope, o.Key, o.ID)
+	case "package-approval-rule":
+		result, err = db.PackageApprovalPolicy(ctx, scope)
+	case "package-approval-rule-set":
+		result, err = db.SetPackageApprovalPolicy(ctx, scope, o.Key, rule)
 	default:
 		err = store.ErrPackageInput
 	}

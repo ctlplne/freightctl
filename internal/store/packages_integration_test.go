@@ -503,7 +503,7 @@ func TestGuestPackagesApproveRetrieveConfineAndDatabaseRefusals(t *testing.T) {
 				claimed = []PackageMember{members[0], {Ordinal: 2, FileID: b.ID, FileSHA256: b.SHA256, FileSize: b.Size, FileName: "renamed.pdf"}}
 			}
 			// The hash always states two members, as the row does.
-			p.ManifestSHA256 = packageManifestText(p.ID, p.SenderID, p.ReviewerID, p.Recipient, p.MaxDownloads, p.ExpiresAt, 2, claimed)
+			p.ManifestSHA256 = packageManifestText(p.ID, p.SenderID, p.ReviewerID, "", p.Recipient, p.MaxDownloads, p.ExpiresAt, 2, claimed)
 			event, err := tx.Append(ctx, "FilePackageChanged", p.ID, packagePayload(p, 0, ""))
 			if err != nil {
 				return err
