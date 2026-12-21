@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1029](docs/qualification/evidence/F1029-stock-openas2-async-duplicate-contract.json)
+tests the same stock OpenAS2 4.16.0 profile with a separate asynchronous
+receipt callback on an isolated task network. Two exact encrypted requests
+returned ordinary HTTP acknowledgments and produced two different positive
+signed MDNs, both verified by freightctl, and two identical inbox files.
+The asynchronous mode also fails the exact-replay receiver contract in this
+tested profile. Its bounded containers, network and Go cache were removed.
+
 [F1028](docs/qualification/evidence/F1028-stock-openas2-receipt-and-duplicate-contract.json)
 tests an exact encrypted request twice against the stock OpenAS2 4.16.0
 receiver with current RSA-3072 AS2 certificates and verified TLS. Both

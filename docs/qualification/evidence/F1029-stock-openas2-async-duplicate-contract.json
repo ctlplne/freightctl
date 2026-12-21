@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1029",
+  "observed_at": "2026-12-21",
+  "source_commit": "bfa29c6f289873e8095f2f2876f799187398b0be",
+  "qualification_claim": false,
+  "scope": "One isolated stock OpenAS2 4.16.0 receiver profile with two sequential identical AS2 requests asking for asynchronous signed MDNs. This tests the duplicate receiver contract in the separate-callback mode, not a complete freightctl sender journey or all OpenAS2 configurations.",
+  "stock_peer": {
+    "archive_sha256": "bb99b0ebbb9e5a47ffdb77519757d0072f6e02bf67af9686816745da561d1593",
+    "unmodified_server_jar_sha256": "16d29e427284c06411d0518e0b4a6e107dca7cc91c4378d8a8d51ab2490e1f04",
+    "profile": "A fresh task copy of F1028's stock server and RSA-3072 test keystore, with the same sample partnership, new empty data directory, HTTPS receiver and disabled stock pollers. The archive and app JAR were unmodified. The callback endpoint was a bounded stock BusyBox CGI server on the task-only Docker network; its HTTP transport was not a production security claim.",
+    "isolation": "Receiver read-only container: 384 MiB, one CPU, 128 PID limit, 192 MiB Java heap, measured 137.1 MiB. Callback read-only container: 64 MiB, one CPU, 32 PID limit, measured 1.422 MiB. Only the receiver HTTPS port was published on 127.0.0.1. The exact containers and network were removed after capture; their task-owned Go build cache was deleted."
+  },
+  "first_failure": "The first test receiver start omitted OpenAS2's explicit config-file system property and exited before listening. The same bounded container was replaced with -Dopenas2.config.file pointing to the copied config; stock OpenAS2 4.16.0 then started. A callback preflight POST succeeded and its single test file was removed before AS2 requests were sent.",
+  "probe": {
+    "request": "Stock curl sent one 3682-byte encrypted envelope twice with the exact same saved 543-byte AS2 headers, Message-ID, Date and Receipt-Delivery-Option. The request body was the F1028 RSA-3072 signed/encrypted fixture; no component was regenerated between sends. TLS to the receiver was verified against the task-owned certificate.",
+    "headers_sha256": "9a724cdd8f02a1c1e72146e155156bbf8f9f28e3fbbdeab47be657d88bc47bf8",
+    "envelope_sha256": "9acfac1c25965c4bf798efa13d387984aca8682d657e96e06616338f47afe337",
+    "http_results": "Both requests returned HTTP 200 with the same eight-byte non-MDN acknowledgment; the signed MDNs arrived later as two callback POST bodies. Callback arrival order is not assumed to map to request order.",
+    "callback_mdn_sha256_in_arrival_order": [
+      "fd3631413bc68392333f67aa0b57ac2c9b971c946e910740f023c532e0831b58",
+      "1fd3458c70185fcc57442cfabb43eb1db88514d339d56ee0288dce89af6a3830"
+    ],
+    "callback_mdn_sizes_bytes_in_arrival_order": [2405, 2401],
+    "signed_results": "Both callbacks carried processed, the same original Message-ID and the expected SHA-256 MIC. Freightctl VerifyMDNCapture verified both distinct signatures with the current pinned receiver certificate and the F1028 certificate-free streaming CMS fix. The callback response had no authentication or business-acceptance meaning beyond the captured bytes.",
+    "inbox": "Empty before sending; two separately named identical 44-byte files after the two requests, each SHA-256 8ff0413f31121e7e9e8c21daf84fd6b1daf00acf9922bd9a224285104b002422."
+  },
+  "contract_result": "This tested OpenAS2 asynchronous receiver profile also fails duplicates=exact-request-replays-committed-mdn: the exact retry caused a second stored file and a new positive signed MDN. Signed MDN integrity is verified, but no safe sender replay or downstream exactly-once effect is claimed. Concurrent duplicates were not exercised.",
+  "protected_evidence": [
+    {
+      "path": ".private/freightctl-openas2-async/probe-summary.json",
+      "sha256": "dc71b4c71cc31149734ee5ec62d863a73c7dc6beee223ba2c3068be0a4f3a678",
+      "bytes": 2824,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-openas2-async/verify-mdn.log",
+      "sha256": "599376b4f13a8749fd23ec2db2e5f9569cf477b7110001f048c6c0266433433b",
+      "bytes": 174,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-openas2-async/receiver.log",
+      "sha256": "ebe50e03713843e6ded71be164267cc628332da81550515e1428927298eb5a8d",
+      "bytes": 6955,
+      "mode": "0600"
+    }
+  ],
+  "remaining": "Qualify a receiver profile that durably replays the first signed MDN and avoids a second effect under exact and concurrent duplicates. Run a real freightctl sender journey and other AS2 gates separately. The published CI batch for F1028 is running; this local record has no native CI result."
+}
