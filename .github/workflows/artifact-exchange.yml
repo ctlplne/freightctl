@@ -88,6 +88,11 @@ jobs:
       - name: Task-owned loopback PostgreSQL
         id: postgres
         run: python3 scripts/dev-db.py
+      - name: Stock MCP agents exchange exact bytes and lose retrieval authority after notice
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        run: |
+          sh scripts/go.sh test -p 1 -race -timeout=180s -tags=integration -count=1 -v \
+            -run '^TestMCPStockClientExchangeUsesOrdinaryAuthorityAndSeparateReply$' ./internal/api
       - name: Actual recipient UI, exact bytes, unrelated user and endpoint revocation
         run: |
           sh scripts/go.sh test -p 1 -race -timeout=0 -tags=integration,exchangebrowser -run '^(TestExchangeBrowserSummaryRefusesAmbiguousEvidence|TestExchangeBrowserSummaryKeepsConfigurationFailuresSafeAndDistinctFromSuccess|TestExchangeBrowserExitKeepsOriginalFailureWithAValidSummary|TestExchangeBrowserExitNamesTheFirstIncompleteGate|TestArtifactExchangeNativeBrowserReceiptWrongActorAndRevocation)$' -count=1 -v ./internal/api

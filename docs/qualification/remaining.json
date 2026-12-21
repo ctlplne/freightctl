@@ -3011,7 +3011,8 @@
         "docs/qualification/evidence/F956-agent-workflow-rollback.json",
         "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json",
         "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
-        "docs/qualification/evidence/F1021-native-browser-as2-replay.json"
+        "docs/qualification/evidence/F1021-native-browser-as2-replay.json",
+        "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3247,7 +3248,8 @@
         "F956: agents propose workflow rollbacks through MCP with the same service, approval outside tools.",
         "F1019: direct outbound delivery approve, cancel and restore-release are available to a stock MCP agent with the same live management and source checks as HTTPS and CLI. Exact hash, revision and key bind the decision; cross-surface replay is one original receipt. Worker contact and independent adoption are not claimed.",
         "F1020: an MCP agent queues the exact contracted AS2 retry with live delivery authority and hash, revision and key binding. The agent gets only redacted state, and HTTPS/CLI recover the same command receipt. The worker uses the original sealed request; independent operator and full AX07/J03 proof remain open.",
-        "F1021: a person can review the same contracted AS2 retry through Chromium that a scoped MCP agent can queue. The browser reuses its key after a lost reply and displays the updated state without private key paths. Independent operator use and complete AX07/J03 remain open."
+        "F1021: a person can review the same contracted AS2 retry through Chromium that a scoped MCP agent can queue. The browser reuses its key after a lost reply and displays the updated state without private key paths. Independent operator use and complete AX07/J03 remain open.",
+        "F1024: in the stock MCP two-agent exchange, B sees an exact second offer and retrieval descriptor, then an operator revokes B before download. The live MCP session cannot discover or inspect the offer; HTTPS returns 401 without bytes. A sees unavailable with retrieval and receiver persistence unknown. The focused real-PostgreSQL and TLS journey passes locally with race detection. Native Linux CI, a combined clean AX-J01 journey and independent adoption remain due."
       ],
       "current_item": {
         "id": "F425",

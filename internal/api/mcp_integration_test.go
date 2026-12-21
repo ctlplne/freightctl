@@ -557,6 +557,61 @@ func TestMCPStockClientExchangeUsesOrdinaryAuthorityAndSeparateReply(t *testing.
 	}
 	call(operator, "work_onward", map[string]any{"run_id": generic.ID, "start": onset, "receipt_key": "mcp-generic-run", "request_key": "must-not-adopt"}, false)
 
+	// A tool descriptor is a notice, not a byte grant. Revoke the recipient
+	// after its live SDK session sees the offer and before it fetches bytes.
+	// Neither a cached MCP session nor the earlier HTTPS path may preserve
+	// authority that the account no longer has.
+	lateEndpoint := register("mcp-a-to-b-revocation", actorB, actorA)
+	lateRequest := request
+	lateRequest.Endpoint = store.ExchangeEndpointReference{ID: lateEndpoint.ID, Revision: lateEndpoint.Revision, Hash: lateEndpoint.Hash}
+	lateRequest.ExpiresAt = time.Now().UTC().Add(30 * time.Minute).Truncate(time.Microsecond)
+	mcpDecodeResult(t, call(a, "prepare_exchange", map[string]any{"request": lateRequest}, true), &preview)
+	var lateOffer store.ArtifactExchangeResult
+	mcpDecodeResult(t, call(a, "offer_exchange", map[string]any{"request": lateRequest, "request_hash": preview.RequestHash, "request_key": "mcp-before-recipient-revocation"}, true), &lateOffer)
+	mcpDecodeResult(t, call(b, "incoming_exchanges", map[string]any{"endpoint_id": lateEndpoint.ID}, true), &incoming)
+	if len(incoming.Exchanges) != 1 || incoming.Exchanges[0].ID != lateOffer.Exchange.ID {
+		t.Fatal("recipient did not see exactly the pending offer before revocation")
+	}
+	mcpDecodeResult(t, call(b, "retrieval_descriptor", map[string]any{"exchange_id": lateOffer.Exchange.ID}, true), &descriptor)
+	if descriptor.Path != prefix+"/exchanges/"+lateOffer.Exchange.ID+"/file" || descriptor.Artifact != lateRequest.Artifact {
+		t.Fatal("pending descriptor changed immutable bytes or retrieval route")
+	}
+	currentB, err := service.DB.Account(ctx, scope, actorB.Actor)
+	if err != nil {
+		t.Fatal("recipient account before revocation", err)
+	}
+	if _, err = service.DB.ChangeAccount(ctx, scope, "mcp-revoke-after-notice", store.AccountCommand{Operation: "revoke", ID: actorB.Actor, ExpectedRevision: currentB.Revision}); err != nil {
+		t.Fatal("recipient revocation", err)
+	}
+	refusedTool := func(name string, args map[string]any) {
+		t.Helper()
+		result, err := b.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl." + name, Arguments: args})
+		if err == nil && (result == nil || !result.IsError) {
+			t.Fatal("revoked recipient reused its live MCP session", name)
+		}
+		var wire []byte
+		if result != nil {
+			wire, _ = json.Marshal(result)
+		}
+		if err != nil {
+			wire = append(wire, err.Error()...)
+		}
+		if bytes.Contains(wire, sourceBytes) || bytes.Contains(wire, tokenB.Bytes) || bytes.Contains(wire, []byte(lateOffer.Exchange.ID)) {
+			t.Fatal("revoked tool response disclosed artifact or exchange metadata")
+		}
+	}
+	refusedTool("retrieval_descriptor", map[string]any{"exchange_id": lateOffer.Exchange.ID})
+	refusedTool("incoming_exchanges", map[string]any{"endpoint_id": lateEndpoint.ID})
+	_, denied := exchangeAPIRequest(t, server, "GET", descriptor.Path, nil, map[string]string{"Authorization": "Bearer " + string(tokenB.Bytes)}, nil, 401)
+	if bytes.Contains(denied, sourceBytes) || bytes.Contains(denied, tokenB.Bytes) {
+		t.Fatal("revoked retrieval response disclosed artifact or credential bytes")
+	}
+	var afterRevocation store.OutgoingExchange
+	mcpDecodeResult(t, call(a, "exchange_receipt", map[string]any{"exchange_id": lateOffer.Exchange.ID}, true), &afterRevocation)
+	if afterRevocation.State != "unavailable" || afterRevocation.Retrieval != "unknown" || afterRevocation.ReceiverPersistence != "unknown" {
+		t.Fatal("sender history claimed retrieval or durable acceptance after recipient revocation")
+	}
+
 }
 
 // catalogToolCount is the number of tools in the embedded catalog the

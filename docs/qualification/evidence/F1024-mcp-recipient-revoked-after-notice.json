@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F1024",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "AX01, AX03, AX05, AX-J01 and R016: an ordinary authenticated stock MCP recipient loses authority after seeing an exact offer but before fetching its bytes.",
+  "change": "The existing stock Go MCP SDK exchange journey now creates a second A-to-B offer after A and B complete their separately authorized reply. B discovers the new offer and reads its retrieval descriptor through a live SDK session. An administrator then revokes B's account. The same session must refuse both descriptor and incoming-list calls without returning the artifact, exchange ID or credential; the prior HTTPS byte path must refuse B with 401. A's ordinary MCP receipt must show unavailable with retrieval and receiver persistence still unknown. A dedicated native Linux CI step runs this exact journey with race detection.",
+  "local_proof": {
+    "environment": "macOS arm64; task-owned PostgreSQL 16.15 database created and removed by the test; actual on-disk custody; TLS httptest server with certificate validation by the stock MCP Go SDK client and an independent HTTPS byte observer; two separate participant credentials; inference disabled.",
+    "test": "FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -p 1 -race -timeout=180s -tags=integration -count=1 -v -run '^TestMCPStockClientExchangeUsesOrdinaryAuthorityAndSeparateReply$' ./internal/api",
+    "observed": "The existing wrong-tenant, wrong-partner, unrelated actor, exact-byte upload/retrieval, no-forwarding, new reply, original-key replay and changed-meaning checks passed. For the new offer, B saw exactly one incoming record and the exact artifact descriptor. After B's account was revoked, its live stock MCP session could not list or inspect the offer and returned no artifact bytes, exchange ID or credential. Its HTTPS GET returned 401 without bytes. A's receipt reported unavailable and kept retrieval and receiver persistence unknown. The ordinary run passed, followed by the same full journey with Go race detection.",
+    "static": "gofmt, go vet -tags=integration ./internal/api, git diff --check and pinned actionlint v1.7.12 on artifact-exchange.yml passed.",
+    "protected_logs": [
+      {
+        "path": ".private/F1024-mcp-revocation-first.log",
+        "sha256": "a7f44be7e25dd5c3a96aa468fc3d86300fce5b52bb18c48b61407170b6521fe7",
+        "bytes": 216,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1024-mcp-revocation-race.log",
+        "sha256": "27c80b21f6d34a05bd84e6dc61cb1df1a23585665b2b89bb6381bdbab00e41da",
+        "bytes": 217,
+        "mode": "0600"
+      }
+    ]
+  },
+  "first_failure": "No product failure appeared in this added boundary check; the previous stock MCP journey did not exercise revocation between notice and retrieval. The first extended local run passed.",
+  "native_ci": "The new focused Linux CI step has not run because the previous push's Windows/macOS workflow is still in progress and the source batch has not been pushed.",
+  "remaining": "This is one assisted local revocation boundary on an in-process HTTPS server. It does not prove a process kill at this exact point, all AX-J01 steps in one clean journey, Trust Control, independent adoption, any whole parity row or the complete product."
+}

@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1024](docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json)
+extends the stock MCP two-agent exchange. B sees a new offer through its
+live tool session; an operator revokes B before byte retrieval. The same
+session cannot list or inspect the offer, its HTTPS download returns 401,
+and A's receipt says unavailable with retrieval still unknown. The full
+journey passes locally with real PostgreSQL, TLS, stock MCP and Go race
+detection. A focused native Linux CI step is pending the previous push.
+
 [F1023](docs/qualification/evidence/F1023-current-metadata-ci-profile.json)
 repairs the current migration profile behind the last pushed core security
 workflow's qualification-refusal failure. A fresh PostgreSQL database has
