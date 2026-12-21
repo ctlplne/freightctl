@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "F1012",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "R013 native macOS signed support-bundle verification in the prior push's security test run.",
+  "ci_first_failure": {
+    "source_commit": "cb781ca97efea8b0060eea9933c61d809b0ad6e3",
+    "run": "https://github.com/ctlplne/freightctl/actions/runs/50695360759",
+    "job": "macos-arm64",
+    "observed": "The macOS architecture package passed. TestSignedSupportBundleVerifiesWithTheTrustedKeyOnly failed at its independent OpenSSL check: stock openssl pkeyutl rejected -rawin before it could verify the Ed25519 signature. The test's freightctl verification had passed. The Windows job in the same original run was still in progress; it was not cancelled."
+  },
+  "local_red_green": {
+    "red": "With PATH choosing macOS /usr/bin/openssl (LibreSSL 3.3.6), the exact test failed because LibreSSL could not load the Ed25519 public key and does not offer -rawin.",
+    "green": "With PATH choosing the already installed Homebrew openssl@3 (OpenSSL 3.6.5), the same test passed, including stock OpenSSL verification and every changed-key, changed-entry, and unsigned-bundle refusal.",
+    "static": "Offline actionlint v1.7.12 accepted .github/workflows/native-platforms.yml; git diff --check passed."
+  },
+  "change": "The macos-arm64 job installs stock Homebrew openssl@3, puts its bin directory first for subsequent steps, and prints its actual version before Go unit and race checks. The independent signature assertion and the existing security test are unchanged.",
+  "remaining": "The fixed workflow needs a new native run after the prior push's required runs finish and an authorized source push occurs. Windows, other platform checks, complete support-bundle behavior and all remaining R013 qualification remain open."
+}

@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1012](docs/qualification/evidence/F1012-macos-openssl-signature-gate.json)
+repairs the native macOS security test's tool prerequisite. The prior CI
+runner's stock OpenSSL refused the Ed25519 verification option. The job now
+selects Homebrew OpenSSL 3 before the unchanged independent signature test;
+the local failing and passing versions and workflow syntax were checked.
+The prior push's Windows job is still running, so this correction has no
+new native result or source push yet.
+
 [F1011](docs/qualification/evidence/F1011-browser-guest-download-resume.json)
 lets a native browser finish a cut share or package download from the byte
 where it stopped. A short-lived encrypted cookie works for one retrieval
