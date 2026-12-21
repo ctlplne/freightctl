@@ -106,6 +106,8 @@ type syncOptions struct {
 	// Every, when set, keeps sync running: one run, then a wait of Every,
 	// until a signal stops it.
 	Every time.Duration
+	// Rehash reads every local file, trusting no stamp.
+	Rehash bool
 }
 
 type syncBase struct {
@@ -114,6 +116,37 @@ type syncBase struct {
 	SHA256   string        `json:"sha256"`
 	Size     int64         `json:"size_bytes"`
 	Conflict *syncConflict `json:"conflict,omitempty"`
+	// Local is the local file's stamp when sync last read it and found the
+	// agreed bytes. While the file still carries it, sync does not read it
+	// again.
+	Local *syncStamp `json:"local_stamp,omitempty"`
+}
+
+// syncStamp is what the kernel said about a local file when sync read its
+// bytes: size, modification and change times (nanoseconds), inode and
+// device, and when the read began. Like the seal on a weighed parcel: while
+// the seal is intact, the parcel need not be weighed again.
+type syncStamp struct {
+	Size   int64  `json:"size_bytes"`
+	Mtime  int64  `json:"mtime_ns"`
+	Ctime  int64  `json:"ctime_ns"`
+	Inode  uint64 `json:"inode"`
+	Device uint64 `json:"device"`
+	At     int64  `json:"read_at_ns"`
+}
+
+// syncSettle is how far before a read a file's times must lie for its
+// stamp to be trusted later. Some file systems keep times in steps of up
+// to two seconds, so a file written in the same step as the read could be
+// written again without its times moving; such a file is read again on
+// the next run, as git does for its index.
+const syncSettle = 2 * time.Second
+
+// holds reports whether a file stat'd as now still carries stamp s, and s
+// was taken safely after the file's last write.
+func (s *syncStamp) holds(now syncStamp) bool {
+	return s != nil && s.Size == now.Size && s.Mtime == now.Mtime && s.Ctime == now.Ctime && s.Inode == now.Inode && s.Device == now.Device &&
+		s.Mtime < s.At-int64(syncSettle) && s.Ctime < s.At-int64(syncSettle)
 }
 
 type syncConflict struct {
@@ -166,6 +199,9 @@ type syncReport struct {
 	PendingRemoteDeletions []string       `json:"pending_remote_deletions"`
 	Skipped                []syncSkip     `json:"skipped"`
 	Unchanged              int            `json:"unchanged"`
+	// Hashed counts the local files this run read to learn their bytes;
+	// the rest still carried the stamp of their agreed version.
+	Hashed int `json:"hashed"`
 	// DeletedRemote and DeletedLocal are the approved deletions carried out.
 	DeletedRemote []string `json:"deleted_remote"`
 	DeletedLocal  []string `json:"deleted_local"`
@@ -174,6 +210,9 @@ type syncReport struct {
 type syncLocal struct {
 	Size   int64
 	SHA256 string
+	// Stamp is the file's stamp when this run read it, or the stamp it
+	// still carries; nil where the system has none to give.
+	Stamp *syncStamp
 }
 
 type syncRun struct {
@@ -196,6 +235,9 @@ type syncRun struct {
 	tickets   map[string]bool
 	partials  map[string]bool
 	leftovers []string
+	// sealed is set when this run stamped an agreed file, so the stamps are
+	// saved even if nothing else changes.
+	sealed bool
 }
 
 func runSync(args []string, stdout io.Writer) error {
@@ -229,7 +271,8 @@ func runSyncContext(ctx context.Context, args []string, stdout io.Writer) error 
 	f.Func("delete-remote", "after reading a report: delete the remote copy of one file listed in pending_local_deletions (deleted here), only if it is still the agreed revision; path relative to --local, using /; repeatable", approve(&o.DeleteRemote, "delete-remote"))
 	f.Func("delete-local", "after reading a report: delete the local copy of one file listed in pending_remote_deletions (deleted there), only if it still holds the agreed bytes; path relative to --local, using /; repeatable", approve(&o.DeleteLocal, "delete-local"))
 	f.DurationVar(&o.Timeout, "timeout", 10*time.Minute, "whole-run deadline, 1s to 6h")
-	f.DurationVar(&o.Every, "every", 0, "keep running: repeat the sync this often (1s to 24h) until interrupted, printing one JSON report per run; every run hashes every local file, so pick an interval that suits the folder")
+	f.DurationVar(&o.Every, "every", 0, "keep running: repeat the sync this often (1s to 24h) until interrupted, printing one JSON report per run")
+	f.BoolVar(&o.Rehash, "rehash", false, "read every local file, instead of trusting files whose size, times, inode and device are unchanged since sync last read them")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -423,6 +466,11 @@ func (r *syncRun) run() error {
 	local, err := r.walkLocal()
 	if err != nil {
 		return err
+	}
+	if r.sealed {
+		if err = r.save(); err != nil {
+			return err
+		}
 	}
 	if r.o.KeepLocal != "" {
 		if err = r.keepLocal(remote, local); err != nil {
@@ -628,7 +676,7 @@ func (r *syncRun) conflict(rel string, remote *store.PathEntry, local *syncLocal
 	defer os.Remove(tmp)
 	if change.SHA256 == local.SHA256 {
 		// Both sides already hold the same bytes: agree on them.
-		r.state.Entries[rel] = syncBase{FileID: change.FileID, Revision: change.Revision, SHA256: change.SHA256, Size: local.Size}
+		r.state.Entries[rel] = syncBase{FileID: change.FileID, Revision: change.Revision, SHA256: change.SHA256, Size: local.Size, Local: local.Stamp}
 		r.report.Resolved = append(r.report.Resolved, change)
 		return r.save()
 	}
@@ -937,18 +985,50 @@ func (r *syncRun) walkLocal() (map[string]*syncLocal, error) {
 			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "not_a_regular_file"})
 			return nil
 		}
-		sum, size, err := hashLocal(p)
+		local, err := r.readLocal(rel, p)
 		if err != nil {
 			return err
 		}
-		if size > syncMaxFile {
+		if local.Size > syncMaxFile {
 			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "larger_than_10_gib"})
 			return nil
 		}
-		out[rel] = &syncLocal{Size: size, SHA256: sum}
+		out[rel] = local
 		return nil
 	})
 	return out, err
+}
+
+// readLocal says what one local file holds. A file that still carries the
+// stamp of its agreed version is not read; any other file is read and
+// hashed. A file that did not change while it was read is stamped, and if
+// it holds the agreed bytes the stamp is kept for later runs.
+func (r *syncRun) readLocal(rel, p string) (*syncLocal, error) {
+	before, stamped := statStamp(p)
+	if stamped && before.Size > syncMaxFile {
+		return &syncLocal{Size: before.Size}, nil
+	}
+	base, known := r.state.Entries[rel]
+	if stamped && !r.o.Rehash && known && base.SHA256 != "" && base.Size == before.Size && base.Local.holds(before) {
+		return &syncLocal{Size: base.Size, SHA256: base.SHA256, Stamp: base.Local}, nil
+	}
+	at := time.Now().UnixNano()
+	sum, size, err := hashLocal(p)
+	if err != nil {
+		return nil, err
+	}
+	r.report.Hashed++
+	local := &syncLocal{Size: size, SHA256: sum}
+	if after, ok := statStamp(p); stamped && ok && after == before && size == before.Size {
+		after.At = at
+		local.Stamp = &after
+		if known && sum == base.SHA256 && size == base.Size && (base.Local == nil || *base.Local != after) {
+			base.Local = &after
+			r.state.Entries[rel] = base
+			r.sealed = true
+		}
+	}
+	return local, nil
 }
 
 func hashLocal(p string) (string, int64, error) {
@@ -1309,7 +1389,7 @@ func (r *syncRun) upload(rel string, local *syncLocal, expected *int64) error {
 		return nil
 	}
 	change := syncChange{Path: rel, FileID: entry.FileID, Revision: entry.Revision, SHA256: local.SHA256}
-	r.state.Entries[rel] = syncBase{FileID: entry.FileID, Revision: entry.Revision, SHA256: local.SHA256, Size: local.Size}
+	r.state.Entries[rel] = syncBase{FileID: entry.FileID, Revision: entry.Revision, SHA256: local.SHA256, Size: local.Size, Local: local.Stamp}
 	if expected != nil && r.o.KeepLocal == rel {
 		r.report.Resolved = append(r.report.Resolved, change)
 	} else {

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "F1007",
+  "observed_at": "2026-12-21",
+  "base_candidate": "4ad8325a",
+  "qualification_claim": false,
+  "scope": "Parity row H-SYNC: every sync run read and hashed every local file, so a watcher (--every) over a large folder re-read all of it on every interval; docs/sync.md listed this as a limit.",
+  "first_failures": [
+    "Documented limit, not a defect: sync.go's walkLocal called hashLocal for every regular file on every run. The new journey's count of files read would have been 12 on an idle run of a 12-file folder (the never-trust red shows exactly that)."
+  ],
+  "contract": "On Linux and macOS, when a run reads a local file and finds its agreed bytes, the state records a stamp: size, modification and change times in nanoseconds, inode, device, and when the read began. A later run trusts the agreed SHA-256 without reading the file only while all five values match and both times lie more than 2 seconds before that read (the racy-git rule for coarse clocks). A file that changes while being read gets no stamp. Each report counts the files read (hashed). --rehash reads everything. Other systems read every file, as before.",
+  "focused_green": {
+    "environment": "Development Mac (APFS, nanosecond times); Go 1.27.5 integration tests on PostgreSQL 16.15 (task-owned container freightctl-postgres-v1) with on-disk custody and an httptest TLS server running api.New. No inference.",
+    "journey": "TestSyncReadsOnlyLocalFilesThatChanged: 12 of 12 files read on the first run, 0 when nothing changed; 1 for a rewrite with the same size and the modification time set back (uploaded); 2 for a touched file and a file replaced by an identical copy (nothing sent); 1 for a file written just before a read and 1 again inside the 2-second window, with the expectation taken from the recorded stamp so a slow runner cannot flip it; 0 for the download run and 1 for the downloaded file afterwards; 13 of 13 with --rehash.",
+    "related": "Every sync test (including TestSyncMovesLargeFilesInPiecesThatSurviveStops and TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting) and the cmd/freightctl and internal/accel unit tests pass; go vet passes for windows, and a freebsd build uses the read-everything fallback.",
+    "red": "Four reds, each restored and compared byte for byte: ignoring the change time (the rewrite is read 0 times and never uploaded), dropping the 2-second window (0 read inside it), never trusting a stamp (12 read when nothing changed) and not saving stamps when nothing else changed (2 read again).",
+    "logs": {
+      "sync_all": {
+        "sha256": "8a4a41b55ac4afd58a932e49abea330f90634e1680f079de42931cc7c23f7c43",
+        "bytes": 2840
+      },
+      "unit": {
+        "sha256": "2d433b0348d97280538b2156db660556726eedf643d3bf9f8e9b803d215d48a2",
+        "bytes": 114
+      }
+    },
+    "red_logs": {
+      "no_ctime": {
+        "sha256": "617265f50b9a1f7fcb8eae9f874b05427339b6c06c3e8540bbf81265f403b60e",
+        "bytes": 626
+      },
+      "no_settle": {
+        "sha256": "13754b226b6fdfbe49bf9e030465804ed046b7427db6238eff066187d693f00d",
+        "bytes": 1077
+      },
+      "never_trust": {
+        "sha256": "92639cabd8225d10d9f1789ac22952717603528aa0b64b57983e95ead4d1a85f",
+        "bytes": 532
+      },
+      "no_seal_save": {
+        "sha256": "db69a285860309d64b35362b5d7d988e4b6aa0545fb66be9ab1bb2ed8177a67c",
+        "bytes": 887
+      }
+    }
+  },
+  "limits": "A file system that does not move the change time on a write (some FUSE or network file systems) would hide a change from the stamp; --rehash covers it, and the docs say so. Windows and systems other than Linux and macOS still read every file. Measured on APFS on this Mac; native Linux runs are owed by CI."
+}

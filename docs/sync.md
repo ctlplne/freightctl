@@ -38,7 +38,8 @@ own permissions, so intake checks, quotas, events, retention and
 The run prints one JSON report: `uploaded`, `downloaded`, `resolved`
 (with each file's ID, revision and SHA-256), `conflicts`,
 `pending_local_deletions`, `pending_remote_deletions`, `skipped` (with a
-reason) and `unchanged`. `result` is `synced` when nothing needs a person,
+reason), `unchanged` and `hashed` (how many local files the run read; see
+[What a run reads](#what-a-run-reads)). `result` is `synced` when nothing needs a person,
 `attention` when something does, and `failed` with a non-zero exit when the
 run stopped. Run it again at any time; a run with nothing to do changes
 nothing.
@@ -53,8 +54,10 @@ single run does, every time. A run that fails (the network drops, the server
 is busy) is reported as `failed` and tried again at the next interval; a
 refusal of the credential itself (401 or 403) stops the watcher, because
 retrying cannot fix it. A stop during a run is reported as `stopped` and ends
-the watcher cleanly. Every run hashes every local file, so pick an interval
-that suits the folder's size. `--every` does not take `--keep-local`,
+the watcher cleanly. On Linux and macOS a run reads only the local files
+that may have changed (see [What a run reads](#what-a-run-reads)); on other
+systems it reads every file, so pick an interval that suits the folder's
+size there. `--every` does not take `--keep-local`,
 `--delete-remote` or `--delete-local`: those are a person's decisions, made
 in a single run.
 
@@ -96,6 +99,33 @@ no error, sync also stops any ticket and removes any partial download that
 no file needs any more (a file deleted, settled as a conflict, or replaced
 remotely with a newer revision). A file larger than the server stores is
 skipped with `larger_than_server_limit` before any piece moves.
+
+## What a run reads
+
+To notice a local change, sync must know each file's bytes. Reading every
+file on every run is safe but slow for a large folder, so on Linux and macOS
+sync keeps a seal on each file it has agreed on, like the seal on a weighed
+parcel: when it reads a file and finds the agreed bytes, it records what
+the kernel says about the file without reading it (size, modification
+time, change time, inode and device) and when the read began. A later run
+that finds the same five values does not read the file again.
+
+- The **change time** moves on every write, and also when a tool sets the
+  modification time back, so a file rewritten with the same size and its
+  old modification time is still read and uploaded.
+- A file whose times lie within **2 seconds** of the read is read again on
+  the next run, even though nothing changed, because some file systems keep
+  times in steps of up to 2 seconds and a second write in the same step
+  would not move them (git treats its index the same way). Once a read
+  begins more than 2 seconds after the last write, the seal holds.
+- A downloaded file is read once on a later run to seal it. A file renamed
+  or replaced by a copy has a new inode, and is read again.
+- `hashed` in each report counts the files that run read; an idle folder
+  reports 0.
+- `--rehash` reads every file, trusting no seal, for example after
+  restoring a folder from a backup tool that rewrote files without changing
+  their times. On Windows and other systems without a change time sync
+  reads every file on every run.
 
 ## Resolve a conflict
 
@@ -144,8 +174,9 @@ atomically after every change, so a stopped run resumes from what actually
 happened. It records the tenant, partner, both folders and, per file, the
 agreed file ID, revision, SHA-256 and size, plus any open conflict, and
 under `uploads` the ticket of each large file still moving (its ID, the
-SHA-256 it carries and the remote revision it replaces, or `new`). It holds
-no credential. It belongs to one tenant, partner and pair of folders; using it
+SHA-256 it carries and the remote revision it replaces, or `new`), and per
+agreed file the seal described in [What a run reads](#what-a-run-reads)
+(`local_stamp`). It holds no credential. It belongs to one tenant, partner and pair of folders; using it
 for another pair is refused. Use `--state-file` to keep it elsewhere. Names
 beginning with `.freightctl-sync` and temporary `.freightctl-part-…` files are
 never synced; the `.freightctl-part-…` names are sync's own partial
@@ -183,8 +214,11 @@ process ends, even after a crash, so nothing stale is left to clean up.
   spelling and the next run syncs it as usual. A local file whose name
   clashes with a different remote one is not uploaded as a second
   spelling.
-- Every local file is hashed on every run, so a run over large folders reads
-  all their bytes.
+- A run reads the bytes of every local file that is new, changed or not yet
+  sealed, so a first run over a large folder reads all of it; later runs on
+  Linux and macOS read only what changed. A file system that does not move
+  the change time on a write would hide changes from the seal: use
+  `--rehash` there.
 - A download is checked against the server's size, SHA-256 and revision ID
   before it is placed. An upload is read back by path and must name the file
   the server accepted.
@@ -240,8 +274,19 @@ removed; and a 9 MiB file on an 8 MiB server is skipped with
 unused ones, never removing unused partial downloads, never resuming a
 partial download, or sending large files in one request each fails it.
 
+`TestSyncReadsOnlyLocalFilesThatChanged` (Linux and macOS) counts the files
+each run reads against a real HTTPS server on PostgreSQL and custody: 12 on
+the first run and 0 when nothing changed; 1 for a file rewritten with the
+same size and its modification time set back, which is uploaded; 2 for a
+touched file and a file replaced by an identical copy, with nothing sent;
+1 for a file written just before a read, read again on the next run inside
+the 2-second window; 1 for a file just downloaded; and every file with
+`--rehash`. Ignoring the change time (the rewrite is then missed and never
+uploaded), dropping the window, never trusting a seal, or not saving seals
+when nothing else changed each fails it.
+
 Not yet done: noticing changes the moment they happen (the watcher looks at
-its interval, and every run hashes every local file), a browser view,
+its interval, and every run checks every file's seal), a browser view,
 removing emptied folders after an approved deletion, resuming a file of
 4 MiB or less part way (it is sent again whole), and a side-by-side
 comparison with a licensed GoAnywhere GoDrive installation. The final "local file still holds
