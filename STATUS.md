@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1034](docs/qualification/evidence/F1034-native-as2-certless-receipt-regression.json)
+corrects the stock OpenSSL receipt test's stale certificate-free assertion
+after F1028. The pinned verifier accepts that signed CMS and refuses a
+changed report without output. The exact native AS2 CI command now passes
+locally with race detection under OpenSSL 3; the receipt test also passes
+under OpenSSL 4. The original Linux jobs remain red and need terminal log
+inspection and native replay.
+
 [F1033](docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json)
 extends the real executable exchange journey across stock MCP. After a
 committed HTTPS offer reply is lost and the daemon is killed, agent A's

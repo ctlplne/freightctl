@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "F1034",
+  "observed_at": "2026-12-21",
+  "source_commit": "237ee49f",
+  "qualification_claim": false,
+  "scope": "Repair the native stock OpenSSL AS2 receipt test after F1028 deliberately allowed certificate-free CMS signed by the configured pinned peer. No verifier or AS2 production behavior changed.",
+  "ci_first_failure": {
+    "source_commit": "bfa29c6f289873e8095f2f2876f799187398b0be",
+    "run_id": 50737067317,
+    "arm64_job_id": 156563589827,
+    "x86_64_job_id": 156563590035,
+    "step": "Independent OpenSSL signed receipt and encrypted AS2 entity verification",
+    "observed": "Both job steps finished failed while their parent jobs were still in progress. The exact step command reproduced a failure locally: TestNativeAS2MDNVerification still expected OpenSSL cms -sign -nocerts to be rejected, despite F1028's pinned-certificate acceptance. The independent encrypted-message test passed. The original CI job logs were unavailable before the jobs became terminal; the exact remote failure line remains to be checked then."
+  },
+  "change": "The stock OpenSSL -nocerts fixture now requires a processed receipt bound to the original signed report SHA-256 and content MIC. Changing the report while keeping that certificate-free signature must still produce no verified output. The refusal helper names its fixture files on failure. Existing changed-report, wrong-signer, wrong-pin, embedded-content and unsigned-attribute refusals remain.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; stock Homebrew OpenSSL 3.6.5 and 4.1.1; inference off",
+    "red": "The unchanged exact native CI command failed on the stale certificate-free assertion with OpenSSL 3.6.5. OpenSSL 4.1.1 reproduced it. After adding a diagnostic filename, it identified the final report.mime/signature.der fixture rather than the earlier changed-report fixture.",
+    "green": "The exact native CI AS2 command passed both receipt and encrypted-message tests with -race under OpenSSL 3.6.5. The focused receipt test also passed under OpenSSL 4.1.1. TestAS2ReceiptCMSWithoutEmbeddedCertificateUsesPinnedPeer passed, as did affected tagged vet, gofmt and git diff --check.",
+    "protected_logs": [
+      {
+        "path": ".private/F1034-as2-openssl3-native-race.log",
+        "sha256": "44e90491b358c056312bd443c0bb0c32ee745144be609dd2300bb450507e00de",
+        "bytes": 873,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1034-as2-openssl3-diagnostic-red.log",
+        "sha256": "295a02d1828e42ef45ebdcede1897c668957c85d914c02a5225cfc955735b390",
+        "bytes": 340,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1034-as2-openssl3-native-green.log",
+        "sha256": "1a0e6f78b90df18ed39aeaf4fa172133095695886954837a416acc580dff79f3",
+        "bytes": 907,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1034-as2-openssl4-native-red.log",
+        "sha256": "b9c9e19d9c68b4537424e863de99f14c47c732c7f94a35335cf1c0a9ccdf678c",
+        "bytes": 345,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1034-as2-openssl4-native-green.log",
+        "sha256": "5349a85f670b4436d19f29395913ac760aa1963a360df374301bc453b36813a7",
+        "bytes": 57,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1034-as2-certless-unit.log",
+        "sha256": "c31238fdf4ca656cc680790b704f9eb187178596aff5d21a2f83621a80dd19f5",
+        "bytes": 58,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1034-as2-affected-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "mode": "0600"
+      }
+    ]
+  },
+  "remaining": "The original native Linux jobs remain failed in history and still need terminal log inspection for this security-relevant step, followed by a later source replay. Other failed steps, stock AS2 duplicate-contract mismatch, full inbound/outbound journeys and complete protocol qualification remain open."
+}

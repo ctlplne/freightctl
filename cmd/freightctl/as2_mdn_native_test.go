@@ -233,7 +233,7 @@ func TestNativeAS2MDNVerification(t *testing.T) {
 	refused := func(path, signature string) {
 		t.Helper()
 		if out, err := verify(path, signature); err == nil || out != "" {
-			t.Fatal("untrusted report produced verified receipt output")
+			t.Fatalf("untrusted report produced verified receipt output for %s and %s", filepath.Base(path), filepath.Base(signature))
 		}
 	}
 	refused(writePrivate("changed.mime", strings.Replace(report, "Received by", "Refused by", 1)), signature)
@@ -272,7 +272,20 @@ func TestNativeAS2MDNVerification(t *testing.T) {
 	path, signature = signed(report, "sha256", "-noattr")
 	refused(path, signature)
 	path, signature = signed(report, "sha256", "-nocerts")
-	refused(path, signature)
+	if out, err := verify(path, signature); err != nil {
+		t.Fatalf("stock certificate-free CMS receipt did not verify against the pinned peer: %v", err)
+	} else {
+		var certless struct {
+			Disposition  string `json:"disposition"`
+			ReportSHA256 string `json:"signed_report_sha256"`
+			ContentMIC   string `json:"content_mic_sha256"`
+		}
+		if json.Unmarshal([]byte(out), &certless) != nil || certless.Disposition != "processed" ||
+			certless.ReportSHA256 != secure.Digest([]byte(report)) || certless.ContentMIC != expectation["content_mic_sha256"] {
+			t.Fatal("stock certificate-free CMS receipt lost the signed report or original message binding")
+		}
+	}
+	refused(writePrivate("changed-certless.mime", strings.Replace(report, "Received by", "Refused by", 1)), signature)
 
 	const dispositionProfile = "as2-signed-disposition-sha256-v1"
 	type observedDisposition struct {
