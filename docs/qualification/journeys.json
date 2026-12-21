@@ -57,7 +57,8 @@
         "docs/qualification/evidence/F024-signed-scanned-exchange.json",
         "docs/qualification/evidence/F025-file-rechecks.json",
         "docs/qualification/evidence/F026-governed-real-rescans.json",
-        "docs/qualification/evidence/F036-outbound-dispatch-approvals.json"
+        "docs/qualification/evidence/F036-outbound-dispatch-approvals.json",
+        "docs/qualification/evidence/F1042-stock-curl-collection-overwrite.json"
       ],
       "failures": [],
       "limits": [

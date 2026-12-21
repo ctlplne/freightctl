@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1042](docs/qualification/evidence/F1042-stock-curl-collection-overwrite.json)
+adds a real stock curl WebDAV collection overwrite journey for full COPY,
+shallow COPY and MOVE. Exact source and destination revisions gate each
+command; the whole old target disappears without a merge, while old file
+custody and the original private receipt remain. The first shallow test
+assertion incorrectly expected a copied child and is retained; corrected
+ordinary and race runs pass. Native Linux and full C-WEBDAV/J02 proof remain due.
+
 [F1041](docs/qualification/evidence/F1041-native-held-recipient-revocation.json)
 extends that native held journey through a second notice for the released
 revision. B sees it in a live stock MCP session; removing B's read grant
