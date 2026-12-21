@@ -107,7 +107,8 @@
         "docs/qualification/evidence/F944-run-state-filter.json",
         "docs/qualification/evidence/F958-cancel-from-runs.json",
         "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json",
-        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json"
+        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
+        "docs/qualification/evidence/F1021-native-browser-as2-replay.json"
       ],
       "failures": [],
       "limits": [
@@ -133,7 +134,8 @@
         "F944: one's own workflow runs can be listed by state on the CLI, HTTPS, MCP and in the browser.",
         "F958: a run can be cancelled from the browser's Runs list after a review, with the ordinary cancel; work still happens in the run's own view.",
         "F1019: a stock MCP agent queues, cancels and restore-releases direct outbound deliveries through the same PostgreSQL command and receipt as HTTPS and CLI. It sends no bytes in these calls. Local authority and cross-surface replay pass; native CI, stock receiver outcome and complete J03 remain open.",
-        "F1020: the stock MCP agent can queue one contracted AS2 replay, HTTPS and CLI recover its keyed receipt, and the original full OpenSSL receiver fixture settles a saved signed MDN after one new fenced POST. The browser control has type and contract checks, not a native browser replay walk; stock AS2 application interoperability, native CI and complete J03 remain open."
+        "F1020: the stock MCP agent can queue one contracted AS2 replay, HTTPS and CLI recover its keyed receipt, and the original full OpenSSL receiver fixture settles a saved signed MDN after one new fenced POST. The browser control has type and contract checks, not a native browser replay walk; stock AS2 application interoperability, native CI and complete J03 remain open.",
+        "F1021: a native Chromium session reviews an ambiguous contracted AS2 delivery, recovers its lost command reply under the same key, and the worker settles one new fenced POST on the receiver fixture's saved signed MDN. No page error, external egress or WCAG 2.2 AA violation was found. Stock AS2 application retry, native CI, independent adoption and complete J03 remain open."
       ]
     },
     {

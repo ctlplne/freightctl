@@ -591,7 +591,8 @@
         "docs/qualification/evidence/F937-lost-connection-every-way.json",
         "docs/qualification/evidence/F944-run-state-filter.json",
         "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json",
-        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json"
+        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
+        "docs/qualification/evidence/F1021-native-browser-as2-replay.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -677,7 +678,8 @@
         "F937: a lost PostgreSQL connection is reported as database_unavailable (and the CLI's lost-connection explanation) whichever way pgx surfaces it: every database socket marks its errors.",
         "F944: the workflow run list filters by state on every surface.",
         "F1019: stock MCP agents queue, cancel and restore-release exact direct deliveries through the ordinary PostgreSQL command and private receipt. Limited authority and stale revisions refuse; HTTPS recovers each original agent key. No worker contacted a receiver in this control proof; native CI and complete J03 remain open.",
-        "F1020: a stock MCP agent queues a contracted AS2 replay under the ordinary delivery command; HTTPS and CLI recover its original key, and the worker settles one fenced POST with the receiver fixture's saved signed receipt. The browser presents the reviewed decision; native browser and stock AS2 application retry proof remain due."
+        "F1020: a stock MCP agent queues a contracted AS2 replay under the ordinary delivery command; HTTPS and CLI recover its original key, and the worker settles one fenced POST with the receiver fixture's saved signed receipt. The browser presents the reviewed decision; native browser and stock AS2 application retry proof remain due.",
+        "F1021: native Chromium reviews the exact ambiguous AS2 delivery, loses its first command reply, retries with the same key and queues one replay without another receiver contact. The ordinary worker settles one new fenced POST on the original signed receipt. Stock AS2 application and multi-host recovery remain due."
       ]
     },
     {
@@ -1699,7 +1701,8 @@
         "docs/qualification/evidence/F966-serve-certificate-reload.json",
         "docs/qualification/evidence/F967-listener-certificate-reload.json",
         "docs/qualification/evidence/F969-oftp2-certificate-reload.json",
-        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json"
+        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
+        "docs/qualification/evidence/F1021-native-browser-as2-replay.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1990,7 +1993,8 @@
         "F966: serve (and the AS2/AS4 listeners) reload their TLS certificate on SIGHUP without dropping open downloads; unusable replacements are refused and logged. FTPS, SMTPS, OFTP2 and PeSIT listeners still need a restart.",
         "F967: the FTPS, SMTPS, OFTP2 and PeSIT listeners also reload their TLS certificate on SIGHUP; an FTPS session keeps its certificate for its data connections. OFTP2 lacks its own process test.",
         "F969: serve-oftp2's SIGHUP certificate renewal proven with the real listener and stock openssl s_client.",
-        "F1020: a dropped synchronous AS2 reply becomes one worker replay only under the bound exact-duplicate receiver contract. MCP queues, HTTPS and CLI replay the command receipt; the independent OpenSSL fixture returns its saved signed MDN. Uncontracted and expired cases refuse, and a second lost reply remains ambiguous. Stock AS2 application and native CI proof remain due."
+        "F1020: a dropped synchronous AS2 reply becomes one worker replay only under the bound exact-duplicate receiver contract. MCP queues, HTTPS and CLI replay the command receipt; the independent OpenSSL fixture returns its saved signed MDN. Uncontracted and expired cases refuse, and a second lost reply remains ambiguous. Stock AS2 application and native CI proof remain due.",
+        "F1021: the browser's contracted AS2 replay confirmation binds the exact delivery digest and cutoff. A lost browser response recovers the keyed PostgreSQL transition; the worker sends the original sealed envelope and the receiver fixture returns its original signed MDN. Stock AS2 application interoperability and native CI remain due."
       ],
       "current_item": {
         "id": "F425",
@@ -3000,7 +3004,8 @@
         "docs/qualification/evidence/F941-estate-incoming-evidence.json",
         "docs/qualification/evidence/F956-agent-workflow-rollback.json",
         "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json",
-        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json"
+        "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
+        "docs/qualification/evidence/F1021-native-browser-as2-replay.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3235,7 +3240,8 @@
         "F941: a recipient's evidence of its live incoming exchanges moves with the estate (estate-exchange-evidence-export --evidence-direction incoming).",
         "F956: agents propose workflow rollbacks through MCP with the same service, approval outside tools.",
         "F1019: direct outbound delivery approve, cancel and restore-release are available to a stock MCP agent with the same live management and source checks as HTTPS and CLI. Exact hash, revision and key bind the decision; cross-surface replay is one original receipt. Worker contact and independent adoption are not claimed.",
-        "F1020: an MCP agent queues the exact contracted AS2 retry with live delivery authority and hash, revision and key binding. The agent gets only redacted state, and HTTPS/CLI recover the same command receipt. The worker uses the original sealed request; independent operator and full AX07/J03 proof remain open."
+        "F1020: an MCP agent queues the exact contracted AS2 retry with live delivery authority and hash, revision and key binding. The agent gets only redacted state, and HTTPS/CLI recover the same command receipt. The worker uses the original sealed request; independent operator and full AX07/J03 proof remain open.",
+        "F1021: a person can review the same contracted AS2 retry through Chromium that a scoped MCP agent can queue. The browser reuses its key after a lost reply and displays the updated state without private key paths. Independent operator use and complete AX07/J03 remain open."
       ],
       "current_item": {
         "id": "F425",

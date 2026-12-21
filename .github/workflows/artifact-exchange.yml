@@ -23,6 +23,7 @@ on:
       - "scripts/browser-native-wire.mjs"
       - "scripts/test-browser-native-wire.mjs"
       - "scripts/browser-pinned-https.mjs"
+      - "scripts/as2-retry-browser.mjs"
       - ".github/workflows/artifact-exchange.yml"
   pull_request:
     paths:
@@ -45,6 +46,7 @@ on:
       - "scripts/browser-native-wire.mjs"
       - "scripts/test-browser-native-wire.mjs"
       - "scripts/browser-pinned-https.mjs"
+      - "scripts/as2-retry-browser.mjs"
       - ".github/workflows/artifact-exchange.yml"
   workflow_dispatch:
 
@@ -99,3 +101,9 @@ jobs:
         run: |
           sh scripts/go.sh test -p 1 -race -timeout=120s -tags=integration,exchangebrowser -count=1 -v \
             -run '^TestExchangeIntegrityNativeBrowserVerifiesSavedBytesAndRecoversReport$' ./internal/api
+      - name: Contracted AS2 replay from a native browser after a lost reply
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.postgres.outcome == 'success' }}
+        run: |
+          umask 077
+          sh scripts/go.sh test -p 1 -race -timeout=180s -tags=integration,cmspeer -count=1 -v \
+            -run '^TestNativeAS2BrowserReplay$' ./cmd/freightctl

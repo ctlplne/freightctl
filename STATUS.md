@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1021](docs/qualification/evidence/F1021-native-browser-as2-replay.json)
+adds a native Chromium walk of the contracted AS2 retry. The owner inspects
+the exact ambiguous delivery and confirms its replay contract; after the
+browser loses the success reply, it retries with the same key and displays
+the queued state. The worker sends the original sealed request once under a
+new fence and receives the first contact's saved signed receipt. The local
+browser, PostgreSQL, receiver and accessibility checks pass. Native CI,
+stock AS2 application retry and independent use remain due.
+
 [F1020](docs/qualification/evidence/F1020-as2-replay-across-surfaces.json)
 opens the existing contracted AS2 replay decision to HTTPS, a scoped MCP
 agent and the browser's reviewed delivery control. A stock MCP client queues

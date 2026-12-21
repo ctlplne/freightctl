@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F1021",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "R004, R008, R016, AX07 and the AS2 recovery portion of J03: a native browser reviews and queues one contracted replay after a lost signed reply, then the ordinary worker obtains the saved receipt.",
+  "first_failures": [
+    "The first browser run stopped before launch because Playwright was not pointed at this task's installed Chromium cache. The test now uses the task-owned cache on macOS, while native CI selects its installed Chrome channel.",
+    "The next run reached the browser decision but Playwright's Node route.fetch rejected the loopback server's self-signed TLS certificate. The browser harness now forwards the intercepted request with Node HTTPS pinned to that exact certificate, keeping certificate validation on. It emits only a short error instead of request headers on failure."
+  ],
+  "mechanism": "A separate Playwright Chromium process signs in with the owner's scoped credential file, opens the exact ambiguous AS2 delivery and confirms the browser's contracted replay review. Its test relay sends the POST to the same loopback HTTPS server with the exact server certificate as its trust root. It drops the first success reply after PostgreSQL commits the command, then returns the second answer. The browser reuses its first request key and body. The ordinary CLI recovers the same command receipt, then its worker sends the original sealed envelope under a new fence. The independent OpenSSL receiver fixture returns the signed receipt it saved from the first contact.",
+  "focused_green": {
+    "environment": "macOS arm64; task-owned Chromium headless shell cache; task-owned PostgreSQL 16.15 and custody; loopback TLS browser control and AS2 receiver fixture; independent OpenSSL signed MDN tooling; inference off.",
+    "command": "PLAYWRIGHT_BROWSERS_PATH=<task browser cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags=integration,cmspeer ./cmd/freightctl -run '^TestNativeAS2BrowserReplay$' -count=1 -v",
+    "observed": "The dialog named the exact delivery, definition digest, uncertain receiver outcome and replay cutoff without exposing private key paths. The first browser POST committed state retry, its success reply was dropped, and the second POST used the same key and body and returned replayed=true. The browser then showed state retry. PostgreSQL and the receiver fixture showed no extra contact before worker execution. The worker made exactly one new fenced POST; the final estate export contained one delivery receipt and one signed AS2 MDN. No browser page error or external origin request occurred; axe-core reported zero WCAG 2.2 AA violations.",
+    "static": "The exact native browser case also passed with Go race detection (-p 1 -race). The native CI workflow parses, JavaScript syntax and affected Go vet pass. The original 14-case AS2 journey remains the F1020 proof; this separate browser case does not change its case list.",
+    "protected_logs": [
+      {"path": ".private/F1021-browser-third.log", "sha256": "3265cb5bf63754011be079be0aeab08c2d1de1350edbadf0f1d30cffd5b00552", "bytes": 444, "mode": "0600"},
+      {"path": ".private/F1021-browser-race.log", "sha256": "92bde68ef11e48f114a8b1c47064da9dbbfbd358ad2ab3922c050d2fad74a444", "bytes": 447, "mode": "0600"}
+    ]
+  },
+  "native_ci": "The Native artifact receive browser workflow now has a separate focused Go race step with real PostgreSQL and the stock Chrome channel. It has no run yet because the prior push's required Windows/macOS run remains in progress; no new source push was made.",
+  "remaining": "This is an assisted local browser and receiver-fixture proof. It does not establish retry interoperability with a stock AS2 application, independent operator adoption, complete J03/AX07, native CI, all 83 whole parity rows, twelve full journeys, AX01-AX08 or release readiness."
+}

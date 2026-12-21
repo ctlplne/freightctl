@@ -67,6 +67,10 @@ func TestNativeAS2HTTPDelivery(t *testing.T) {
 		"async", "async-warning", "async-error", "async-failure", "contracted-replay", "contracted-replay-lost-twice", "contracted-replay-expired"})
 }
 
+func TestNativeAS2BrowserReplay(t *testing.T) {
+	testNativeAS2HTTPDelivery(t, []string{"contracted-replay-browser"})
+}
+
 func TestNativeAS2OutboundReceiptRollover(t *testing.T) {
 	testNativeAS2HTTPDelivery(t, []string{"rollover-successor-sync", "rollover-previous-sync", "rollover-successor-early", "rollover-previous-expired",
 		"async-rollover", "contracted-replay-rollover"})
@@ -700,7 +704,48 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 					return
 				}
 				var queued delivery.Result
-				if kind == "contracted-replay" {
+				if kind == "contracted-replay-browser" {
+					certificate := filepath.Join(dir, "control-certificate.pem")
+					if err := os.WriteFile(certificate, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: control.Certificate().Raw}), 0600); err != nil {
+						t.Fatal(err)
+					}
+					root, err := filepath.Abs("../..")
+					if err != nil {
+						t.Fatal(err)
+					}
+					output := filepath.Join(dir, "as2-retry-browser-result.json")
+					config := requestPath(t, "as2-retry-browser-config", map[string]any{
+						"root": root, "url": control.URL, "certificate": certificate, "token": owner,
+						"tenant": scope.Tenant, "partner": scope.Partner, "delivery_id": d.ID,
+						"definition_hash": d.DefinitionHash, "expected_revision": worked.Revision,
+						"private_directory": dir, "output": output,
+					})
+					browser := exec.CommandContext(ctx, "node", filepath.Join(root, "scripts/as2-retry-browser.mjs"), config)
+					browser.Dir = root
+					if trace, err := browser.CombinedOutput(); err != nil {
+						t.Fatalf("native browser did not recover the AS2 retry decision: %v\n%s", err, trace)
+					}
+					var result struct {
+						State                   string `json:"state"`
+						DeliveryID              string `json:"delivery_id"`
+						Revision                int64  `json:"revision"`
+						RequestKey              string `json:"request_key"`
+						LostReplyRecovered      bool   `json:"lost_reply_recovered"`
+						AccessibilityViolations int    `json:"accessibility_violations"`
+						ExternalEgress          int    `json:"external_egress"`
+						PageErrors              int    `json:"page_errors"`
+					}
+					wire, err := os.ReadFile(output)
+					if err != nil || json.Unmarshal(wire, &result) != nil || result.State != "passed" || result.DeliveryID != d.ID ||
+						result.Revision != worked.Revision+1 || !result.LostReplyRecovered || result.AccessibilityViolations != 0 || result.ExternalEgress != 0 || result.PageErrors != 0 || posts.Load() != start+1 {
+						t.Fatalf("browser result did not bind the exact replay without contact: %v %s", err, wire)
+					}
+					command[len(command)-1] = result.RequestKey
+					queued.Delivery, err = service.Status(ctx, scope, d.ID)
+					if err != nil || queued.Delivery.State != "retry" {
+						t.Fatal("browser failed to queue the exact delivery", err)
+					}
+				} else if kind == "contracted-replay" {
 					proof, err := secure.ReadSecret(owner, 64)
 					if err != nil {
 						t.Fatal(err)
