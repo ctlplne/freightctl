@@ -9,9 +9,12 @@
 // member who invites a guest and later shares and recalls, the guest, and an
 // outside recipient with no account at all.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
+import { closeSync, openSync } from "node:fs";
 import { lstat, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createConnection } from "node:net";
 
 process.umask(0o077);
 const require = createRequire(import.meta.url);
@@ -51,6 +54,8 @@ const summary = {
   confined: false,
   revoked_signed_out: false,
   browser_crashed: false,
+  server_crashed: false,
+  server_pids: [],
   accessibility: 0,
   external_requests: 0,
 };
@@ -112,7 +117,52 @@ async function json(page, path) {
 
 let browser;
 let browserServer;
+let serverProcess;
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    serverProcess?.kill("SIGKILL");
+    process.exit(128 + (signal === "SIGINT" ? 2 : 15));
+  });
+}
+function portOpen() {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host: "127.0.0.1", port: Number(origin.port) });
+    socket.setTimeout(500);
+    socket.once("connect", () => { socket.destroy(); resolve(true); });
+    socket.once("error", () => resolve(false));
+    socket.once("timeout", () => { socket.destroy(); resolve(false); });
+  });
+}
+async function startServer() {
+  const spec = config.server;
+  const fd = openSync(config.private + "/server-" + summary.server_pids.length + ".log", "wx", 0o600);
+  serverProcess = spawn(spec.binary, ["serve", "--dsn-file", spec.runtime, "--storage", spec.storage,
+    "--listen", origin.host, "--cert", spec.cert, "--key", spec.key,
+    "--max-file-bytes", String(config.max_file_bytes), "--max-stored-bytes", String(128 << 20),
+    "--namespace-max-entries", "1000", "--browser-session-seconds", "600", "--log-format", "off"],
+    { stdio: ["ignore", fd, fd] });
+  closeSync(fd);
+  assert.ok(serverProcess.pid > 0, "freightctl serve did not start");
+  summary.server_pids.push(serverProcess.pid);
+  for (let i = 0; i < 300; i++) {
+    if (serverProcess.exitCode !== null || serverProcess.signalCode !== null) throw new Error("freightctl serve exited before it listened");
+    if (await portOpen()) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error("freightctl serve did not listen on its loopback address");
+}
+async function killServer() {
+  if (!serverProcess) return;
+  const child = serverProcess;
+  if (child.exitCode === null && child.signalCode === null) {
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    assert.ok(child.kill("SIGKILL"), "cannot kill freightctl serve");
+    await within(exited, 5000, "freightctl serve exit");
+  }
+  serverProcess = undefined;
+}
 try {
+  if (config.crash_server) await startServer();
   const channel = process.env.FREIGHTCTL_BROWSER_CHANNEL;
   assert.ok(channel === undefined || channel === "chrome");
   const launchOptions = {
@@ -247,6 +297,20 @@ try {
     pages.guest = guest;
     pages.staff = staff;
     summary.browser_crashed = true;
+  } else if (config.crash_server) {
+    summary.phase = "guest-server-crashes";
+    await killServer();
+    release();
+    await startServer();
+    assert.notEqual(summary.server_pids[0], summary.server_pids[1]);
+    // A new process has fresh browser-session keys. Sign in again; the
+    // resumable upload ticket and staged bytes come from durable storage.
+    guest = await signIn(browser, config.guest_credential);
+    staff = await signIn(browser, config.staff_credential);
+    guests = staff.getByRole("region", { name: "Guest accounts" });
+    pages.guest = guest;
+    pages.staff = staff;
+    summary.server_crashed = true;
   } else {
     release();
     await guest.getByRole("alert").filter({ hasText: "The connection was interrupted" }).waitFor();
@@ -261,8 +325,8 @@ try {
   summary.upload_id = upload.id;
   summary.interrupted_at = upload.committed_offset;
   summary.upload_size = upload.expected_size;
-  await accessible(guest, config.crash_browser ? "guest after a new browser signed in" : "guest after the connection was cut");
-  if (!config.crash_browser) await guest.reload();
+  await accessible(guest, config.crash_browser || config.crash_server ? "guest after recovery sign-in" : "guest after the connection was cut");
+  if (!config.crash_browser && !config.crash_server) await guest.reload();
   await guest.getByRole("heading", { name: "Files", exact: true }).waitFor();
   await guest.getByRole("button", { name: "Uploads", exact: true }).click();
   const row = guest.getByRole("row").filter({ hasText: upload.id });
@@ -380,5 +444,6 @@ try {
 } finally {
   if (browserServer) await browserServer.close();
   else await browser?.close();
+  await killServer();
   await writeFile(config.result, JSON.stringify(summary) + "\n", { mode: 0o600 });
 }

@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -32,17 +34,23 @@ import (
 // recorded, recalls the link and revokes the guest. The database must agree
 // with every screen.
 func TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked(t *testing.T) {
-	runJ04Browser(t, false)
+	runJ04Browser(t, false, false)
 }
 
 // The same full journey kills Chromium while the guest has a second upload
 // chunk pending, then signs in from a new browser process to finish the ticket.
 func TestJ04GuestUploadRecoversAfterBrowserCrash(t *testing.T) {
-	runJ04Browser(t, true)
+	runJ04Browser(t, true, false)
 }
 
-func runJ04Browser(t *testing.T, crashBrowser bool) {
-	service, scope, _, _ := browserAPI(t, 10*time.Minute)
+// Kill the actual HTTPS process after the first durable chunk, then let a
+// new process use the same PostgreSQL journal and custody directory.
+func TestJ04GuestUploadRecoversAfterServerCrash(t *testing.T) {
+	runJ04Browser(t, false, true)
+}
+
+func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
+	service, scope, _, _, refs := browserAPIWithReferences(t, 10*time.Minute)
 	// The shared fixture admits files up to 8 MiB; a deployment that takes
 	// large files from people configures more, as this one does.
 	service.MaxFile, service.MaxStored = 32<<20, 128<<20
@@ -70,11 +78,31 @@ func runJ04Browser(t *testing.T, crashBrowser bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute}))
-	server.TLS = tlsConfig
-	server.Config.ReadHeaderTimeout = 5 * time.Second
-	server.StartTLS()
-	defer server.Close()
+	var server *httptest.Server
+	origin := ""
+	serverConfig := map[string]any{}
+	if crashServer {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		origin = fmt.Sprintf("https://127.0.0.1:%d", listener.Addr().(*net.TCPAddr).Port)
+		listener.Close()
+		binary := filepath.Join(private, "freightctl")
+		build := exec.CommandContext(ctx, "sh", "scripts/go.sh", "build", "-trimpath", "-o", binary, "./cmd/freightctl")
+		build.Dir = "../.."
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("build server: %v: %s", err, out)
+		}
+		serverConfig = map[string]any{"binary": binary, "runtime": refs.Runtime, "storage": refs.Storage, "cert": certFile, "key": keyFile}
+	} else {
+		server = httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute}))
+		server.TLS = tlsConfig
+		server.Config.ReadHeaderTimeout = 5 * time.Second
+		server.StartTLS()
+		defer server.Close()
+		origin = server.URL
+	}
 
 	account := func(name string, permissions ...string) (string, string) {
 		t.Helper()
@@ -135,11 +163,11 @@ func runJ04Browser(t *testing.T, crashBrowser bool) {
 		t.Fatal(err)
 	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
-	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
+	wire, _ := json.Marshal(map[string]any{"origin": origin, "certificate_der": base64.StdEncoding.EncodeToString(tlsConfig.Certificates[0].Certificate[0]), "server": serverConfig,
 		"tenant": scope.Tenant, "partner": scope.Partner, "manager_credential": managerCredential, "staff_credential": staffCredential,
 		"staff_id": staffID, "private": private, "guest_credential": filepath.Join(private, "guest.credential"), "result": result,
-		"crash_browser": crashBrowser,
-		"visible_name":  "statement.csv", "outside_name": "payroll.csv",
+		"crash_browser": crashBrowser, "crash_server": crashServer,
+		"visible_name": "statement.csv", "outside_name": "payroll.csv",
 		"large":     map[string]any{"path": largePath, "name": "handover.bin", "size": len(large), "sha256": largeSHA},
 		"oversized": map[string]any{"path": oversizedPath, "size": service.MaxFile + 1<<20}, "max_file_bytes": service.MaxFile})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
@@ -174,17 +202,22 @@ func runJ04Browser(t *testing.T, crashBrowser bool) {
 		Axe         int      `json:"accessibility"`
 		External    int      `json:"external_requests"`
 		Crashed     bool     `json:"browser_crashed"`
+		ServerCrash bool     `json:"server_crashed"`
+		ServerPIDs  []int    `json:"server_pids"`
 	}
 	raw, _ := os.ReadFile(result)
 	decodeErr := json.Unmarshal(raw, &observed)
 	wantRefusals := "file_too_large,upload_connection_cut,share_recalled,guest_revoked_sign_in"
-	if crashBrowser {
+	if crashBrowser || crashServer {
 		wantRefusals = "file_too_large,share_recalled,guest_revoked_sign_in"
 	}
 	if runErr != nil || len(raw) > 4096 || decodeErr != nil || observed.Phase != "complete" || observed.Browser == "" || observed.Downloads != 1 ||
-		!observed.Confined || !observed.SignedOut || observed.Axe != 6 || observed.External != 0 || observed.Crashed != crashBrowser || strings.Join(observed.Refusals, ",") != wantRefusals ||
+		!observed.Confined || !observed.SignedOut || observed.Axe != 6 || observed.External != 0 || observed.Crashed != crashBrowser || observed.ServerCrash != crashServer || strings.Join(observed.Refusals, ",") != wantRefusals ||
 		observed.UploadSize != int64(len(large)) || observed.Interrupted <= 0 || observed.Interrupted >= observed.UploadSize {
 		t.Fatalf("native J04 browser walk failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
+	}
+	if crashServer && (len(observed.ServerPIDs) != 2 || observed.ServerPIDs[0] <= 0 || observed.ServerPIDs[0] == observed.ServerPIDs[1]) {
+		t.Fatalf("server process was not replaced: %v", observed.ServerPIDs)
 	}
 
 	// Read through the non-owner runtime role with row-level security on:
@@ -287,6 +320,9 @@ func runJ04Browser(t *testing.T, crashBrowser bool) {
 	interruption := "connection cut, then page reload"
 	if crashBrowser {
 		interruption = "Chromium process killed, then fresh browser sign-in"
+	}
+	if crashServer {
+		interruption = "HTTPS process killed, then fresh process on the same PostgreSQL and custody"
 	}
 	t.Logf("sandboxed %s, Node %s, %.1f s: guest invited and redeemed; %d-byte upload interrupted by %s at %d and resumed from that position in %d chunks; staff shared the exact revision; a recipient with no account downloaded it; retrieval recorded; link recalled and the recipient refused; guest revoked; %d axe checks",
 		observed.Browser, observed.Node, elapsed.Seconds(), len(large), interruption, observed.Interrupted, chunks, observed.Axe)

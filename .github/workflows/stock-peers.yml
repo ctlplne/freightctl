@@ -187,15 +187,15 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
             -run '^TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes$' -v ./internal/api
-      - name: Journey J04 resumes after a cut connection and after Chromium is killed, then shares and revokes
+      - name: Journey J04 resumes after a cut connection, Chromium death or HTTPS server death, then shares and revokes
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
           FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
         run: |
           test "$(uname -m)" = x86_64
-          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=300s -count=1 \
-            -run '^TestJ04(InvitedGuestUploadsResumesSharesAndIsRevoked|GuestUploadRecoversAfterBrowserCrash)$' -v ./internal/api
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=600s -count=1 \
+            -run '^TestJ04(InvitedGuestUploadsResumesSharesAndIsRevoked|GuestUploadRecoversAfterBrowserCrash|GuestUploadRecoversAfterServerCrash)$' -v ./internal/api
       - name: Browser watches remote agents, queues and cancels jobs, pauses a recurring drain, rotates an agent to its proposed credential and revokes it
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:

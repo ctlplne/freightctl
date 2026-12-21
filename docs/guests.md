@@ -284,8 +284,18 @@ request.
   server reports the first committed MiB, so the browser sends only the
   missing chunks. The ordinary event journal shows one upload, contiguous
   checkpoints and the exact final SHA-256. The staff member also signs back
-  in before sharing and revoking. The server itself stays running in this
-  proof; a server crash during a guest upload remains to be tested.
+  in before sharing and revoking.
+
+  `TestJ04GuestUploadRecoversAfterServerCrash` starts a separate
+  `freightctl serve` process on loopback. With the guest's second chunk
+  pending, it kills that process and starts a different PID on the same
+  PostgreSQL database, custody directory, address and TLS identity. The
+  guest and staff sign in again because browser session keys belong to the
+  old process. The guest finds the same ticket at the first committed MiB
+  and sends only the missing chunks. The complete share, retrieval, recall
+  and revocation journey still passes. This covers a process death between
+  committed chunks; a partial chunk already received by a dying server
+  remains a separate fault case.
 
 Not yet done:
 

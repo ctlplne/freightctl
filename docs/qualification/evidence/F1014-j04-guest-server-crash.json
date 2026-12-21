@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F1014",
+  "observed_at": "2026-12-21",
+  "base_candidate": "34b6f2af522a55e08b2fee168f1c18a4cc6da1c3",
+  "qualification_claim": false,
+  "scope": "J04 and R006: recover an invited guest's browser upload after the HTTPS server process dies, then finish the original share, retrieval, recall and revocation journey.",
+  "first_failure": "The new server-crash test initially failed during manager-delegates with net::ERR_CONNECTION_REFUSED: the browser driver had no separate HTTPS process to restart. The protected Go and browser logs record that first failure.",
+  "contract": "The test builds freightctl from the candidate source and starts a separate serve process on loopback against the fixture's real PostgreSQL database and custody directory. The browser intercepts the second 1 MiB PATCH before server receipt, kills the HTTPS process after the first checkpoint committed, verifies process exit, and starts a different PID with the same address and TLS identity. Guest and staff sign in again because the old browser sessions belonged to the dead process. The guest lists the same durable ticket and resumes from the confirmed offset; the PostgreSQL event journal must contain one upload, contiguous checkpoints, the exact completed bytes and the same downstream share and retrieval outcomes.",
+  "focused_green": {
+    "environment": "macOS arm64; Go 1.27.5; task-owned PostgreSQL 16.15; real on-disk custody and loopback HTTPS; sandboxed Chromium 151.0.7922.34 through Playwright and Node v26.0.0; no inference.",
+    "server_crash_command": "PLAYWRIGHT_BROWSERS_PATH=<task browser cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags='integration sharebrowser' -run '^TestJ04GuestUploadRecoversAfterServerCrash$' -count=1 -v ./internal/api",
+    "observed": "The server-crash walk passed in 20.16 seconds (15.8 seconds in Chromium). Different server PIDs were asserted. The guest resumed at 1,048,576 and completed 25 contiguous checkpoints for 25,165,901 exact bytes. The outside recipient's native download matched SHA-256; PostgreSQL recorded one completed retrieval; recall and guest revocation refused subsequent access. Six axe checks passed and no browser request left the served origin.",
+    "original_journeys": "Both earlier J04 walks passed after the shared driver change: connection-cut reload in 13.92 seconds and killed-Chromium recovery in 30.17 seconds, each with the same byte and custody assertions.",
+    "static": "node --check scripts/j04-browser.mjs, go vet -tags='integration sharebrowser' ./internal/api, offline actionlint v1.7.12 for stock-peers.yml and git diff --check passed.",
+    "protected_logs": [
+      {"path": ".private/F1014-red.log", "sha256": "719306d30474f46ae5f486d952cbd1a4cfa4b194e06acf6a150aa138f1e3ffa7", "bytes": 258, "mode": "0600"},
+      {"path": ".private/F1014-first-browser.log", "sha256": "46b912f34e05bdab4c223ef2fba8ee391b7250c6ce274324d5bf093b34e58a62", "bytes": 189, "mode": "0600"},
+      {"path": ".private/F1014-green.log", "sha256": "abf7175894f625756ec5a3697db7d39c0f6c3509a52f7aa1bed39f0f1402dbc6", "bytes": 625, "mode": "0600"},
+      {"path": ".private/F1014-originals.log", "sha256": "b66649442f209d4d2624e39279bf4823d5564b15cb0a6ebb0146a9534c970e3c", "bytes": 1142, "mode": "0600"}
+    ]
+  },
+  "remaining": "The second PATCH was held before receipt, so this proves server-process death between committed chunks, not a partially received chunk on the dying server. Native Linux CI, a native Windows browser path, the 100 GiB target, licensed incumbent comparison, independent operator adoption and the complete J04 customer journey remain open. The server-crash variant is included in native Linux CI; its result is owed."
+}

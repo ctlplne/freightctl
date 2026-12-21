@@ -156,7 +156,8 @@
         "docs/qualification/evidence/F968-share-download-resume.json",
         "docs/qualification/evidence/F1010-guest-download-ticket-guards.json",
         "docs/qualification/evidence/F1011-browser-guest-download-resume.json",
-        "docs/qualification/evidence/F1013-j04-guest-browser-crash.json"
+        "docs/qualification/evidence/F1013-j04-guest-browser-crash.json",
+        "docs/qualification/evidence/F1014-j04-guest-server-crash.json"
       ],
       "failures": [],
       "limits": [
@@ -173,7 +174,8 @@
         "F968: a cut share download resumes as the same download with stock curl -C -; browser download managers cannot resume yet.",
         "F1010: On shares and package members HEAD no longer records a false completion, and a rejected If-Range leaves the ticket and resume count intact. Verified with stock curl on macOS. Browser resume and native CI remain open.",
         "F1011: native Chromium resumes a cut share and package member through an exact retrieval-bound, five-minute encrypted cookie. Real PostgreSQL records one completed download and one resume; native Linux/Windows and the full J04 outcome remain open.",
-        "F1013: the full J04 walk also passes when Chromium itself is killed with the second guest-upload chunk pending. A new process signs in, finds the same server ticket and sends only the missing chunks. The browser-crash step is in native Linux CI but has no native result yet; server-crash, 100 GiB and independent adoption remain open."
+        "F1013: the full J04 walk also passes when Chromium itself is killed with the second guest-upload chunk pending. A new process signs in, finds the same server ticket and sends only the missing chunks. The browser-crash step is in native Linux CI but has no native result yet; server-crash, 100 GiB and independent adoption remain open.",
+        "F1014: the full J04 walk also passes after killing a separate HTTPS server process between committed guest-upload chunks and starting a different PID on the same PostgreSQL and custody. The guest signs in again, resumes at the first 1 MiB checkpoint and finishes sharing, retrieval, recall and revocation. A partially received second chunk, native Linux CI, 100 GiB, licensed comparison and independent adoption remain open."
       ]
     },
     {

@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1014](docs/qualification/evidence/F1014-j04-guest-server-crash.json)
+kills a separate HTTPS server process with the guest's next upload chunk
+pending. A new server PID uses the same PostgreSQL and custody; the guest
+signs in, reads the saved ticket and sends the missing chunks. The full J04
+share, retrieval, recall and revocation walk and both earlier variants pass
+locally. Native Linux CI and partial-chunk server death remain due.
+
 [F1013](docs/qualification/evidence/F1013-j04-guest-browser-crash.json)
 walks J04 again after killing the real browser process during the guest's
 upload. A fresh process signs in, reads the saved upload ticket from
