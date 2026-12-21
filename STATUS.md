@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1017](docs/qualification/evidence/F1017-browser-reinvite-mail-retry.json)
+proves the browser's retry after a stock mail relay keeps a re-invitation but
+loses its success reply. The same guest stays pending, both withdrawn links
+refuse redemption, and a fresh third email activates the guest. Local
+PostgreSQL and native browser race checks pass. The new Linux CI step and
+independent adoption remain due.
+
 [F1016](docs/qualification/evidence/F1016-pending-guest-reinvitation.json)
 lets an inviter replace a lost link for a guest who has not accepted yet.
 PostgreSQL keeps the guest account and its limits, withdraws the old link,

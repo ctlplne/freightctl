@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,11 +26,13 @@ import (
 // configured domain is offered). The guest opens the link from the spooled
 // email in a fresh browser, types the passcode the inviter passes on
 // separately, saves the credential file and signs in with it. Before that
-// acceptance, the inviter replaces a lost link for the same pending guest;
-// the old link is refused. The inviter then recovers the active guest with
-// an emailed invitation from the Guests table;
-// the guest accepts it from the second email, the new credential signs in
-// and the old one is refused.
+// acceptance, the inviter attempts to replace a lost link for the same
+// pending guest. The relay keeps that email but loses its reply: the browser
+// shows the failure, the guest stays pending and that link is withdrawn.
+// The inviter retries, the guest accepts the third email, and the first
+// and unconfirmed links are refused. The inviter then recovers the active
+// guest with a fourth emailed invitation; the new credential signs in and
+// the old one is refused.
 func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 	service, scope, _, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
@@ -100,7 +103,8 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "guest_credential": filepath.Join(private, "guest.credential"), "guest_credential_2": filepath.Join(private, "guest-recovered.credential"),
-		"spool": filepath.Join(private, "relay", "spool"), "result": result})
+		"spool": filepath.Join(private, "relay", "spool"), "result": result,
+		"fail_mail_arm": filepath.Join(private, "fail-mail-arm"), "fail_mail_ready": filepath.Join(private, "fail-mail-ready")})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +117,29 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 	child.Cancel = func() error { return child.Process.Signal(os.Interrupt) }
 	child.WaitDelay = 5 * time.Second
 	child.Stdout, child.Stderr = log, log
+	armDone := make(chan error, 1)
+	go func() {
+		arm := filepath.Join(private, "fail-mail-arm")
+		ready := filepath.Join(private, "fail-mail-ready")
+		ticker := time.NewTicker(25 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			if _, err := os.Stat(arm); err == nil {
+				relay.loseAt.Store(1)
+				armDone <- os.WriteFile(ready, []byte("armed\n"), 0o600)
+				return
+			} else if !errors.Is(err, os.ErrNotExist) {
+				armDone <- err
+				return
+			}
+			select {
+			case <-ctx.Done():
+				armDone <- ctx.Err()
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 	runErr := child.Run()
 	var observed struct {
 		Phase    string `json:"phase"`
@@ -124,23 +151,28 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 		SignedIn bool   `json:"signed_in"`
 		// Recover is not offered before the guest accepted; the emailed
 		// recovery is sent and accepted, and the old credential refused.
-		RecoverHidden   bool `json:"recover_hidden_while_invited"`
-		ReinviteOffered bool `json:"reinvite_offered"`
-		Reinvited       bool `json:"reinvited"`
-		OldLinkRefused  bool `json:"old_link_refused"`
-		RecoveryMailed  bool `json:"recovery_mailed"`
-		Recovered       bool `json:"recovered"`
-		OldRefused      bool `json:"old_credential_refused"`
-		Axe             int  `json:"accessibility"`
-		External        int  `json:"external_requests"`
+		RecoverHidden       bool `json:"recover_hidden_while_invited"`
+		ReinviteOffered     bool `json:"reinvite_offered"`
+		Reinvited           bool `json:"reinvited"`
+		FailedMailKeptGuest bool `json:"failed_mail_kept_guest"`
+		FailedLinkRefused   bool `json:"failed_link_refused"`
+		OldLinkRefused      bool `json:"old_link_refused"`
+		RecoveryMailed      bool `json:"recovery_mailed"`
+		Recovered           bool `json:"recovered"`
+		OldRefused          bool `json:"old_credential_refused"`
+		Axe                 int  `json:"accessibility"`
+		External            int  `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Offered || !observed.Outside || !observed.Mailed ||
-		observed.Passcode || !observed.ReinviteOffered || !observed.Reinvited || !observed.OldLinkRefused || !observed.Redeemed || !observed.SignedIn || !observed.RecoverHidden || !observed.RecoveryMailed || !observed.Recovered || !observed.OldRefused ||
+		observed.Passcode || !observed.ReinviteOffered || !observed.Reinvited || !observed.FailedMailKeptGuest || !observed.FailedLinkRefused || !observed.OldLinkRefused || !observed.Redeemed || !observed.SignedIn || !observed.RecoverHidden || !observed.RecoveryMailed || !observed.Recovered || !observed.OldRefused ||
 		observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native invitation mail proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	if messages := relay.messages(t); len(messages) != 3 || messages[0].to[0] != "ana@partner.example" || messages[1].to[0] != "ana@partner.example" || messages[2].to[0] != "ana@partner.example" {
+	if err := <-armDone; err != nil || relay.lost.Load() != 1 {
+		t.Fatalf("relay reply loss was not armed and observed: %v, lost %d", err, relay.lost.Load())
+	}
+	if messages := relay.messages(t); len(messages) != 4 || messages[0].to[0] != "ana@partner.example" || messages[1].to[0] != "ana@partner.example" || messages[2].to[0] != "ana@partner.example" || messages[3].to[0] != "ana@partner.example" {
 		t.Fatalf("the relay kept %d messages", len(messages))
 	}
 }

@@ -187,6 +187,18 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
             -run '^TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes$' -v ./internal/api
+      - name: Browser retries a pending guest after the stock mail relay loses its reply
+        if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          test "$(uname -m)" = x86_64
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends nginx libnginx-mod-mail libnginx-mod-stream
+          sudo systemctl stop nginx || true
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser,securemailpeer -timeout=180s -count=1 \
+            -run '^TestGuestInvitationMailNativeBrowser$' -v ./internal/api
       - name: Journey J04 resumes after a cut connection, Chromium death or HTTPS server death, then shares and revokes
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:

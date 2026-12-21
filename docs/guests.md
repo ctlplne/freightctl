@@ -224,10 +224,12 @@ request.
   revoking the new guest, a lost reply on a mailed recovery leaving the
   guest active, and a lost reply on a mailed re-invitation leaving the same
   guest pending; `TestGuestInvitationMailNativeBrowser` (`sharebrowser
-  securemailpeer`) invites from the browser form, re-invites the same pending
-  guest after losing the first link, checks the first link is refused, then
-  accepts the new email in a fresh browser and signs in. The inviter next
-  recovers the active guest from the Recover panel with a third emailed
+  securemailpeer`) invites from the browser form, then re-invites the same
+  pending guest while the relay keeps its email but drops the success reply.
+  The browser shows the failure, keeps the same guest pending and retries with
+  a fresh link. The first and unconfirmed links both refuse redemption. The
+  guest accepts the third email in a fresh browser and signs in. The inviter
+  next recovers the active guest from the Recover panel with a fourth emailed
   invitation. The new credential signs in and the old one is refused.
 
 - `TestGuestAccountsInviteRedeemRecoverRevokeAndDatabaseRefusals` runs on

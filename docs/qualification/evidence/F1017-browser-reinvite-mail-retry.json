@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "F1017",
+  "observed_at": "2026-12-21",
+  "base_candidate": "435e1191",
+  "qualification_claim": false,
+  "scope": "R006, H-GUEST and the invitation portion of J04: a native browser retries re-inviting the same pending guest after the stock mail relay stores a replacement email but loses its success reply.",
+  "mechanism": "The Go fixture waits for the browser to request the next mail failure, then arms the stock relay proxy and acknowledges the browser before it clicks Send new invitation. The relay keeps that email but freightctl does not receive its 250 reply. The browser sees invitation_mail_failed, drops the withdrawn secret, and a new click issues a new keyed invitation for the same guest. Both the original link and the unconfirmed mailed link return the used-or-replaced refusal. The fresh third email activates the guest; a fourth email recovers the active account and its prior credential is refused.",
+  "first_attempt": "The first extended native browser run passed. The proof was then tightened to require the exact withdrawn-link error and visible invited status; the strengthened run and a Go race run also passed. No application defect was found in this extension.",
+  "focused_green": {
+    "environment": "macOS arm64; task-owned PostgreSQL 16.15; loopback HTTPS; stock nginx and Python standard-library SMTP relay; sandboxed native Chromium with Playwright; inference disabled.",
+    "command": "PLAYWRIGHT_BROWSERS_PATH=<task browser cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test [-race] -tags='integration sharebrowser securemailpeer' -run '^TestGuestInvitationMailNativeBrowser$' -count=1 -v ./internal/api",
+    "observed": "First, strengthened and race runs passed on real PostgreSQL. Four messages reached the stock relay, with exactly one swallowed success reply. The browser saw the failed re-invitation, kept the same guest ID and invited status, hid the withdrawn secret, refused both old and unconfirmed links, retried from the pending-guest form, accepted the third link in a new profile, signed in, and later recovered with the fourth link. Four accessibility scans passed and no browser request left the local origin.",
+    "static": "Affected Go vet, browser script syntax, workflow YAML syntax and git diff --check passed.",
+    "protected_logs": [
+      {"path": ".private/F1017-first-browser.log", "sha256": "2990c28e2a3ab02d399016c11bdfefc0ae278de7e74bf8377007818bb900bdf1", "bytes": 162, "mode": "0600"},
+      {"path": ".private/F1017-browser-final.log", "sha256": "47582a146a2af9307e4ac35221f4a7586bde8d983a1cebcc60c839236a36f601", "bytes": 162, "mode": "0600"},
+      {"path": ".private/F1017-browser-race.log", "sha256": "9d0f9086eda21bb9f59f8db315e90eaa310a3a3ea06bc0fdb4594d27b9fcfa8e", "bytes": 163, "mode": "0600"}
+    ]
+  },
+  "native_ci": "The stock-peer Linux browser workflow now installs the stock nginx mail modules and runs this focused test with Go race detection. No result for this new step exists yet; the previous push's Windows/macOS workflow is still in progress, so this commit remains local.",
+  "remaining": "This proves one local mail reply loss and browser retry, not the complete J04 journey, the native Linux run, independent operator adoption, 100 GiB resume or all R006 and GOAL.md requirements."
+}

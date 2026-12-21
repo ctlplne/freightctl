@@ -32,7 +32,22 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, reinvite_offered: false, reinvited: false, old_link_refused: false, redeemed: false, signed_in: false, recover_hidden_while_invited: false, recovery_mailed: false, recovered: false, old_credential_refused: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, reinvite_offered: false, failed_mail_kept_guest: false, failed_link_refused: false, reinvited: false, old_link_refused: false, redeemed: false, signed_in: false, recover_hidden_while_invited: false, recovery_mailed: false, recovered: false, old_credential_refused: false, accessibility: 0, external_requests: 0 };
+
+async function armLostMailReply() {
+  await writeFile(config.fail_mail_arm, "arm\n", { mode: 0o600 });
+  const until = Date.now() + 10000;
+  while (Date.now() < until) {
+    try {
+      assert.equal(await readFile(config.fail_mail_ready, "utf8"), "armed\n");
+      return;
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error("relay was not armed to lose the reply");
+}
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -144,18 +159,45 @@ try {
   assert.ok(await sendReinvite.isDisabled(), "a re-invitation to an unapproved domain can be sent");
   await reinviteEmail.fill("ana@partner.example");
   await accessible(inviter, "re-invite panel for a pending guest");
+  await armLostMailReply();
+  await sendReinvite.click();
+  await inviter.getByRole("alert").filter({ hasText: "An existing pending guest stays invited and can be re-invited." }).waitFor();
+  assert.equal(await inviter.getByRole("region", { name: "New guest invitation" }).count(), 0, "the withdrawn link is still shown");
+  assert.equal((await pendingRow.locator("code").first().textContent())?.trim(), guestID);
+  await pendingRow.getByText("Invited, not yet signed up").waitFor();
+  const failedMessages = await mailbox();
+  assert.equal(failedMessages.length, 2, "the relay did not keep the email with an unconfirmed reply");
+  const failedAt = failedMessages[1].body.indexOf(prefix);
+  assert.ok(failedAt >= 0, "the failed email has no invitation link");
+  const failedLink = failedMessages[1].body.slice(failedAt).split(/\s/)[0];
+  assert.notEqual(failedLink, link);
+  summary.failed_mail_kept_guest = true;
+
+  // The relay delivered bytes but freightctl received no success reply. A
+  // recipient must not be able to use that unconfirmed link.
+  const unconfirmed = await (await isolated(browser)).newPage();
+  await unconfirmed.goto(failedLink);
+  const unconfirmedAsk = unconfirmed.getByRole("form", { name: "Accept invitation with passcode" });
+  await unconfirmedAsk.getByLabel("Passcode").fill(passcode);
+  await unconfirmedAsk.getByRole("button", { name: "Accept invitation" }).click();
+  await unconfirmed.getByRole("alert").filter({ hasText: "This invitation was used or replaced." }).waitFor();
+  assert.equal(await unconfirmed.getByRole("region", { name: "Your guest credential" }).count(), 0);
+  summary.failed_link_refused = true;
+
+  summary.phase = "retry-reinvite";
   await sendReinvite.click();
   await inviter.getByText("Their guest account stays the same.", { exact: false }).waitFor();
   assert.equal((await pendingRow.locator("code").first().textContent())?.trim(), guestID);
   const newPasscode = (await inviter.getByRole("region", { name: "New guest invitation" }).getByLabel("Invitation passcode").textContent()) ?? "";
   assert.match(newPasscode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
   const reinviteMessages = await mailbox();
-  assert.equal(reinviteMessages.length, 2);
-  const newAt = reinviteMessages[1].body.indexOf(prefix);
+  assert.equal(reinviteMessages.length, 3);
+  const newAt = reinviteMessages[2].body.indexOf(prefix);
   assert.ok(newAt >= 0, "the re-invitation email holds no link");
-  const newLink = reinviteMessages[1].body.slice(newAt).split(/\s/)[0];
+  const newLink = reinviteMessages[2].body.slice(newAt).split(/\s/)[0];
   assert.notEqual(newLink, link);
-  assert.ok(!reinviteMessages[1].raw.includes(newPasscode) && !reinviteMessages[1].body.includes(newPasscode), "the re-invitation email contains the passcode");
+  assert.notEqual(newLink, failedLink);
+  assert.ok(!reinviteMessages[2].raw.includes(newPasscode) && !reinviteMessages[2].body.includes(newPasscode), "the re-invitation email contains the passcode");
   summary.reinvited = true;
 
   const staleLink = await (await isolated(browser)).newPage();
@@ -163,7 +205,7 @@ try {
   const staleAsk = staleLink.getByRole("form", { name: "Accept invitation with passcode" });
   await staleAsk.getByLabel("Passcode").fill(passcode);
   await staleAsk.getByRole("button", { name: "Accept invitation" }).click();
-  await staleLink.getByRole("alert").waitFor();
+  await staleLink.getByRole("alert").filter({ hasText: "This invitation was used or replaced." }).waitFor();
   assert.equal(await staleLink.getByRole("region", { name: "Your guest credential" }).count(), 0);
   summary.old_link_refused = true;
 
@@ -211,12 +253,12 @@ try {
   const recoveryPasscode = (await inviter.getByRole("region", { name: "New guest invitation" }).getByLabel("Invitation passcode").textContent()) ?? "";
   assert.match(recoveryPasscode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
   const both = await mailbox();
-  assert.equal(both.length, 3);
-  const at2 = both[2].body.indexOf(prefix);
+  assert.equal(both.length, 4);
+  const at2 = both[3].body.indexOf(prefix);
   assert.ok(at2 >= 0, "the recovery email holds no invitation link to this server");
-  const recoveryLink = both[2].body.slice(at2).split(/\s/)[0];
+  const recoveryLink = both[3].body.slice(at2).split(/\s/)[0];
   assert.notEqual(recoveryLink, newLink, "the recovery email repeats the re-invitation");
-  assert.ok(!both[2].raw.includes(recoveryPasscode) && !both[2].body.includes(recoveryPasscode), "the recovery passcode is in the email");
+  assert.ok(!both[3].raw.includes(recoveryPasscode) && !both[3].body.includes(recoveryPasscode), "the recovery passcode is in the email");
   summary.recovery_mailed = true;
 
   summary.phase = "recovered";

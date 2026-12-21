@@ -159,7 +159,8 @@
         "docs/qualification/evidence/F1013-j04-guest-browser-crash.json",
         "docs/qualification/evidence/F1014-j04-guest-server-crash.json",
         "docs/qualification/evidence/F1015-j04-partial-chunk-server-crash.json",
-        "docs/qualification/evidence/F1016-pending-guest-reinvitation.json"
+        "docs/qualification/evidence/F1016-pending-guest-reinvitation.json",
+        "docs/qualification/evidence/F1017-browser-reinvite-mail-retry.json"
       ],
       "failures": [],
       "limits": [
@@ -179,7 +180,8 @@
         "F1013: the full J04 walk also passes when Chromium itself is killed with the second guest-upload chunk pending. A new process signs in, finds the same server ticket and sends only the missing chunks. The browser-crash step is in native Linux CI but has no native result yet; server-crash, 100 GiB and independent adoption remain open.",
         "F1014: the full J04 walk also passes after killing a separate HTTPS server process between committed guest-upload chunks and starting a different PID on the same PostgreSQL and custody. The guest signs in again, resumes at the first 1 MiB checkpoint and finishes sharing, retrieval, recall and revocation. A partially received second chunk, native Linux CI, 100 GiB, licensed comparison and independent adoption remain open.",
         "F1015: the server-crash walk also sends 256 KiB of the second chunk over a separate pinned HTTPS request and keeps it incomplete while killing the server. The new process offers the same first 1 MiB ticket and the guest resumes only missing chunks; native Linux CI, 100 GiB, licensed comparison and independent adoption remain open.",
-        "F1016: before a guest accepts, their inviter can replace a lost invitation without making another guest account. The old link is withdrawn, the replacement activates the same guest, and a failed mailed replacement leaves that guest pending. PostgreSQL, native browser, HTTPS, CLI, stock relay and stock curl pass locally; full J04, native CI and independent adoption remain open."
+        "F1016: before a guest accepts, their inviter can replace a lost invitation without making another guest account. The old link is withdrawn, the replacement activates the same guest, and a failed mailed replacement leaves that guest pending. PostgreSQL, native browser, HTTPS, CLI, stock relay and stock curl pass locally; full J04, native CI and independent adoption remain open.",
+        "F1017: the native browser retries that same pending guest after the stock relay stores a replacement email but drops its success reply. The unconfirmed link is withdrawn, the fresh third link activates the guest, and a fourth recovers the active credential. Local PostgreSQL and browser race checks pass; the new native Linux step, full J04 and independent adoption remain open."
       ]
     },
     {
