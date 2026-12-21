@@ -3,7 +3,7 @@
   "info": {
     "title": "freightctl share links",
     "version": "1",
-    "description": "Structural interface. A share link is a locker key for someone without an account: it opens one exact, verified file revision, at most max_downloads times, until it expires (5 minutes to 30 days), is recalled, or is locked after five wrong passcodes. It lends only its creator's read authority: the creator needs read and deliver, and rotating or revoking the creator's credential, or changing its authority, ends every link it made. The link secret (64 hex) and passcode (ten Crockford base32 characters) are shown once and stored only as digests; send them by different channels. Recipients use two steps so a browser can save the file as a native download under a strict page policy: POST the secret and passcode to admit one download (counted immediately), then GET the returned download path within 60 seconds with the secret in the X-Freightctl-Share-Secret header or the HttpOnly cookie the admission set. Each retrieval is recorded as admitted, started, then completed (every byte was written to the connection, which is not proof the recipient kept it) or interrupted. No Range requests. Creator calls authenticated by a browser cookie also need same-origin and X-CSRF-Token; recipient calls ignore session cookies."
+    "description": "Structural interface. A share link is a locker key for someone without an account: it opens one exact, verified file revision, at most max_downloads times, until it expires (5 minutes to 30 days), is recalled, or is locked after five wrong passcodes. It lends only its creator's read authority: the creator needs read and deliver, and rotating or revoking the creator's credential, or changing its authority, ends every link it made. The link secret (64 hex) and passcode (ten Crockford base32 characters) are shown once and stored only as digests; send them by different channels. Recipients use two steps so a browser can save the file as a native download under a strict page policy: POST the secret and passcode to admit one download (counted immediately), then GET the returned download path within 60 seconds with the secret in the X-Freightctl-Share-Secret header or the HttpOnly cookie the admission set. Each retrieval is recorded as admitted, started, then completed (every byte was written to the connection, which is not proof the recipient kept it) or interrupted. An interrupted GET supports Range resume. HEAD returns 405 and leaves the ticket untouched. Creator calls authenticated by a browser cookie also need same-origin and X-CSRF-Token; recipient calls ignore session cookies."
   },
   "paths": {
     "/v1/tenants/{tenant}/partners/{partner}/shares": {
@@ -257,7 +257,7 @@
             "name": "If-Range",
             "in": "header",
             "required": false,
-            "description": "The ETag of a previous response: the quoted SHA-256 of the file. Any other value refuses the resume with 416 share_range_not_satisfiable.",
+            "description": "Send the quoted SHA-256 ETag of the original response once. A different or repeated value returns 416 share_range_not_satisfiable without spending the ticket or a resume.",
             "schema": {
               "type": "string"
             }

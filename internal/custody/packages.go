@@ -53,13 +53,13 @@ func (s *Service) AdmitPackage(ctx context.Context, tenant, partner, id, secret,
 // OpenPackageStream spends an admitted member retrieval's ticket and opens
 // the bytes.
 func (s *Service) OpenPackageStream(ctx context.Context, tenant, partner, id, secret, retrieval string) (*ShareStream, error) {
-	return s.OpenPackageStreamFrom(ctx, tenant, partner, id, secret, retrieval, 0, false)
+	return s.OpenPackageStreamFrom(ctx, tenant, partner, id, secret, retrieval, nil)
 }
 
 // OpenPackageStreamFrom opens a member retrieval's bytes. A fresh ticket
 // starts at byte 0; with resume, an interrupted retrieval continues from
 // offset (store.ResumePackageStream), the same download, not another one.
-func (s *Service) OpenPackageStreamFrom(ctx context.Context, tenant, partner, id, secret, retrieval string, offset int64, resume bool) (*ShareStream, error) {
+func (s *Service) OpenPackageStreamFrom(ctx context.Context, tenant, partner, id, secret, retrieval string, requested *ShareRange) (*ShareStream, error) {
 	admission, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	scope, t, err := s.packageTransaction(admission, tenant, partner, id, secret)
@@ -68,7 +68,9 @@ func (s *Service) OpenPackageStreamFrom(ctx context.Context, tenant, partner, id
 	}
 	defer t.Tx.Rollback(admission)
 	state := "admitted"
-	if resume {
+	var offset int64
+	if requested != nil {
+		offset = requested.Offset
 		if state, err = t.PackageRetrievalState(admission, id, retrieval); err != nil {
 			return nil, err
 		}
@@ -100,6 +102,10 @@ func (s *Service) OpenPackageStreamFrom(ctx context.Context, tenant, partner, id
 	}
 	if f.Size != size {
 		return nil, store.ErrShareUnavailable
+	}
+	// A refusal rolls back the start or resume and its event together.
+	if requested != nil && requested.SHA256 != "" && requested.SHA256 != f.SHA256 {
+		return nil, store.ErrShareRange
 	}
 	if s.Disk == nil {
 		return nil, ErrStorageIdentity

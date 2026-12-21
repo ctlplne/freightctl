@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"time"
 
@@ -192,60 +190,8 @@ func (s *Server) admitPackageMember(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, PackageAdmission{RetrievalID: retrieval, Download: base + "retrievals/" + retrieval, TicketSeconds: int(store.ShareTicket / time.Second), Member: *member})
 }
 
-// streamPackageMember spends the ticket and sends the member's verified
-// revision. Like a share link's, a retrieval cut part way may continue with
-// "Range: bytes=N-" from no later than the bytes already sent (206 Partial
-// Content), within the limits of store.ResumePackageStream: the same
-// download, not another one.
 func (s *Server) streamPackageMember(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
-		return
-	}
-	defer func() { <-s.shareSlots }()
-	w.Header().Set("Cache-Control", "no-store")
-	secret := r.Header.Get(shareSecretHeader)
-	if secret == "" {
-		if c, err := r.Cookie(shareSecretCookie); err == nil {
-			secret = c.Value
-		}
-	}
-	tenant, partner, id := r.PathValue("tenant"), r.PathValue("partner"), r.PathValue("package")
-	offset, resume := resumeOffset(r)
-	stream, err := s.Service.OpenPackageStreamFrom(r.Context(), tenant, partner, id, secret, r.PathValue("retrieval"), offset, resume)
-	if err != nil {
-		failure(w, err)
-		return
-	}
-	// A member is one immutable revision, so its digest is a strong
-	// validator: a client holding bytes of anything else must start over.
-	etag := `"` + stream.File.SHA256 + `"`
-	if ifRange := r.Header.Get("If-Range"); resume && ifRange != "" && ifRange != etag {
-		_ = stream.Finish(0)
-		failure(w, store.ErrShareRange)
-		return
-	}
-	h := w.Header()
-	h.Set("Content-Type", "application/octet-stream")
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": stream.Name}))
-	h.Set("Content-Length", formatSize(stream.File.Size-stream.Offset))
-	h.Set("Accept-Ranges", "bytes")
-	h.Set("ETag", etag)
-	h.Set("X-Content-SHA256", stream.File.SHA256)
-	h.Set("X-File-Revision-ID", stream.File.ID)
-	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	h.Set("X-Content-Type-Options", "nosniff")
-	http.SetCookie(w, &http.Cookie{Name: shareSecretCookie, Value: "", Path: "/v1/shared/" + tenant + "/" + partner + "/packages/" + id + "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-	status := 200
-	if resume && stream.File.Size > 0 {
-		status = 206
-		h.Set("Content-Range", "bytes "+formatSize(stream.Offset)+"-"+formatSize(stream.File.Size-1)+"/"+formatSize(stream.File.Size))
-	}
-	w.WriteHeader(status)
-	counter := &countingWriter{w: w}
-	_, _ = io.CopyBuffer(counter, io.NewSectionReader(stream.Reader, stream.Offset, stream.File.Size-stream.Offset), make([]byte, 256<<10))
-	if err = stream.Finish(counter.n); err != nil {
-		s.log.Warn("package retrieval outcome not recorded", "package_id", id, "retrieval_id", stream.Retrieval, "error", err.Error())
-	}
+	s.streamGuest(w, r, "package", s.Service.OpenPackageStreamFrom)
 }
 
 // packageStatus names each package-only refusal; the rest are share-link

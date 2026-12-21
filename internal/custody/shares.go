@@ -71,14 +71,19 @@ type ShareStream struct {
 
 // OpenShareStream spends an admitted retrieval's ticket and opens the bytes.
 func (s *Service) OpenShareStream(ctx context.Context, tenant, partner, id, secret, retrieval string) (*ShareStream, error) {
-	return s.OpenShareStreamFrom(ctx, tenant, partner, id, secret, retrieval, 0, false)
+	return s.OpenShareStreamFrom(ctx, tenant, partner, id, secret, retrieval, nil)
 }
 
-// OpenShareStreamFrom opens a retrieval from offset. Without resume it
-// spends a fresh ticket and offset must be 0. With resume (an HTTP Range
-// request) a fresh ticket still starts from 0, and an interrupted
-// retrieval continues from offset if store.ResumeShareStream allows it.
-func (s *Service) OpenShareStreamFrom(ctx context.Context, tenant, partner, id, secret, retrieval string, offset int64, resume bool) (*ShareStream, error) {
+// ShareRange continues a share or package retrieval from Offset. A client
+// can pin the exact file it started saving by setting SHA256.
+type ShareRange struct {
+	Offset int64
+	SHA256 string
+}
+
+// OpenShareStreamFrom spends a fresh ticket from byte 0 or continues an
+// interrupted retrieval within store.ResumeShareStream's limits.
+func (s *Service) OpenShareStreamFrom(ctx context.Context, tenant, partner, id, secret, retrieval string, requested *ShareRange) (*ShareStream, error) {
 	admission, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	scope, t, err := s.shareTransaction(admission, tenant, partner, id, secret)
@@ -87,7 +92,9 @@ func (s *Service) OpenShareStreamFrom(ctx context.Context, tenant, partner, id, 
 	}
 	defer t.Tx.Rollback(admission)
 	state := "admitted"
-	if resume {
+	var offset int64
+	if requested != nil {
+		offset = requested.Offset
 		if state, err = t.ShareRetrievalState(admission, id, retrieval); err != nil {
 			return nil, err
 		}
@@ -118,6 +125,10 @@ func (s *Service) OpenShareStreamFrom(ctx context.Context, tenant, partner, id, 
 	f, err := t.File(admission, fileID)
 	if err != nil {
 		return nil, err
+	}
+	// A refusal rolls back the start or resume and its event together.
+	if requested != nil && requested.SHA256 != "" && requested.SHA256 != f.SHA256 {
+		return nil, store.ErrShareRange
 	}
 	if s.Disk == nil {
 		return nil, ErrStorageIdentity

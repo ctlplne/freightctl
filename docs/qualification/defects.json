@@ -3414,6 +3414,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1005-public-sign-in-methods-route.json"
       ]
+    },
+    {
+      "id": "D212",
+      "severity": "Incorrect guest download history and lost single-use tickets",
+      "state": "fixed locally",
+      "observed_on": "2026-12-21",
+      "candidate": "09e707c7f06df1134f71afcb942ae3e9215774e8",
+      "journey": "TestShareDownloadResumesWithStockCurl and TestPackageDownloadResumesWithStockCurl",
+      "title": "A header probe recorded a complete file and a failed validator spent a ticket",
+      "first_failure": "For both link types curl -I produced a completed 24 MiB retrieval. A stale If-Range returned 416 and changed a fresh retrieval to interrupted.",
+      "cause": "Go routes HEAD to GET and discards the body after counting the writes. The handler compared If-Range only after the custody transaction committed.",
+      "resolution": "Refuse HEAD before opening the ticket. Validate the requested digest inside the custody transaction so a refusal also rolls back the event and counter.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1010-guest-download-ticket-guards.json"
+      ]
     }
   ]
 }

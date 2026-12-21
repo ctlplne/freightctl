@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,18 @@ func TestShareDownloadResumesWithStockCurl(t *testing.T) {
 	// One link, one download: cut, then resumed by curl -C - to the exact file.
 	share := issue("resume-one", 1)
 	url := admit(share, 200)
+	// A HEAD probe must never record bytes or consume a ticket.
+	if code, http := curl(share, "--head", "--output", "/dev/null", url); code != 0 || http != "405" {
+		t.Fatalf("HEAD: exit %d, HTTP %s, retrieval %+v", code, http, status(share.Share.ID).Retrievals)
+	}
+	// A failed precondition must leave the fresh ticket available for its first GET.
+	wrong := `If-Range: "` + strings.Repeat("0", 64) + `"`
+	if code, http := curl(share, "-H", "Range: bytes=0-", "-H", wrong, "--output", "/dev/null", url); code != 0 || http != "416" {
+		t.Fatalf("wrong validator on fresh ticket: exit %d, HTTP %s", code, http)
+	}
+	if r := status(share.Share.ID).Retrievals; len(r) != 1 || r[0].State != "admitted" || r[0].Resumes != 0 {
+		t.Fatalf("refused Range spent the fresh ticket: %+v", r)
+	}
 	got := filepath.Join(dir, "estate.bin")
 	cut(share, url, got, "2M", "2")
 	if code, http := curl(share, "--continue-at", "-", "--output", got, url); code != 0 || http != "206" {
@@ -155,7 +168,7 @@ func TestShareDownloadResumesWithStockCurl(t *testing.T) {
 	other := issue("resume-two", 2)
 	url = admit(other, 200)
 	got = filepath.Join(dir, "second.bin")
-	sent := cut(other, url, got, "8M", "2")
+	sent := cut(other, url, got, "7M", "2")
 	if sent >= int64(len(content)) || sent <= store.ShareResumeAllowance(int64(len(content))) {
 		t.Fatalf("the cut sent %d bytes; the test needs more than the allowance and less than the file", sent)
 	}
@@ -171,16 +184,24 @@ func TestShareDownloadResumesWithStockCurl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, http := curl(other, "-H", "Range: bytes="+formatSize(have.Size())+"-", "-H", `If-Range: "`+strings.Repeat("0", 64)+`"`, "--output", "/dev/null", url); code != 0 || http != "416" {
-		t.Fatalf("a resume naming another file: exit %d, HTTP %s", code, http)
+	before := status(other.Share.ID).Retrievals
+	match := `If-Range: "` + file.SHA256 + `"`
+	for _, headers := range [][]string{{"-H", wrong}, {"-H", match, "-H", wrong}} {
+		args := []string{"-H", "Range: bytes=" + formatSize(have.Size()) + "-", "--output", "/dev/null", url}
+		if code, http := curl(other, append(args, headers...)...); code != 0 || http != "416" {
+			t.Fatalf("mismatched or conflicting validators: exit %d, HTTP %s", code, http)
+		}
+		if after := status(other.Share.ID).Retrievals; !reflect.DeepEqual(before, after) {
+			t.Fatalf("refused Range changed the interrupted retrieval: before %+v, after %+v", before, after)
+		}
 	}
-	if code, http := curl(other, "--continue-at", "-", "--output", got, url); code != 0 || http != "206" {
+	if code, http := curl(other, "-H", match, "--continue-at", "-", "--output", got, url); code != 0 || http != "206" {
 		t.Fatalf("resume from where the client stopped: exit %d, HTTP %s", code, http)
 	}
 	if saved, _ := os.ReadFile(got); !bytes.Equal(saved, content) {
 		t.Fatal("the second resumed download differs from the file")
 	}
-	if s := status(other.Share.ID); s.Downloads != 1 || s.Retrievals[0].State != "completed" || s.Retrievals[0].Resumes != 2 {
+	if s := status(other.Share.ID); s.Downloads != 1 || s.Retrievals[0].State != "completed" || s.Retrievals[0].Resumes != 1 {
 		t.Fatalf("second link: %+v", s)
 	}
 }

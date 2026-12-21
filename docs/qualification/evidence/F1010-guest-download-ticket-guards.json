@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "id": "F1010",
+  "observed_at": "2026-12-21",
+  "base_candidate": "09e707c7f06df1134f71afcb942ae3e9215774e8",
+  "qualification_claim": false,
+  "scope": "J04, H-GUEST and H-SHARE. Download receipts and interrupted transfers.",
+  "first_failures": [
+    "In both stock curl tests a fresh ticket with a mismatched If-Range returned 416 but changed from admitted to interrupted with zero bytes sent. A HEAD request returned 200 and recorded completed with 25,165,824 bytes despite sending no body."
+  ],
+  "contract": "Only GET can open these streams. HEAD returns 405 with Allow GET. A supported Range can supply one matching ETag. A mismatch rolls back the tentative start or resume together with its journal entry before opening the file.",
+  "focused_green": {
+    "environment": "macOS arm64, Go 1.27.5, stock curl 8.23.0, real loopback TLS, disk and fresh databases on freightctl-postgres-v1. Inference off.",
+    "command": "sh scripts/go.sh test -tags=integration -count=1 -v -run '^Test((Package|Share)DownloadResumesWithStockCurl|ShareLinksOverHTTPSWithStockCurl|GuestPackagesOverHTTPSWithStockCurl|PackageTwoApproverRuleOverHTTPS)$' ./internal/api",
+    "observations": "Five tests passed. The same fresh tickets survived HEAD and a wrong validator. After the cuts, wrong and repeated If-Range values left every retrieval field unchanged. An exact validator and curl -C - completed the original file with one resume. Original passcode, recall and approval journeys passed.",
+    "checks": "(sh scripts/go.sh test -count=1 -run '^Test((Share|Package)ContractMatchesTypesAndRoutes|RouteIndexMatchesServedRoutes|EveryRefusalCodeIsDocumented|CoreImportBoundaries|NoOtherProcessCreation)$' ./internal/api ./internal/architecture && sh scripts/go.sh vet -tags=integration ./internal/api ./internal/custody && .cache/freightctl-openapi-venv/bin/python scripts/validate-api-contracts.py)",
+    "outcome": "Formatting, tagged vet, architecture guards, refusal codes, route index, both contract tests and stock validation of 51 documents passed."
+  },
+  "limits": "A completed write does not establish recipient storage. Historical records cannot distinguish HEAD from GET. Native CI and browser resume still owed.",
+  "logs": {
+    "F1010-before.log": {
+      "sha256": "161c0c757aa0b214bd0d6b4b6398c7e6e5f043fa7672ab5c923847924342fd2e",
+      "bytes": 948
+    },
+    "F1010-checks.log": {
+      "sha256": "1f87c5808e9b6216e983382354908b1ce54a1334cc5f8e03ec3e39e0d48de752",
+      "bytes": 2730
+    },
+    "F1010-green.log": {
+      "sha256": "d500aafa003d12a286dc777283324a21cdefefd34269d57c1069168dbac1fe74",
+      "bytes": 947
+    },
+    "F1010-head-before.log": {
+      "sha256": "5e9c0ed853b296a361c7bdec293ca50158be9ad040eeff9727f04d0751aa17f8",
+      "bytes": 950
+    },
+    "F1010-red.log": {
+      "sha256": "2285fb432ab2b04dba19e91b291ea7c337102f17fd64ceed021de8162962484e",
+      "bytes": 425
+    }
+  },
+  "inputs": {
+    "internal/api/package_resume_integration_test.go": {
+      "sha256": "3a421ab610b9bf581725935e888b262071cfa3f2b4247c93ea6b02d21b722da0",
+      "bytes": 9716
+    },
+    "internal/api/packages.go": {
+      "sha256": "77f8f5d7b2748cc28222d431801639c638eb67b2b3f283b1af8e1bf17eefe55b",
+      "bytes": 10771
+    },
+    "internal/api/share_resume_integration_test.go": {
+      "sha256": "b55efafd1284fb541e391e9d6e9b7a58583c0f4d1a7397aeda1dff782c985936",
+      "bytes": 8758
+    },
+    "internal/api/shares.go": {
+      "sha256": "c3c0dcbcb7d69dc8e6f863c167322722c624a4220cbb9a9177227f9fc9078039",
+      "bytes": 13218
+    },
+    "internal/custody/packages.go": {
+      "sha256": "31218db4ac86d9e56cca6c2190dcba970152762c08850f958c685cf090cd478f",
+      "bytes": 4594
+    },
+    "internal/custody/shares.go": {
+      "sha256": "708acdd8cbd6fef9a15fa610b981a8e3ae62a7be0eddcac68fe06758819897e2",
+      "bytes": 5674
+    }
+  }
+}

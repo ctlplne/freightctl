@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -213,8 +214,7 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 
 // resumeOffset reads a resume request: only "Range: bytes=N-" (what curl -C
 // and browser download managers send) is understood. Any other Range form
-// is ignored, as HTTP allows, and so is a Range whose If-Range names
-// another file.
+// is ignored. A recognized range must also pass the validator below.
 func resumeOffset(r *http.Request) (int64, bool) {
 	v := r.Header.Get("Range")
 	if !strings.HasPrefix(v, "bytes=") || !strings.HasSuffix(v, "-") || len(r.Header.Values("Range")) != 1 {
@@ -231,37 +231,51 @@ func resumeOffset(r *http.Request) (int64, bool) {
 	return n, true
 }
 
-// streamShare spends the ticket and sends the verified revision. A
-// retrieval cut part way may continue with "Range: bytes=N-" from no later
-// than the bytes already sent (206 Partial Content), within the limits of
-// store.ResumeShareStream; it is the same download, not another one.
 func (s *Server) streamShare(w http.ResponseWriter, r *http.Request) {
+	s.streamGuest(w, r, "share", s.Service.OpenShareStreamFrom)
+}
+
+type openGuestStream func(context.Context, string, string, string, string, string, *custody.ShareRange) (*custody.ShareStream, error)
+
+// streamGuest keeps ticket handling and the HTTP response identical for
+// shares and package members. Each opens through its own custody checks.
+func (s *Server) streamGuest(w http.ResponseWriter, r *http.Request, kind string, open openGuestStream) {
+	w.Header().Set("Cache-Control", "no-store")
+	// Go routes HEAD to GET, then discards the body. Counting those writes
+	// would record a successful download without sending a single byte.
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
 	if !s.shareSlot(w) {
 		return
 	}
 	defer func() { <-s.shareSlots }()
-	w.Header().Set("Cache-Control", "no-store")
 	secret := r.Header.Get(shareSecretHeader)
 	if secret == "" {
 		if c, err := r.Cookie(shareSecretCookie); err == nil {
 			secret = c.Value
 		}
 	}
-	tenant, partner, id := r.PathValue("tenant"), r.PathValue("partner"), r.PathValue("share")
-	offset, resume := resumeOffset(r)
-	stream, err := s.Service.OpenShareStreamFrom(r.Context(), tenant, partner, id, secret, r.PathValue("retrieval"), offset, resume)
+	tenant, partner, id := r.PathValue("tenant"), r.PathValue("partner"), r.PathValue(kind)
+	var requested *custody.ShareRange
+	if offset, ok := resumeOffset(r); ok {
+		requested = &custody.ShareRange{Offset: offset}
+		if tags := r.Header.Values("If-Range"); len(tags) != 0 {
+			if len(tags) != 1 || len(tags[0]) != 66 || tags[0][0] != '"' || tags[0][65] != '"' {
+				failure(w, store.ErrShareRange)
+				return
+			}
+			requested.SHA256 = tags[0][1:65]
+		}
+	}
+	stream, err := open(r.Context(), tenant, partner, id, secret, r.PathValue("retrieval"), requested)
 	if err != nil {
 		failure(w, err)
 		return
 	}
-	// The link is bound to one immutable revision, so its digest is a strong
-	// validator: a client holding bytes of anything else must start over.
 	etag := `"` + stream.File.SHA256 + `"`
-	if ifRange := r.Header.Get("If-Range"); resume && ifRange != "" && ifRange != etag {
-		_ = stream.Finish(0)
-		failure(w, store.ErrShareRange)
-		return
-	}
 	h := w.Header()
 	h.Set("Content-Type", "application/octet-stream")
 	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": stream.Name}))
@@ -272,10 +286,14 @@ func (s *Server) streamShare(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-File-Revision-ID", stream.File.ID)
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("X-Content-Type-Options", "nosniff")
-	// The ticket is spent; drop the secret cookie as the bytes go out.
-	http.SetCookie(w, &http.Cookie{Name: shareSecretCookie, Value: "", Path: "/v1/shared/" + tenant + "/" + partner + "/" + id + "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	// Drop the link cookie as the bytes go out.
+	base := "/v1/shared/" + tenant + "/" + partner + "/"
+	if kind == "package" {
+		base += "packages/"
+	}
+	http.SetCookie(w, &http.Cookie{Name: shareSecretCookie, Value: "", Path: base + id + "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	status := 200
-	if resume && stream.File.Size > 0 {
+	if requested != nil && stream.File.Size > 0 {
 		status = 206
 		h.Set("Content-Range", "bytes "+formatSize(stream.Offset)+"-"+formatSize(stream.File.Size-1)+"/"+formatSize(stream.File.Size))
 	}
@@ -284,7 +302,7 @@ func (s *Server) streamShare(w http.ResponseWriter, r *http.Request) {
 	counter := &countingWriter{w: w}
 	_, _ = io.CopyBuffer(counter, io.NewSectionReader(stream.Reader, stream.Offset, stream.File.Size-stream.Offset), make([]byte, 256<<10))
 	if err = stream.Finish(counter.n); err != nil {
-		s.log.Warn("share retrieval outcome not recorded", "share_id", id, "retrieval_id", stream.Retrieval, "error", err.Error())
+		s.log.Warn(kind+" retrieval outcome not recorded", kind+"_id", id, "retrieval_id", stream.Retrieval, "error", err.Error())
 	}
 }
 

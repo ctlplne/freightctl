@@ -99,6 +99,9 @@ allowed to make it.
   3. `GET .../retrievals/{retrieval}` with the `X-Freightctl-Share-Secret`
      header or that cookie streams the verified file as an attachment, with
      `Accept-Ranges: bytes` and a strong `ETag` (the quoted SHA-256).
+- **Use GET to download.** A headers-only probe (`HEAD`) gets `405` with
+  `Allow: GET`. The ticket stays usable. A probe sends no file bytes and
+  cannot count as a completed download.
 - **Resume a cut download:** like picking a book up at the page you stopped
   on rather than borrowing it again. If the connection breaks, send the same
   retrieval URL with the link secret and `Range: bytes=N-` (what
@@ -110,9 +113,11 @@ allowed to make it.
   package is active, unexpired and still approved by current approvers under
   the rule in force, and streams at most the file's size plus half of it (at
   most 256 MiB) across all its attempts, so one retrieval never becomes a
-  stream of copies. An `If-Range` must name the same ETag. Otherwise the
-  answer is `416 share_range_not_satisfiable` and a new download needs the
-  passcode again. These are the same rules as
+  stream of copies. If you send `If-Range`, give exactly
+  one strong ETag from the original response. A different or repeated tag
+  returns `416 share_range_not_satisfiable` without spending the ticket or a
+  resume. Check the saved file's identity before continuing.
+  These are the same rules as
   [share links](shares.md) (migration 190 for packages).
 - **Every attempt is recorded** per file: admitted, started, then `completed`
   (every byte written) or `interrupted`, with the byte count; a resumed one
