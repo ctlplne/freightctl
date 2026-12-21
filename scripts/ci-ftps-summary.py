@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from metadata_contract import require_snapshot
+from metadata_contract import CURRENT_PROFILE, require_snapshot
 
 from ftps_contract import CLI_PAYLOAD, LFTP_ACTIONS, LFTP_CASES, LFTP_DOWNLOADS, LFTP_FAILURE_CODES, NATIVE_PARENT_TESTS, NATIVE_TESTS
 import ftps_cli_governance as governance
@@ -136,7 +136,7 @@ def failure_diagnostics(root, result, commit):
         snapshot = manifest.get("retained_before")
         if isinstance(snapshot,dict):
             def count(value):
-                return value if type(value) is int and 0 <= value <= 128 else None
+                return value if type(value) is int and 0 <= value <= max(CURRENT_PROFILE.values()) else None
             version=count(manifest.get("retained_schema"))
             matches=False
             try:

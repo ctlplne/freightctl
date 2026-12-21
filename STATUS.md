@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1023](docs/qualification/evidence/F1023-current-metadata-ci-profile.json)
+repairs the current migration profile behind the last pushed core security
+workflow's qualification-refusal failure. A fresh PostgreSQL database has
+190 migrations, 155 tables and 154 tables with forced row security; the
+runtime role cannot bypass it. The stale profile said 87/90/89. The original
+failed suite now passes 76 local refusal tests and the historical schema-87
+case remains explicit. The original GitHub run stays failed; native replay
+waits for the previous push's Windows job to finish.
+
 [F1021](docs/qualification/evidence/F1021-native-browser-as2-replay.json)
 adds a native Chromium walk of the contracted AS2 retry. The owner inspects
 the exact ambiguous delivery and confirms its replay contract; after the

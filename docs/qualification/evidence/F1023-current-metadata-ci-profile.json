@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "F1023",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "Repair the current-source metadata profile used by the Core correctness and security qualification-refusal gate, preserving exact migration digests, table and forced-RLS checks and the historical schema-87 profile.",
+  "first_failure": {
+    "source_commit": "cb781ca97efea8b0060eea9933c61d809b0ad6e3",
+    "workflow_run": 50695360677,
+    "job": "source-and-browser",
+    "step": "Qualification record refusal contracts",
+    "observed": "scripts/test-ci-ftps-summary.py stopped with 67 setup errors before its refusal assertions. metadata_contract.migration_ledger raised metadata migration source profile differs: CURRENT_PROFILE declared schema 87 while the checked-out source had 190 migrations. The same workflow's JavaScript dependency audit, Go vulnerability reachability and committed-source secret scan passed. The original run remains failed.",
+    "local_red": "The original suite reproduced 67 errors in 75 tests before repair."
+  },
+  "fresh_postgresql": {
+    "environment": "The current freightctl binary initialized a fresh freightctl_f1023_profile database on the task-owned PostgreSQL 16.15 container. The reference was protected; inference and scanner were off.",
+    "binary_schema_version": 190,
+    "migration_rows": 190,
+    "public_regular_tables": 155,
+    "public_regular_tables_with_forced_rls": 154,
+    "domain_tables_without_forced_rls": 0,
+    "runtime_role": "freightctl_runtime was neither superuser nor BYPASSRLS. The only public regular table without forced RLS was freightctl_schema."
+  },
+  "change": "CURRENT_PROFILE now requires exactly 190 source migrations, 155 public regular tables and 154 forced-RLS tables. Schema 87 remains an explicit historical profile with its original counts. The metadata failure diagnostic's fixed numeric ceiling now follows the current explicit profile so valid counts are visible; it still emits only bounded counts and fixed categories, never raw snapshots.",
+  "focused_green": {
+    "original_failed_suite": "scripts/test-ci-ftps-summary.py: 76 tests passed, including a new schema-87 historical-profile regression. An intermediate run exposed two failures because the old diagnostic count ceiling of 128 hid the new 190/155/154 counts; the bounded ceiling was corrected and the unchanged privacy assertions passed.",
+    "affected_contracts": "scripts/test-ci-metadata-summary.py: 7 passed; scripts/test-retained-metadata.py: 6 passed; scripts/test-ci-summary.py: 7 passed. The metadata binary check accepted the current schema-190 binary; Python compilation and git diff --check passed.",
+    "protected_logs": [
+      {
+        "path": ".private/freightctl-f1023/refusal-red.log",
+        "sha256": "f44509e5289237a949f26c53c4dc3ae464c5ee4052d2a9f04807a6b569330837",
+        "bytes": 82260,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/freightctl-f1023/refusal-green.log",
+        "sha256": "b9b243e2c31a57117f4fcaf95e34d5454d38ff9be0bc648ee6320d8e9a8c508f",
+        "bytes": 12770,
+        "mode": "0600"
+      }
+    ]
+  },
+  "native_ci": "The original pushed run remains failed. A source push is held while the previous push's required Windows job remains in progress. Native replay of the full qualification-refusal step and other security checks is still due.",
+  "remaining": "This repairs one local CI security gate against the current migration source; it does not qualify backup/restore, full product security, native CI, any parity row, full journey, deployment or adoption."
+}

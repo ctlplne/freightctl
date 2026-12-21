@@ -3429,6 +3429,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1010-guest-download-ticket-guards.json"
       ]
+    },
+    {
+      "id": "D213",
+      "severity": "CI security qualification-refusal gate blocker",
+      "state": "fixed locally; original native run retained failed",
+      "observed_on": "2026-12-21",
+      "candidate": "cb781ca97efea8b0060eea9933c61d809b0ad6e3",
+      "journey": "Core correctness and security workflow run 50695360677, source-and-browser qualification record refusal contracts",
+      "title": "Current CI metadata profile lagged 103 migrations",
+      "first_failure": "The exact refusal suite raised metadata migration source profile differs in 67 test setups before the intended assertions ran; CURRENT_PROFILE expected 87 migrations while source had 190.",
+      "cause": "The current metadata contract was not advanced with later migrations. Its bounded failure diagnostic also capped all numeric counts at 128, hiding the new 190/155/154 profile.",
+      "resolution": "F1023 measured a fresh PostgreSQL installation at 190 migrations, 155 public regular tables and 154 forced-RLS tables, updated the exact current profile, kept schema 87 historical, adjusted the bounded diagnostic to the explicit profile maximum, and reran the original 76-test suite plus affected metadata contracts. Native CI replay remains due after the previous push finishes.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1023-current-metadata-ci-profile.json"
+      ]
     }
   ]
 }

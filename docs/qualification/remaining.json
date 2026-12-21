@@ -2562,7 +2562,8 @@
         "docs/qualification/evidence/F837-signed-support-bundle.json",
         "docs/qualification/evidence/F841-support-bundle-metrics.json",
         "docs/qualification/evidence/F985-container-evaluation-deployment.json",
-        "docs/qualification/evidence/F1012-macos-openssl-signature-gate.json"
+        "docs/qualification/evidence/F1012-macos-openssl-signature-gate.json",
+        "docs/qualification/evidence/F1023-current-metadata-ci-profile.json"
       ],
       "remaining_details": [
         "F621 records all 17 terminal b7e4e65 workflows: 12 passed, five failed. Both Linux broad PostgreSQL and encrypted FTPS/OpenPGP steps passed on x86 and arm64; metadata restore, stock FTPS producer, Windows unit, stock peer setup, FTPS dispatch setup and known DAV D180 remain red. F623 records the later 6f9d409 batch terminal at 13 pass/four fail; final-source gates remain due.",
@@ -2664,7 +2665,8 @@
         "F837: support bundles can be signed (-signing-key-file) over their manifest's exact bytes, and support-bundle-verify or stock OpenSSL checks them against a key the receiver already trusts. Owed: journald and Windows event log collection, metrics snapshots, native Linux/Windows runs.",
         "F841: support bundles can snapshot serve's /metrics (-metrics-url with the scrape token), recording why when the scrape fails. Owed: journald and Windows event log collection, native runs.",
         "F985: scripts/container-image.sh builds the reproducible release binary into a digest-pinned distroless image (user 65532, no shell), and deploy/container/evaluate.sh up/stop/start/delete-data runs PostgreSQL, serve, gateway-link and the gateway edge as hardened containers with secrets rolled inside named volumes; stop and start keep the data. Qualified only on arm64 Docker Desktop; the amd64 runtime, production TLS, container upgrades, Helm, gateway and agent packages, the air-gapped bundle, image signing and SBOM, and registry publication remain.",
-        "F1012: the prior native macOS security test could not reach independent Ed25519 verification because the runner's stock openssl lacked -rawin. macos-arm64 now selects Homebrew openssl@3 before the unchanged test. Local /usr/bin LibreSSL reproduced the failure; Homebrew OpenSSL 3.6.5 passed the full test and actionlint accepted the workflow. Native CI replay is owed after the previous push's Windows job finishes."
+        "F1012: the prior native macOS security test could not reach independent Ed25519 verification because the runner's stock openssl lacked -rawin. macos-arm64 now selects Homebrew openssl@3 before the unchanged test. Local /usr/bin LibreSSL reproduced the failure; Homebrew OpenSSL 3.6.5 passed the full test and actionlint accepted the workflow. Native CI replay is owed after the previous push's Windows job finishes.",
+        "F1023: the last pushed Core correctness and security qualification-refusal step failed because its current metadata profile stopped at schema 87 while source and a fresh PostgreSQL database use schema 190, 155 tables and 154 forced-RLS tables. The exact current profile and bounded diagnostic were repaired locally; the original 76-test refusal suite and affected metadata contracts pass. The original GitHub run remains failed and native replay waits for the prior push's Windows job to finish."
       ]
     },
     {
