@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1040](docs/qualification/evidence/F1040-native-held-agent-release-recovery.json)
+extends held-byte proof to the actual executable. A's accepted revision
+stays held after a daemon kill; a passing CSV check remains insufficient
+after a second kill. An exact release survives a third kill, and A's
+original stock MCP offer key lets B discover and retrieve the exact bytes
+with stock curl. Ordinary and race journeys pass on real PostgreSQL and
+verified loopback TLS. Power-loss, multi-host and full AX-J01 proof remain due.
+
 [F1039](docs/qualification/evidence/F1039-held-exchange-scope-isolation.json)
 extends that held/released journey with a third authenticated participant.
 Its stock MCP and HTTPS reads cannot disclose B's released exchange or

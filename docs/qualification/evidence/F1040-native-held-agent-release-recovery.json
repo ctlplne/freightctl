@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "F1040",
+  "observed_at": "2026-12-21",
+  "source_commit": "730c19a7",
+  "qualification_claim": false,
+  "scope": "Focused native held-artifact process recovery on one machine with real PostgreSQL, custody storage, verified loopback TLS, stock MCP agents and a stock curl byte receiver.",
+  "change": "An operator installs a real CSV policy and registers A-to-B endpoint authority through the ordinary fixture. The actual freightctl executable durably accepts A's exact 13-byte revision as held. After the first daemon kill and restart, HTTPS read returns 409, stock MCP refuses the original keyed offer, and B sees no incoming offer. A runs the actual CSV check; after another kill/restart the same offer remains refused. A wrong-digest release returns 409. A release bound to the current file digest, policy hash, report hash and check revision succeeds. After a third kill/restart, the original stock MCP offer key publishes only that released revision. B discovers the exact offer through its own stock MCP credential and retrieves matching bytes through independently invoked stock curl with the pinned certificate.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; real PostgreSQL 16.15 via protected task DSNs; actual freightctl serve executable; four loopback TLS process starts, three exact task-owned process kills; actual custody storage; stock MCP Go SDK 1.8.0; stock curl; inference off",
+    "red_boundary": "Held bytes remain unreadable and unadvertised after the first restart; a passing CSV check alone remains insufficient after the second restart; the wrong-digest release is refused. No held offer is published.",
+    "green": "The check-bound release survives the third restart. A's same original MCP offer key succeeds for exactly the accepted revision; B sees one offer and stock curl reads its exact 13 bytes and SHA-256. The focused ordinary journey passed in 55.06 seconds and the unchanged race journey passed in 66.07 seconds. Affected tagged vet, pinned actionlint, gofmt and git diff --check passed.",
+    "artifact_bytes": 13,
+    "artifact_sha256": "dc12d82a042db3d2ae5c138bd3f892253ec2ce2633a9e65cca6c810ea7a9d844",
+    "protected_logs": [
+      {
+        "path": ".private/F1040-native-held-first.log",
+        "sha256": "a068687f39d9cfc06e84ee7b82b46bd50a462565c156dae31aa4b28737a69772",
+        "bytes": 374,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1040-native-held-race.log",
+        "sha256": "ca30a072428cfec1e2d88096d46d8de68580dbaa1175cd8d1249278ea79f6592",
+        "bytes": 374,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1040-affected-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "mode": "0600"
+      }
+    ]
+  },
+  "native_ci": "Added the exact native race journey to the native Linux Go/PostgreSQL workflow. Final-source CI has not run.",
+  "remaining": "This is same-host process-kill recovery, not power-loss or multi-host recovery. The whole AX-J01 profile, final-source native CI, independent adoption, receiver business contract and all other GOAL.md gates remain open."
+}

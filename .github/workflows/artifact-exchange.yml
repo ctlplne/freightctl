@@ -98,6 +98,11 @@ jobs:
         run: |
           sh scripts/go.sh test -p 1 -race -timeout=180s -tags=integration -count=1 -v \
             -run '^TestStockMCPHeldArtifactRequiresExactCheckAndRelease$' ./internal/api
+      - name: Native held agent exchange survives check and release restarts
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        run: |
+          sh scripts/go.sh test -p 1 -race -timeout=240s -tags=integration -count=1 -v \
+            -run '^TestNativeHeldAgentExchangeSurvivesCheckAndReleaseRestarts$' ./internal/api
       - name: Actual recipient UI, exact bytes, unrelated user and endpoint revocation
         run: |
           sh scripts/go.sh test -p 1 -race -timeout=0 -tags=integration,exchangebrowser -run '^(TestExchangeBrowserSummaryRefusesAmbiguousEvidence|TestExchangeBrowserSummaryKeepsConfigurationFailuresSafeAndDistinctFromSuccess|TestExchangeBrowserExitKeepsOriginalFailureWithAValidSummary|TestExchangeBrowserExitNamesTheFirstIncompleteGate|TestArtifactExchangeNativeBrowserReceiptWrongActorAndRevocation)$' -count=1 -v ./internal/api
