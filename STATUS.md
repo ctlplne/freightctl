@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1025](docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json)
+extends the native AS2 receiver journey with two valid encrypted requests
+that race under one Message-ID but have different ciphertext. One gets the
+stock OpenSSL-verified signed receipt and a held file; the other gets 409
+without that receipt. Retries preserve both outcomes, with one new PostgreSQL
+file and receipt. The original journey passes locally with Go race detection.
+The prior push's Windows job is still running, so native CI remains due.
+
 [F1024](docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json)
 extends the stock MCP two-agent exchange. B sees a new offer through its
 live tool session; an operator revokes B before byte retrieval. The same

@@ -66,6 +66,16 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 		if e := as2HTTPSOpenSSL(ctx, dir, args...); e != nil {
 			t.Fatal(e)
 		}
+		// OpenSSL may create its output certificates with world-readable
+		// defaults. The native receiver reads every configured certificate and
+		// private key as a protected reference, independent of process umask.
+		for i := 0; i+1 < len(args); i++ {
+			if args[i] == "-out" || args[i] == "-keyout" {
+				if err := os.Chmod(filepath.Join(dir, args[i+1]), 0600); err != nil {
+					t.Fatal("protect independent OpenSSL fixture output", err)
+				}
+			}
+		}
 	}
 	for _, cert := range []struct{ name, usage string }{
 		{"upstream", "digitalSignature"}, {"receiver", "keyEncipherment"}, {"ack", "digitalSignature"}, {"other", "digitalSignature"},
@@ -209,6 +219,17 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	if a.err != nil || b.err != nil {
 		t.Fatal("parallel stock clients did not complete their exact request", a.err, b.err)
 	}
+	if a.response.StatusCode != http.StatusOK || b.response.StatusCode != http.StatusOK {
+		category := func(body []byte) string {
+			switch string(bytes.TrimSpace(body)) {
+			case "AS2 receiver busy", "AS2 verification unavailable", "AS2 durable acceptance unavailable":
+				return string(bytes.TrimSpace(body))
+			default:
+				return "other"
+			}
+		}
+		t.Logf("parallel exact AS2 statuses: %d %d, categories: %s, %s", a.response.StatusCode, b.response.StatusCode, category(a.body), category(b.body))
+	}
 	first, firstBody := a.response, a.body
 	verify("first-receipt", id, first, firstBody, false)
 	if b.response.StatusCode != 200 || !bytes.Equal(b.body, firstBody) || b.response.Header.Get("Message-ID") != first.Header.Get("Message-ID") {
@@ -346,6 +367,59 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	inspection, err := service.Reconcile(ctx, scope)
 	if err != nil || inspection.Counts["verified_receipt"] != 3 || inspection.Counts["verified"] != 2 || inspection.Counts["unreferenced_bytes"] != 1 {
 		t.Fatal("reconciliation did not distinguish two files, three receipts and the unreferenced stage", err)
+	}
+	// The same Message-ID with different ciphertext has different meaning,
+	// even when both verified senders arrive before either response returns.
+	// Exactly one request may win. The loser must not get the winner's signed
+	// receipt, and later retries must preserve each request's outcome.
+	competingID := "<competing@stock.example>"
+	type competingOutcome struct {
+		outcome
+		wire []byte
+	}
+	competing := make(chan competingOutcome, 2)
+	for _, wire := range [][]byte{envelope, read("alternate.der")} {
+		wire := wire
+		go func() {
+			response, body, err := as2OpenSSLTLS(ctx, server, path("server.pem"), "/as2", headersFor(competingID, len(wire)), wire)
+			competing <- competingOutcome{outcome{response, body, err}, wire}
+		}()
+	}
+	left, right := <-competing, <-competing
+	if left.err != nil || right.err != nil {
+		t.Fatal("competing stock TLS requests did not finish", left.err, right.err)
+	}
+	winner, loser := left, right
+	if winner.response.StatusCode != http.StatusOK {
+		winner, loser = loser, winner
+	}
+	if winner.response.StatusCode != http.StatusOK || loser.response.StatusCode != http.StatusConflict ||
+		loser.response.Header.Get("Message-ID") != "" || strings.Contains(loser.response.Header.Get("Content-Type"), "multipart/signed") {
+		t.Fatal("changed ciphertext reused a signed receipt or both competing requests were accepted", left.response.StatusCode, right.response.StatusCode)
+	}
+	verify("competing-receipt", competingID, winner.response, winner.body, true)
+	if _, _, err = service.Download(ctx, scope, lookup(competingID).File.ID); !errors.Is(err, store.ErrState) {
+		t.Fatal("competing request bypassed the active intake hold", err)
+	}
+	winningReplay, winningBody := send(competingID, winner.wire, nil)
+	if winningReplay.StatusCode != http.StatusOK || !bytes.Equal(winningBody, winner.body) ||
+		winningReplay.Header.Get("Message-ID") != winner.response.Header.Get("Message-ID") ||
+		winningReplay.Header.Get("Date") != winner.response.Header.Get("Date") ||
+		winningReplay.Header.Get("Content-Type") != winner.response.Header.Get("Content-Type") {
+		t.Fatal("winning concurrent request did not replay its exact committed receipt")
+	}
+	losingReplay, _ := send(competingID, loser.wire, nil)
+	if losingReplay.StatusCode != http.StatusConflict || losingReplay.Header.Get("Message-ID") != "" {
+		t.Fatal("losing concurrent request later obtained a signed receipt")
+	}
+	tx, err = db.Begin(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = tx.Tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM files),(SELECT count(*) FROM as2_inbound_messages)`).Scan(&files, &receipts)
+	tx.Tx.Rollback(ctx)
+	if err != nil || files != 3 || receipts != 4 {
+		t.Fatal("competing ciphertext created a second acceptance or changed retained cardinality", files, receipts, err)
 	}
 	stop()
 	conf.EnvelopeProfile = secure.AS2EnvelopeAES256CBC

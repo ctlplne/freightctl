@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "F1025",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "R002, R008, PP-AS2 and AX06: freightctl's inbound AS2 receiver, when two authenticated encrypted requests use the same Message-ID but different ciphertext concurrently.",
+  "change": "The existing native AS2 custody journey already sent identical encrypted requests concurrently. It now also races two valid but different encrypted envelopes under a fresh Message-ID. Exactly one may receive a signed processed MDN; the other must get an unsigned 409 without the winner's Message-ID. Later retries must reproduce the winner's exact signed MDN and continue to refuse the losing ciphertext. The fixture helper protects stock OpenSSL output before freightctl reads the certificate and private-key references.",
+  "local_proof": {
+    "environment": "macOS arm64; real task-owned PostgreSQL 16.15 with non-owner runtime role and forced row security; actual on-disk custody; loopback TLS; stock OpenSSL CMS and HTTPS client; inference disabled.",
+    "test": "FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -p 1 -race -tags=integration,cmspeer ./cmd/freightctl -run '^TestNativeAS2InboundCustody$' -count=1 -v",
+    "observed": "One concurrent ciphertext won with HTTP 200 and a stock OpenSSL-verified signed MDN bound to its exact file. The other returned HTTP 409 without a signed MDN or winner Message-ID. The winning retry replayed the identical MDN body and Message-ID, Date and Content-Type headers; the losing retry stayed 409. PostgreSQL held one new file and one new inbound receipt (three files and four receipts across the journey). The active CSV intake policy kept the winning file on hold and refused download. The unchanged earlier identical concurrent request, receiver restart, signed negative disposition, and CBC portion of the original journey passed. The ordinary run passed in 2.67 seconds and the same full test passed with Go race detection in 3.05 seconds.",
+    "static": "gofmt, go vet -tags=integration,cmspeer ./cmd/freightctl and git diff --check passed. The existing native Linux workflow runs this named test with integration,cmspeer and Go race detection; this change has not yet run there.",
+    "protected_logs": [
+      {
+        "path": ".private/F1025-as2-concurrent-category.log",
+        "sha256": "1db246623cc957d877b16a37ecef64845a68f0cc9295f6a9ed3c77a45396d438",
+        "bytes": 457,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1025-as2-concurrent-protected.log",
+        "sha256": "53d080a51794cf7926d5afda608781750fc84ef32aed035feaeb18b401742902",
+        "bytes": 255,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1025-as2-concurrent-green.log",
+        "sha256": "49af1c12ac737e0aadbfacc1e63c2c362ebe2db8774a29227b99fecfc5abd4be",
+        "bytes": 277,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1025-as2-concurrent-race.log",
+        "sha256": "a6de7882f9ccdb65b8c99e23db7504ceb3b8dbcf6f824497383ab3d2f94af6ac",
+        "bytes": 277,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1025-openssl-mode.log",
+        "sha256": "d445a6267060cd286642b4211e1a2d40ae6b95012d591b6cf56f04be20013027",
+        "bytes": 153,
+        "mode": "0600"
+      }
+    ]
+  },
+  "first_failure": "The first extended runs reached the existing identical-request case and returned two HTTP 503 AS2 verification unavailable responses. An independent stock OpenSSL probe with umask 022 showed a 0600 key but 0644 certificate and DER output. The protected-reference gate correctly rejected the fixture; chmod of every OpenSSL -out and -keyout output to 0600 repaired it. The first run reaching the new race then failed an assertion that treated the accepted file as unheld; the existing CSV intake policy had placed it on hold. The assertion now proves the hold and refused download. The original complete AS2 journey was rerun after both fixture fixes.",
+  "native_ci": "The source batch is local while the prior push's native Windows/macOS workflow remains in progress. The focused native Linux test and broader AS2 gates are still owed.",
+  "remaining": "This is one local receiver concurrency boundary. It does not prove a process death between the competing requests, all AS2 security and bounds prerequisites, a stock application sending these competing bytes, cross-platform CI, contracted outbound replay against a capable independent receiver, a whole parity row, or the full product. The separate F1022 stock Mendelson receiver did not replay the original MDN on an exact retry."
+}

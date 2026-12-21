@@ -156,7 +156,8 @@
         "docs/qualification/evidence/F906-file-revision-history.json",
         "docs/qualification/evidence/F936-runtime-shadowing.json",
         "docs/qualification/evidence/F981-pinned-function-search-path.json",
-        "docs/qualification/evidence/F997-mail-tables-row-security-recheck.json"
+        "docs/qualification/evidence/F997-mail-tables-row-security-recheck.json",
+        "docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -270,7 +271,8 @@
         "F906: the revisions published at a file path are listed newest first with their publisher and deletion state, under the file's own read authority.",
         "F936: runtime sessions can no longer create temporary tables, schemas or objects that would shadow the guarded tables (init and restore-hold revoke; the startup gate and readiness refuse); the guard functions themselves are not yet schema-qualified.",
         "F981 (migration 183): every function freightctl defines pins search_path = pg_catalog, public, pg_temp, so a guard reads the real tables whatever path a session sets; a forged file projection vouched for only by a look-alike ledger is refused. This closes the limit F936 recorded.",
-        "F997: the four link-mail tables (file_share_mails, guest_invitation_mails, file_package_mails, secure_form_mails) are now in the runtime's row-security recheck list; TestEveryTenantTableIsRecheckedForRowSecurity had caught them missing before any was pushed."
+        "F997: the four link-mail tables (file_share_mails, guest_invitation_mails, file_package_mails, secure_form_mails) are now in the runtime's row-security recheck list; TestEveryTenantTableIsRecheckedForRowSecurity had caught them missing before any was pushed.",
+        "F1025: freightctl inbound AS2 accepts one of two concurrently arriving valid ciphertexts under the same Message-ID, gives the other an unsigned 409, and replays only the winner's exact signed MDN. One new held file and receipt remain in PostgreSQL. Local race test passes; native CI and broader custody/recovery claims remain open."
       ],
       "current_item": {
         "id": "F425",
@@ -1705,7 +1707,8 @@
         "docs/qualification/evidence/F969-oftp2-certificate-reload.json",
         "docs/qualification/evidence/F1020-as2-replay-across-surfaces.json",
         "docs/qualification/evidence/F1021-native-browser-as2-replay.json",
-        "docs/qualification/evidence/F1022-stock-as2-duplicate-contract.json"
+        "docs/qualification/evidence/F1022-stock-as2-duplicate-contract.json",
+        "docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",
@@ -1998,7 +2001,8 @@
         "F969: serve-oftp2's SIGHUP certificate renewal proven with the real listener and stock openssl s_client.",
         "F1020: a dropped synchronous AS2 reply becomes one worker replay only under the bound exact-duplicate receiver contract. MCP queues, HTTPS and CLI replay the command receipt; the independent OpenSSL fixture returns its saved signed MDN. Uncontracted and expired cases refuse, and a second lost reply remains ambiguous. Stock AS2 application and native CI proof remain due.",
         "F1021: the browser's contracted AS2 replay confirmation binds the exact delivery digest and cutoff. A lost browser response recovers the keyed PostgreSQL transition; the worker sends the original sealed envelope and the receiver fixture returns its original signed MDN. Stock AS2 application interoperability and native CI remain due.",
-        "F1022: one unmodified stock Mendelson b69 receiver accepted the first encrypted request with a positive signed MDN, but an identical retry returned a different signed processing error while keeping one inbox file. This tested receiver profile cannot satisfy the outbound exact-request-replays-committed-mdn contract. The receipt fixture certificate was expired, so current-certificate sender interoperability and concurrent duplicates remain open."
+        "F1022: one unmodified stock Mendelson b69 receiver accepted the first encrypted request with a positive signed MDN, but an identical retry returned a different signed processing error while keeping one inbox file. This tested receiver profile cannot satisfy the outbound exact-request-replays-committed-mdn contract. The receipt fixture certificate was expired, so current-certificate sender interoperability and concurrent duplicates remain open.",
+        "F1025: the native inbound AS2 test now races changed ciphertext under one Message-ID. A signed OpenSSL-verified MDN and held file belong to one winner; the other gets 409 without that MDN. Both retries preserve the original outcome and PostgreSQL cardinality. Local race test passes; stock application competition, process death at this boundary, native CI and full profile prerequisites remain open."
       ],
       "current_item": {
         "id": "F425",
