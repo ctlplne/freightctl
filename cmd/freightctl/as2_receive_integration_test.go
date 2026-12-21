@@ -6,8 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -253,14 +251,9 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	// Two slow TLS senders can occupy the bounded receive slots without
 	// completing a body. A third sender must get an immediate, unsigned busy
 	// response; closing the slow connections must restore ordinary service.
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(read("server.pem")) {
-		t.Fatal("native AS2 listener certificate is not a PEM certificate")
-	}
 	var slow []net.Conn
 	for range 2 {
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", server,
-			&tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13})
+		conn, err := secure.NativeProofDialTLS(ctx, server, path("server.pem"))
 		if err != nil {
 			t.Fatal("slow sender could not authenticate the AS2 listener", err)
 		}

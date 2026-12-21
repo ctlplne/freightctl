@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "F1032",
+  "observed_at": "2026-12-21",
+  "source_commit": "413fba78",
+  "qualification_claim": false,
+  "scope": "Repair the newly failed cryptographic import boundary in the native AS2 slow-sender proof, without changing the AS2 listener or its admission policy. The original macOS CI run remains failed in history until later source is replayed.",
+  "ci_first_failure": {
+    "source_commit": "bfa29c6f289873e8095f2f2876f799187398b0be",
+    "run_id": 50737067314,
+    "job_id": 156563589797,
+    "job": "Native Windows and macOS unit checks / macos-arm64",
+    "observed": "TestCoreImportBoundaries refused cmd/freightctl/as2_receive_integration_test.go imports of crypto/tls and crypto/x509 outside internal/crypto. The same job also failed TestRouteIndexMatchesServedRoutes because docs/api/openapi.json differs from served routes; that separate nonsecurity failure remains in the deferred CI list.",
+    "local_reproduction": "The exact unmodified TestCoreImportBoundaries also failed locally on both imports before repair."
+  },
+  "change": "The integration-only internal/crypto NativeProofDialTLS loads its exact protected PEM trust reference, requires a numeric loopback address and TLS 1.3, and caps the dial plus handshake at three seconds. The AS2 receive integration test uses that boundary for its two incomplete TLS senders. A focused crypto integration test accepts the pinned TLS 1.3 peer and rejects DNS, nonloopback and a different current certificate. No production listener, import rule or TLS trust check was weakened.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; real PostgreSQL 16.15 through the repository's protected loopback test DSN files; owner-only fixture files; inference off",
+    "architecture": "The exact TestCoreImportBoundaries failed before the edit and passed after it.",
+    "native_original": "The unchanged TestNativeAS2InboundCustody passed with -race and real PostgreSQL, including the two incomplete authenticated TLS senders, stock OpenSSL busy probe, exact receipt retry, independent signed processing rejection and custody checks. The first sandboxed run stopped at database unavailable before setup; the authorized loopback replay passed in 9.714 seconds.",
+    "helper": "TestNativeProofDialTLSRequiresLoopbackAndPinnedTLS13 passed with -race: pinned generated certificate and TLS 1.3 succeed, while DNS, nonloopback and a different valid certificate fail.",
+    "static": "gofmt, sh scripts/go.sh vet -p 1 -tags=integration,cmspeer ./internal/crypto ./cmd/freightctl, and git diff --check passed.",
+    "protected_logs": [
+      {
+        "path": ".private/F1032-architecture-red.log",
+        "sha256": "47a0f2e83cf09f9a0538025b48ba7d35715901adc83a3422aec4691ec4e68e7a",
+        "bytes": 386,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1032-architecture-green.log",
+        "sha256": "d871ce1e77b1191a617069b24bddc67de575d54471187d517a4029e80afc7b1f",
+        "bytes": 64,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1032-as2-native-race.log",
+        "sha256": "29654ea588962a2354ca0efa7bbe08679f9c20eaa405aaac7dc834dd5a3eb9fe",
+        "bytes": 380,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1032-native-proof-tls-race.log",
+        "sha256": "a08a5f2ab073bc2eaeb3846f4167e8d9ba1c742f2466fdd8e93733401c075099",
+        "bytes": 197,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1032-affected-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "mode": "0600"
+      }
+    ]
+  },
+  "remaining": "The bfa29c6f macOS job stays red; a later native source replay is required. Its route-index failure remains open under S003's nonsecurity CI deferral. This local proof covers one helper and the existing AS2 receiver journey, not a whole AS2 parity row or product readiness."
+}

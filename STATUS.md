@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1032](docs/qualification/evidence/F1032-native-as2-tls-proof-boundary.json)
+repairs the new macOS architecture failure: the native AS2 slow-sender
+test now opens its pinned loopback TLS connection through internal/crypto.
+The exact import guard, focused TLS refusals and original receiver journey
+pass locally with race detection and real PostgreSQL. The original CI
+job remains red; its separate route-index mismatch is deferred under S003.
+
 [F1031](docs/qualification/evidence/F1031-as2-pkcs1-key-transport-refusal-regression.json)
 adds a native stock OpenSSL regression for F1030's wrong key transport.
 OpenSSL opens the exact signed CBC message using RSA PKCS#1 v1.5;

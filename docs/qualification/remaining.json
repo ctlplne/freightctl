@@ -1724,6 +1724,7 @@
         "docs/qualification/evidence/F1029-stock-openas2-async-duplicate-contract.json",
         "docs/qualification/evidence/F1030-stock-openas2-sender-key-transport.json",
         "docs/qualification/evidence/F1031-as2-pkcs1-key-transport-refusal-regression.json",
+        "docs/qualification/evidence/F1032-native-as2-tls-proof-boundary.json",
         "docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json",
         "docs/qualification/evidence/F1026-as2-slow-sender-admission.json"
       ],
@@ -2023,6 +2024,7 @@
         "F1029: the same stock OpenAS2 4.16.0 profile sent two different positive signed asynchronous MDNs to a bounded separate callback after two exact requests, and stored two identical inbox files. Freightctl verified both callbacks against the pinned current signer. This tested async profile also cannot satisfy the outbound exact-request-replays-committed-mdn contract. A contract-capable receiver, concurrency and complete sender journey remain due.",
         "F1030: a stock OpenAS2 4.16.0 sender emitted AES-256-CBC EnvelopedData with rsaEncryption PKCS#1 v1.5 key transport. OpenSSL decrypted and verified the exact 40-byte file; freightctl refused it before plaintext under its RSA-OAEP-SHA256 profile. This tested sender setting is outside the approved inbound profile, not a claim about all OpenAS2 configurations. A compatible independent sender and full inbound journey remain due.",
         "F1031: native stock OpenSSL created and decrypted a signed AES-256-CBC message with RSA PKCS#1 v1.5 key transport, and freightctl's explicit RSA-OAEP-SHA256 opener refused it without output. The full focused test passed with race detection. This adds regression coverage for F1030's mismatch, not a compatible stock sender or full inbound journey.",
+        "F1032: the macOS native architecture guard found direct TLS and X.509 imports in the AS2 slow-sender test. Its pinned loopback dial now runs inside integration-only internal/crypto; exact architecture red/green, wrong-peer/remote refusals and the original real-PostgreSQL AS2 journey pass locally with race detection. The original CI job stays red; its separate route-index failure is deferred under S003. Native replay and full AS2 qualification remain due.",
         "F1025: the native inbound AS2 test now races changed ciphertext under one Message-ID. A signed OpenSSL-verified MDN and held file belong to one winner; the other gets 409 without that MDN. Both retries preserve the original outcome and PostgreSQL cardinality. Local race test passes; stock application competition, process death at this boundary, native CI and full profile prerequisites remain open.",
         "F1026: one native AS2 process refused a third stock OpenSSL TLS request while two verified TLS clients held incomplete bodies, then recovered ordinary exact retry after their closure. The three-second probe deadline and PostgreSQL absence checks passed locally with race detection. Production bounds, larger streams, stock AS2 application competition and native CI remain open."
       ],
@@ -2595,7 +2597,8 @@
         "docs/qualification/evidence/F841-support-bundle-metrics.json",
         "docs/qualification/evidence/F985-container-evaluation-deployment.json",
         "docs/qualification/evidence/F1012-macos-openssl-signature-gate.json",
-        "docs/qualification/evidence/F1023-current-metadata-ci-profile.json"
+        "docs/qualification/evidence/F1023-current-metadata-ci-profile.json",
+        "docs/qualification/evidence/F1032-native-as2-tls-proof-boundary.json"
       ],
       "remaining_details": [
         "F621 records all 17 terminal b7e4e65 workflows: 12 passed, five failed. Both Linux broad PostgreSQL and encrypted FTPS/OpenPGP steps passed on x86 and arm64; metadata restore, stock FTPS producer, Windows unit, stock peer setup, FTPS dispatch setup and known DAV D180 remain red. F623 records the later 6f9d409 batch terminal at 13 pass/four fail; final-source gates remain due.",
@@ -2698,7 +2701,8 @@
         "F841: support bundles can snapshot serve's /metrics (-metrics-url with the scrape token), recording why when the scrape fails. Owed: journald and Windows event log collection, native runs.",
         "F985: scripts/container-image.sh builds the reproducible release binary into a digest-pinned distroless image (user 65532, no shell), and deploy/container/evaluate.sh up/stop/start/delete-data runs PostgreSQL, serve, gateway-link and the gateway edge as hardened containers with secrets rolled inside named volumes; stop and start keep the data. Qualified only on arm64 Docker Desktop; the amd64 runtime, production TLS, container upgrades, Helm, gateway and agent packages, the air-gapped bundle, image signing and SBOM, and registry publication remain.",
         "F1012: the prior native macOS security test could not reach independent Ed25519 verification because the runner's stock openssl lacked -rawin. macos-arm64 now selects Homebrew openssl@3 before the unchanged test. Local /usr/bin LibreSSL reproduced the failure; Homebrew OpenSSL 3.6.5 passed the full test and actionlint accepted the workflow. Native CI replay is owed after the previous push's Windows job finishes.",
-        "F1023: the last pushed Core correctness and security qualification-refusal step failed because its current metadata profile stopped at schema 87 while source and a fresh PostgreSQL database use schema 190, 155 tables and 154 forced-RLS tables. The exact current profile and bounded diagnostic were repaired locally; the original 76-test refusal suite and affected metadata contracts pass. The original GitHub run remains failed and native replay waits for the prior push's Windows job to finish."
+        "F1023: the last pushed Core correctness and security qualification-refusal step failed because its current metadata profile stopped at schema 87 while source and a fresh PostgreSQL database use schema 190, 155 tables and 154 forced-RLS tables. The exact current profile and bounded diagnostic were repaired locally; the original 76-test refusal suite and affected metadata contracts pass. The original GitHub run remains failed and native replay waits for the prior push's Windows job to finish.",
+        "F1032: the first bfa29c6f macOS job failed TestCoreImportBoundaries on the native AS2 receive test's direct crypto/tls and crypto/x509 imports. The exact guard passes after moving its bounded, pinned loopback dial into integration-only internal/crypto; the original AS2 PostgreSQL/TLS journey and wrong-peer helper tests pass with race detection. The job also failed a separate nonsecurity route-index check, deferred under S003; later native replay remains due."
       ]
     },
     {

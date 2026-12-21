@@ -3,10 +3,13 @@
 package crypto
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"net"
+	"time"
 )
 
 // NativeProofCertificatePEM serializes a valid public fixture certificate for a
@@ -54,4 +57,24 @@ func NativeProofClientTLS(certFile string) (*TLSConfiguration, error) {
 	client := TLSConfig()
 	client.RootCAs = pool
 	return client, nil
+}
+
+// NativeProofDialTLS connects only to a loopback test listener. The exact
+// protected fixture certificate is the trust root, TLS 1.3 is mandatory and
+// both connection and handshake are bounded by the caller's context and a
+// three-second local proof limit.
+func NativeProofDialTLS(ctx context.Context, address, certFile string) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil || !net.ParseIP(host).IsLoopback() {
+		return nil, errors.New("native TLS proof requires a numeric loopback listener")
+	}
+	client, err := NativeProofClientTLS(certFile)
+	if err != nil {
+		return nil, err
+	}
+	client.ServerName = host
+	dialCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 3 * time.Second}, Config: client}
+	return dialer.DialContext(dialCtx, "tcp", address)
 }
