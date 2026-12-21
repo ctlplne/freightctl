@@ -23,6 +23,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type exchangeProcessFixture struct {
@@ -308,10 +309,49 @@ func qualifyExchangeProcessRecovery(t *testing.T, ctx context.Context, f exchang
 	}
 	kill()
 	start()
+	mcpStarted := time.Now()
+	connectStockMCP := func(token *secure.Secret) *mcp.ClientSession {
+		t.Helper()
+		stock := mcp.NewClient(&mcp.Implementation{Name: "freightctl-native-exchange-proof", Version: "1"}, &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}})
+		httpClient := *client
+		httpClient.Transport = nativeExchangeMCPTransport{next: client.Transport, token: token, origin: origin}
+		session, err := stock.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: origin + prefix + "/mcp", HTTPClient: &httpClient, MaxRetries: -1, DisableStandaloneSSE: true},
+			&mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+		if err != nil {
+			t.Fatal("stock MCP could not connect to the restarted native service", err)
+		}
+		return session
+	}
+	callStockMCP := func(session *mcp.ClientSession, name string, args map[string]any, value any) {
+		t.Helper()
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl." + name, Arguments: args})
+		if err != nil || result == nil || result.IsError {
+			t.Fatal("stock MCP could not recover the durable exchange", name, err)
+		}
+		raw, err := json.Marshal(result.StructuredContent)
+		if err != nil || len(raw) > 32<<10 || bytes.Contains(raw, sender.Bytes) || bytes.Contains(raw, receiver.Bytes) || bytes.Contains(raw, f.Payload) || json.Unmarshal(raw, value) != nil {
+			t.Fatal("stock MCP result did not match the ordinary exchange receipt", name, err)
+		}
+	}
+	stockSender := connectStockMCP(sender)
+	var mcpRecovered store.ArtifactExchangeResult
+	callStockMCP(stockSender, "offer_exchange", map[string]any{"request": request, "request_hash": expectedHash, "request_key": "process-original-offer"}, &mcpRecovered)
+	_ = stockSender.Close()
+	if !mcpRecovered.Replayed || mcpRecovered.Exchange.ID != original.Exchange.ID || mcpRecovered.Exchange.EventID != original.Exchange.EventID || mcpRecovered.Exchange.RequestHash != original.Exchange.RequestHash {
+		t.Fatal("stock MCP did not recover the original offer after process death")
+	}
+	stockRecipient := connectStockMCP(receiver)
+	var mcpIncoming store.ArtifactExchangePage
+	callStockMCP(stockRecipient, "incoming_exchanges", map[string]any{"endpoint_id": request.Endpoint.ID}, &mcpIncoming)
+	_ = stockRecipient.Close()
+	if len(mcpIncoming.Exchanges) != 1 || mcpIncoming.Exchanges[0].ID != original.Exchange.ID {
+		t.Fatal("stock MCP recipient did not discover the original offer after restart")
+	}
 	var recovered store.ArtifactExchangeResult
 	if json.Unmarshal(control("POST", "/exchanges", "process-original-offer", sender, encode(request), 200), &recovered) != nil || !recovered.Replayed || recovered.Exchange.ID != original.Exchange.ID || recovered.Exchange.EventID != original.Exchange.EventID || recovered.Exchange.RequestHash != original.Exchange.RequestHash {
 		t.Fatal("restart changed original offer receipt")
 	}
+	t.Logf("stock MCP sender and recipient recovered the same committed offer after a lost response and native process death in %s", time.Since(mcpStarted))
 	changed := request
 	changed.Artifact.Size++
 	control("POST", "/exchanges", "process-original-offer", sender, encode(changed), 409)

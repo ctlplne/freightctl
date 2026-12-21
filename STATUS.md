@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1033](docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json)
+extends the real executable exchange journey across stock MCP. After a
+committed HTTPS offer reply is lost and the daemon is killed, agent A's
+MCP retry recovers the original keyed receipt and agent B's MCP session
+discovers the same offer. HTTPS and stock curl agree on the original
+receipt and 25 bytes; three process kills preserve one offer and current
+revocation. The full CLI, estate and restore journey passes locally with
+race detection. Native CI and the complete AX-J01 profile remain due.
+
 [F1032](docs/qualification/evidence/F1032-native-as2-tls-proof-boundary.json)
 repairs the new macOS architecture failure: the native AS2 slow-sender
 test now opens its pinned loopback TLS connection through internal/crypto.
