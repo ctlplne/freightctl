@@ -53,6 +53,13 @@ func (s *Service) AdmitPackage(ctx context.Context, tenant, partner, id, secret,
 // OpenPackageStream spends an admitted member retrieval's ticket and opens
 // the bytes.
 func (s *Service) OpenPackageStream(ctx context.Context, tenant, partner, id, secret, retrieval string) (*ShareStream, error) {
+	return s.OpenPackageStreamFrom(ctx, tenant, partner, id, secret, retrieval, 0, false)
+}
+
+// OpenPackageStreamFrom opens a member retrieval's bytes. A fresh ticket
+// starts at byte 0; with resume, an interrupted retrieval continues from
+// offset (store.ResumePackageStream), the same download, not another one.
+func (s *Service) OpenPackageStreamFrom(ctx context.Context, tenant, partner, id, secret, retrieval string, offset int64, resume bool) (*ShareStream, error) {
 	admission, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	scope, t, err := s.packageTransaction(admission, tenant, partner, id, secret)
@@ -60,7 +67,24 @@ func (s *Service) OpenPackageStream(ctx context.Context, tenant, partner, id, se
 		return nil, err
 	}
 	defer t.Tx.Rollback(admission)
-	fileID, name, size, err := t.StartPackageStream(admission, id, retrieval)
+	state := "admitted"
+	if resume {
+		if state, err = t.PackageRetrievalState(admission, id, retrieval); err != nil {
+			return nil, err
+		}
+	}
+	var fileID, name string
+	var size int64
+	switch {
+	case state == "admitted" && offset != 0:
+		return nil, store.ErrShareRange
+	case state == "admitted":
+		fileID, name, size, err = t.StartPackageStream(admission, id, retrieval)
+	case state == "interrupted":
+		fileID, name, size, err = t.ResumePackageStream(admission, id, retrieval, offset)
+	default:
+		err = store.ErrShareTicket
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -92,5 +116,5 @@ func (s *Service) OpenPackageStream(ctx context.Context, tenant, partner, id, se
 		return nil, err
 	}
 	reader := &RevisionReader{service: s, ctx: ctx, scope: scope, file: f, data: data, packageID: id, packageRetrieval: retrieval}
-	return &ShareStream{File: f, Name: name, Reader: reader, ShareID: id, Retrieval: retrieval, scope: scope, service: s, pkg: true}, nil
+	return &ShareStream{File: f, Name: name, Reader: reader, ShareID: id, Retrieval: retrieval, Offset: offset, scope: scope, service: s, pkg: true}, nil
 }

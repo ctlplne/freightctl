@@ -5,6 +5,9 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1009](docs/qualification/evidence/F1009-package-download-resume.json)
+lets a cut guest-package download pick up where it stopped.
+
 [F1008](docs/qualification/evidence/F1008-package-two-approvers.json)
 lets a partner require two approvers for every guest package.
 

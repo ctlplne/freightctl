@@ -97,11 +97,27 @@ allowed to make it.
      uses one download of file `N` and returns a 60-second single-use ticket
      and a path-scoped `HttpOnly`, `Secure`, `SameSite=Strict` cookie.
   3. `GET .../retrievals/{retrieval}` with the `X-Freightctl-Share-Secret`
-     header or that cookie streams the whole verified file once, as an
-     attachment. There is no Range support.
+     header or that cookie streams the verified file as an attachment, with
+     `Accept-Ranges: bytes` and a strong `ETag` (the quoted SHA-256).
+- **Resume a cut download:** like picking a book up at the page you stopped
+  on rather than borrowing it again. If the connection breaks, send the same
+  retrieval URL with the link secret and `Range: bytes=N-` (what
+  `curl -C -` sends), where `N` is no later than the bytes already sent; the
+  answer is `206 Partial Content` with `Content-Range`. It is the same
+  download: no passcode, and the file's download count does not change, so a
+  large file over a slow link no longer uses up the recipient's downloads
+  one cut at a time. A retrieval resumes at most 8 times, only while the
+  package is active, unexpired and still approved by current approvers under
+  the rule in force, and streams at most the file's size plus half of it (at
+  most 256 MiB) across all its attempts, so one retrieval never becomes a
+  stream of copies. An `If-Range` must name the same ETag. Otherwise the
+  answer is `416 share_range_not_satisfiable` and a new download needs the
+  passcode again. These are the same rules as
+  [share links](shares.md) (migration 190 for packages).
 - **Every attempt is recorded** per file: admitted, started, then `completed`
-  (every byte written) or `interrupted`, with the byte count. Completed is
-  not received.
+  (every byte written) or `interrupted`, with the byte count; a resumed one
+  also shows `resumes` and `bytes_total` (every byte streamed, resent bytes
+  counted again). Completed is not received.
 - **Enforced in the database:** migration 90 adds `file_packages`,
   `file_package_members`, `file_package_retrievals` and
   `file_package_commands` (99 tables, 98 with forced row security). Members
@@ -223,6 +239,7 @@ Package-only refusals:
 | `package_awaiting_other_approver` | 409 | you already approved; it opens when the other approver approves |
 | `package_approval_rule_changed` | 409 | the rule now needs more approvers than this package names; it can no longer be approved or opened |
 | `invalid_package_approval_rule` | 400 | the rule takes 1 or 2 approvers |
+| `share_range_not_satisfiable` | 416 | this download cannot resume from that byte (beyond what was sent, past its 8 resumes or byte allowance, a non-zero byte on a fresh ticket, or another file's `If-Range`); enter the passcode again |
 
 Setting the rule also answers `403 permission_denied` (not an account
 manager) and `409 revision_conflict` (it changed since you read it).
@@ -281,6 +298,18 @@ the **Propose a guest package** form, or `"mail_to"` over HTTPS.
   beside valid controls.
 - `TestGuestPackagesOverHTTPSWithStockCurl` has stock `curl` list the package
   and save each file with `-OJ`, getting the exact bytes and names.
+- Resume: `TestPackageDownloadResumesWithStockCurl` cuts a 24 MiB member's
+  download by stock curl's time limit and resumes it with `curl -C -`:
+  `206`, the exact file, one download used on a package that allowed one.
+  On a second package, resumes from beyond the bytes sent, from the start
+  (past the allowance) and naming another file in `If-Range` are refused
+  (`416`) before a resume from where curl stopped completes.
+  `TestPackageRetrievalResumesWithinItsAllowanceAndDatabaseRefusals` checks
+  the rules on real PostgreSQL, and raw SQL resume and finish rows that break
+  them (beyond the bytes sent, past the allowance, an event naming another
+  offset, a skipped resume count, a prefix that does not follow, completed
+  short of the end, a shorter prefix, more bytes than remain, and a resume
+  after an approver's authority changed) are refused beside valid controls.
 - `TestPackageCLIProposesApprovesRecallsAndKeepsSecretsOffStdout` runs the
   sender and approver CLI as two accounts.
 - The `sharebrowser` build tag runs
@@ -320,6 +349,9 @@ Not yet done:
 - recipient identity beyond the passcode (guest accounts, SSO);
 - a partner policy that makes approval optional, or requires more than two
   approvers;
+- resuming in a browser's own download manager: the page's ticket cookie
+  is dropped as the bytes go out, so only a client that sends the link
+  secret header (such as `curl -C -`) can resume;
 - runs on native Linux and Windows browsers, owed by CI;
 - a side-by-side comparison with a licensed MOVEit Transfer Ad Hoc
   installation.

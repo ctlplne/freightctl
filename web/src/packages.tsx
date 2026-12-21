@@ -312,7 +312,7 @@ export function GuestPackages({ api, session, initialFile, onError, onNotice }: 
           <p className="help">Approved is not received. Each download is listed below: "completed" means freightctl sent every byte, not that the recipient kept the file.</p>
           <ol aria-label="Package download attempts">
             {(detail.retrievals ?? []).map((r) => (
-              <li key={r.id}>{detail.members?.[r.member - 1]?.file_name}: {r.state === "completed" ? "Completed" : r.state === "interrupted" ? `Interrupted after ${bytes(r.bytes_sent)}` : r.state === "started" ? "Started, outcome not recorded" : "Passcode accepted, download never requested"} ({r.admitted_at})</li>
+              <li key={r.id}>{detail.members?.[r.member - 1]?.file_name}: {r.state === "completed" ? "Completed" : r.state === "interrupted" ? `Interrupted after ${bytes(r.bytes_sent)}` : r.state === "started" ? "Started, outcome not recorded" : "Passcode accepted, download never requested"}{r.resumes ? `, resumed ${r.resumes === 1 ? "once" : `${r.resumes} times`} (${bytes(r.bytes_total ?? 0)} streamed in all)` : ""} ({r.admitted_at})</li>
             ))}
           </ol>
           {(detail.retrievals ?? []).length === 0 && <p>Not downloaded yet.</p>}

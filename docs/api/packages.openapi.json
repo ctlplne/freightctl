@@ -199,6 +199,9 @@
                 "bytes_sent": {
                   "type": "integer"
                 },
+                "bytes_total": {
+                  "type": "integer"
+                },
                 "finished_at": {
                   "type": [
                     "null",
@@ -212,6 +215,9 @@
                   "type": "integer"
                 },
                 "ordinal": {
+                  "type": "integer"
+                },
+                "resumes": {
                   "type": "integer"
                 },
                 "started_at": {
@@ -694,6 +700,9 @@
                     "bytes_sent": {
                       "type": "integer"
                     },
+                    "bytes_total": {
+                      "type": "integer"
+                    },
                     "finished_at": {
                       "type": [
                         "null",
@@ -707,6 +716,9 @@
                       "type": "integer"
                     },
                     "ordinal": {
+                      "type": "integer"
+                    },
+                    "resumes": {
                       "type": "integer"
                     },
                     "started_at": {
@@ -935,6 +947,9 @@
                       "bytes_sent": {
                         "type": "integer"
                       },
+                      "bytes_total": {
+                        "type": "integer"
+                      },
                       "finished_at": {
                         "type": [
                           "null",
@@ -948,6 +963,9 @@
                         "type": "integer"
                       },
                       "ordinal": {
+                        "type": "integer"
+                      },
+                      "resumes": {
                         "type": "integer"
                       },
                       "started_at": {
@@ -1162,6 +1180,9 @@
                     "bytes_sent": {
                       "type": "integer"
                     },
+                    "bytes_total": {
+                      "type": "integer"
+                    },
                     "finished_at": {
                       "type": [
                         "null",
@@ -1175,6 +1196,9 @@
                       "type": "integer"
                     },
                     "ordinal": {
+                      "type": "integer"
+                    },
+                    "resumes": {
                       "type": "integer"
                     },
                     "started_at": {
@@ -1289,7 +1313,7 @@
     }
   },
   "info": {
-    "description": "Structural interface. A guest package is a sealed box for someone without an account: 1 to 32 exact, verified file revisions with unique names, an expiry (5 minutes to 30 days), a per-file download limit (1 to 20) and a passcode. The sender needs read and deliver and names an approver: a different account with read, inspect and workflow_approve at the partner root, who can read every file. The link opens only after that approver approves the exact manifest SHA-256 (the database recomputes it from the member rows). The recipient sees this package's list and nothing else. A package closes when it expires, is recalled, is rejected, locks after five wrong passcodes, or when the sender's or the approver's credential or authority changes. The link secret and passcode are shown once and stored only as digests. Retrieval follows share links: list contents, admit one member (one download, 60-second single-use ticket), then GET the ticket. Refusal codes are shared with share links (share_expired, share_used_up, share_recalled, share_locked, share_passcode_rejected, share_ticket_expired, share_unavailable, share_capacity_busy) plus package_not_found, package_awaiting_approval, package_rejected, package_already_decided, package_manifest_changed, package_reviewer_not_eligible and invalid_package_command. A partner's approval rule (approval-rule, set by an account manager) may need two different approvers per package: 409 package_second_approver_required (the proposal named one), 409 package_awaiting_other_approver (the caller already approved; the other approver has not), 409 package_approval_rule_changed (the rule now needs more approvers than the package names, so it can no longer be approved or opened), 400 invalid_package_approval_rule, 409 revision_conflict (the rule changed since it was read) and 403 permission_denied (not an account manager). With mail_to, freightctl emails the link itself (never the passcode): 403 package_mail_recipient_not_allowed (outside the server's recipient domains; nothing was proposed), 409 package_mail_unavailable (this server does not email links; nothing was proposed), 502 package_mail_failed (the relay refused the email or did not answer, so the package was recalled), and a recipient gets 409 package_not_ready until the relay has taken the email.",
+    "description": "Structural interface. A guest package is a sealed box for someone without an account: 1 to 32 exact, verified file revisions with unique names, an expiry (5 minutes to 30 days), a per-file download limit (1 to 20) and a passcode. The sender needs read and deliver and names an approver: a different account with read, inspect and workflow_approve at the partner root, who can read every file. The link opens only after that approver approves the exact manifest SHA-256 (the database recomputes it from the member rows). The recipient sees this package's list and nothing else. A package closes when it expires, is recalled, is rejected, locks after five wrong passcodes, or when the sender's or the approver's credential or authority changes. The link secret and passcode are shown once and stored only as digests. Retrieval follows share links: list contents, admit one member (one download, 60-second single-use ticket), then GET the ticket. A retrieval cut part way may continue with Range: bytes=N- from no later than the bytes already sent (206 Partial Content), with the same link secret and no passcode, at most 8 times and within the member's size plus half of it (at most 256 MiB); otherwise 416 share_range_not_satisfiable. Refusal codes are shared with share links (share_expired, share_used_up, share_recalled, share_locked, share_passcode_rejected, share_ticket_expired, share_unavailable, share_capacity_busy) plus package_not_found, package_awaiting_approval, package_rejected, package_already_decided, package_manifest_changed, package_reviewer_not_eligible and invalid_package_command. A partner's approval rule (approval-rule, set by an account manager) may need two different approvers per package: 409 package_second_approver_required (the proposal named one), 409 package_awaiting_other_approver (the caller already approved; the other approver has not), 409 package_approval_rule_changed (the rule now needs more approvers than the package names, so it can no longer be approved or opened), 400 invalid_package_approval_rule, 409 revision_conflict (the rule changed since it was read) and 403 permission_denied (not an account manager). With mail_to, freightctl emails the link itself (never the passcode): 403 package_mail_recipient_not_allowed (outside the server's recipient domains; nothing was proposed), 409 package_mail_unavailable (this server does not email links; nothing was proposed), 502 package_mail_failed (the relay refused the email or did not answer, so the package was recalled), and a recipient gets 409 package_not_ready until the relay has taken the email.",
     "title": "freightctl guest packages",
     "version": "1"
   },
@@ -1406,6 +1430,25 @@
               "pattern": "^[0-9a-f]{64}$",
               "type": "string"
             }
+          },
+          {
+            "description": "Resume an interrupted retrieval: bytes=N- only, N no later than the bytes already sent; at most 8 resumes and the member's size plus half of it (at most 256 MiB) across all attempts",
+            "in": "header",
+            "name": "Range",
+            "required": false,
+            "schema": {
+              "pattern": "^bytes=[0-9]{1,18}-$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of a previous answer (the quoted SHA-256); another value is refused with 416",
+            "in": "header",
+            "name": "If-Range",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1418,14 +1461,25 @@
                 }
               }
             },
-            "description": "application/octet-stream with Content-Length, Content-Disposition attachment filename, X-Content-SHA256 and X-File-Revision-ID. A package recalled, expired or whose approver's authority changed mid-stream ends the body early."
+            "description": "application/octet-stream with Content-Length, Content-Disposition attachment filename, Accept-Ranges bytes, a strong ETag (the quoted SHA-256), X-Content-SHA256 and X-File-Revision-ID. A package recalled, expired or whose approvers' authority changed mid-stream ends the body early."
+          },
+          "206": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The same retrieval continued from the requested byte, with Content-Range; the same download, not another one"
           },
           "default": {
             "$ref": "#/components/responses/Refusal"
           }
         },
         "security": [],
-        "summary": "Recipient: spend the ticket and receive the member's whole verified revision as an attachment"
+        "summary": "Recipient: spend the ticket and receive the member's verified revision as an attachment, or continue an interrupted retrieval of it from a byte already sent"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/packages": {

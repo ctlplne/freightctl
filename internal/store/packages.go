@@ -72,13 +72,18 @@ type PackageDecision struct {
 	ManifestSHA256 string `json:"manifest_sha256"`
 }
 
-// PackageRetrieval is one attempt to download one member. Package downloads
-// do not resume (share links do), so it carries no resume counts.
+// PackageRetrieval is one download of one member. Like a share link's, an
+// interrupted download may resume (migration 190): Resumes counts how often
+// it continued, and BytesTotal is every byte streamed by every attempt
+// (bytes resent after a break are counted again). Both are omitted for a
+// retrieval never resumed.
 type PackageRetrieval struct {
 	ID         string     `json:"id"`
 	Ordinal    int        `json:"ordinal"`
 	State      string     `json:"state"`
 	BytesSent  int64      `json:"bytes_sent"`
+	Resumes    int        `json:"resumes,omitempty"`
+	BytesTotal int64      `json:"bytes_total,omitempty"`
 	AdmittedAt time.Time  `json:"admitted_at"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -269,7 +274,7 @@ func (t *Transaction) packageMembers(ctx context.Context, id string) ([]PackageM
 }
 
 func (t *Transaction) packageRetrievals(ctx context.Context, id string) ([]PackageRetrieval, error) {
-	rows, err := t.Tx.Query(ctx, `SELECT retrieval_id::text,member,ordinal,state,bytes_sent,admitted_at,started_at,finished_at FROM file_package_retrievals WHERE package_id=$1 ORDER BY admitted_at,member,ordinal LIMIT $2`,
+	rows, err := t.Tx.Query(ctx, `SELECT retrieval_id::text,member,ordinal,state,bytes_sent,resumes,bytes_total,admitted_at,started_at,finished_at FROM file_package_retrievals WHERE package_id=$1 ORDER BY admitted_at,member,ordinal LIMIT $2`,
 		id, PackageMaxMembers*ShareMaxDownloads)
 	if err != nil {
 		return nil, err
@@ -278,8 +283,11 @@ func (t *Transaction) packageRetrievals(ctx context.Context, id string) ([]Packa
 	out := []PackageRetrieval{}
 	for rows.Next() {
 		var r PackageRetrieval
-		if err = rows.Scan(&r.ID, &r.Member, &r.Ordinal, &r.State, &r.BytesSent, &r.AdmittedAt, &r.StartedAt, &r.FinishedAt); err != nil {
+		if err = rows.Scan(&r.ID, &r.Member, &r.Ordinal, &r.State, &r.BytesSent, &r.Resumes, &r.BytesTotal, &r.AdmittedAt, &r.StartedAt, &r.FinishedAt); err != nil {
 			return nil, err
+		}
+		if r.Resumes == 0 {
+			r.BytesTotal = 0
 		}
 		r.AdmittedAt = r.AdmittedAt.UTC()
 		for _, at := range []**time.Time{&r.StartedAt, &r.FinishedAt} {
@@ -1096,6 +1104,72 @@ func (t *Transaction) StartPackageStream(ctx context.Context, id, retrieval stri
 	return fileID, name, size, nil
 }
 
+// PackageRetrievalState reports whether a member retrieval is a fresh
+// ticket ("admitted") or an interrupted attempt that may resume.
+func (t *Transaction) PackageRetrievalState(ctx context.Context, id, retrieval string) (string, error) {
+	if !ValidID(retrieval) {
+		return "", ErrShareTicket
+	}
+	var state string
+	err := t.Tx.QueryRow(ctx, `SELECT r.state FROM file_package_retrievals r JOIN file_packages k USING(tenant_id,partner_id,package_id) WHERE r.package_id=$1 AND r.retrieval_id=$2 AND k.secret_hash=$3 AND k.actor_id=$4`,
+		id, retrieval, t.Scope.ShareSecretHash, t.Actor).Scan(&state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrShareTicket
+	}
+	return state, err
+}
+
+// ResumePackageStream continues an interrupted member retrieval from
+// offset, like picking a book up at the page you stopped on: the same
+// retrieval, no passcode and no further download, while the package is
+// active, unexpired and still approved by current approvers under the rule
+// in force. The offset must be no later than the bytes already sent, the
+// retrieval may resume at most ShareMaxResumes times, and its bytes across
+// all attempts stay within the member's size plus ShareResumeAllowance.
+// Otherwise ErrShareRange. It returns the member's file ID, name and size.
+func (t *Transaction) ResumePackageStream(ctx context.Context, id, retrieval string, offset int64) (string, string, int64, error) {
+	if t.Scope.ShareSecretHash == "" || !ValidID(retrieval) {
+		return "", "", 0, ErrShareTicket
+	}
+	k, err := scanPackage(t.Tx.QueryRow(ctx, `SELECT `+packageColumns+` FROM file_packages WHERE package_id=$1 AND secret_hash=$2 AND actor_id=$3`, id, t.Scope.ShareSecretHash, t.Actor), t.Actor)
+	if err != nil {
+		return "", "", 0, err
+	}
+	if k.State != "active" || k.Status == "expired" {
+		return "", "", 0, k.usable()
+	}
+	if ok, err := t.packageReviewerCurrent(ctx, id); err != nil || !ok {
+		if err == nil {
+			err = ErrShareUnavailable
+		}
+		return "", "", 0, err
+	}
+	var state, fileID, name string
+	var sent, total, size int64
+	var resumes int
+	err = t.Tx.QueryRow(ctx, `SELECT r.state,r.bytes_sent,r.bytes_total,r.resumes,m.file_id::text,m.file_name,m.file_size
+		FROM file_package_retrievals r JOIN file_package_members m ON (m.tenant_id,m.partner_id,m.package_id,m.ordinal)=(r.tenant_id,r.partner_id,r.package_id,r.member)
+		WHERE r.package_id=$1 AND r.retrieval_id=$2 FOR UPDATE OF r`, id, retrieval).Scan(&state, &sent, &total, &resumes, &fileID, &name, &size)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && state != "interrupted" {
+		return "", "", 0, ErrShareTicket
+	}
+	if err != nil {
+		return "", "", 0, err
+	}
+	if resumes >= ShareMaxResumes || offset < 0 || offset > sent || offset >= size || total+(size-offset) > size+ShareResumeAllowance(size) {
+		return "", "", 0, ErrShareRange
+	}
+	event, err := t.Append(ctx, "FilePackageRetrievalResumed", id, map[string]any{"retrieval_id": retrieval, "offset": offset})
+	if err != nil {
+		return "", "", 0, err
+	}
+	if _, err = t.Tx.Exec(ctx, `UPDATE file_package_retrievals SET state='started',started_event_id=$3,started_at=clock_timestamp(),resumes=resumes+1,resume_offset=$4,finished_event_id=NULL,finished_at=NULL
+		WHERE package_id=$1 AND retrieval_id=$2`, id, retrieval, event, offset); err != nil {
+		return "", "", 0, err
+	}
+	return fileID, name, size, nil
+}
+
 // PackageReadable is checked before each bounded read of a package
 // retrieval: the package must still be active, unexpired and approved by a
 // current approver, and this retrieval still open.
@@ -1124,9 +1198,11 @@ func (t *Transaction) PackageReadable(ctx context.Context, id, retrieval string)
 	return nil
 }
 
-// FinishPackageRetrieval records how a member download ended: completed when
-// every byte was written to the connection, otherwise interrupted.
-func (s *Store) FinishPackageRetrieval(ctx context.Context, scope Scope, id, retrieval string, sent, size int64) error {
+// FinishPackageRetrieval records how a member download attempt ended,
+// given the bytes it wrote from where it began: completed once every byte
+// of the member has been written to a connection, otherwise interrupted
+// with the length sent so far, which a later attempt may resume from.
+func (s *Store) FinishPackageRetrieval(ctx context.Context, scope Scope, id, retrieval string, written, size int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	t, err := s.Begin(ctx, scope)
@@ -1134,18 +1210,28 @@ func (s *Store) FinishPackageRetrieval(ctx context.Context, scope Scope, id, ret
 		return err
 	}
 	defer t.Tx.Rollback(ctx)
-	if sent < 0 || sent > size {
+	var offset, before, total int64
+	err = t.Tx.QueryRow(ctx, `SELECT resume_offset,bytes_sent,bytes_total FROM file_package_retrievals WHERE package_id=$1 AND retrieval_id=$2 AND state='started' FOR UPDATE`, id, retrieval).Scan(&offset, &before, &total)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrShareUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	if written < 0 || offset+written > size {
 		return ErrPackageInput
 	}
+	sent := max(before, offset+written)
 	state := "interrupted"
 	if sent == size {
 		state = "completed"
 	}
-	event, err := t.Append(ctx, "FilePackageRetrievalFinished", id, map[string]any{"retrieval_id": retrieval, "state": state, "bytes_sent": sent})
+	event, err := t.Append(ctx, "FilePackageRetrievalFinished", id, map[string]any{"retrieval_id": retrieval, "state": state, "bytes_sent": sent, "bytes_total": total + written})
 	if err != nil {
 		return err
 	}
-	tag, err := t.Tx.Exec(ctx, `UPDATE file_package_retrievals SET state=$3,bytes_sent=$4,finished_event_id=$5,finished_at=clock_timestamp() WHERE package_id=$1 AND retrieval_id=$2 AND state='started'`, id, retrieval, state, sent, event)
+	tag, err := t.Tx.Exec(ctx, `UPDATE file_package_retrievals SET state=$3,bytes_sent=$4,bytes_total=$5,finished_event_id=$6,finished_at=clock_timestamp() WHERE package_id=$1 AND retrieval_id=$2 AND state='started'`,
+		id, retrieval, state, sent, total+written, event)
 	if err != nil {
 		return err
 	}

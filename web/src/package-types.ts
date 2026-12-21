@@ -179,16 +179,25 @@ function asMember(value: unknown, max: number): PackageMember {
 }
 
 function asRetrieval(value: unknown, members: PackageMember[] | undefined, count_: number): PackageRetrieval {
-  const o = exact(value, ["id", "member", "ordinal", "state", "bytes_sent", "admitted_at"], ["started_at", "finished_at"]);
+  const o = exact(value, ["id", "member", "ordinal", "state", "bytes_sent", "admitted_at"], ["started_at", "finished_at", "resumes", "bytes_total"]);
   const member = count(o.member, 1, count_);
   const size = members?.find((m) => m.ordinal === member)?.file_size;
   if (size === undefined) bad();
   const r: PackageRetrieval = { id: id(o.id), member, ordinal: count(o.ordinal, 1, 20), state: oneOf(o.state, retrievalStates), bytes_sent: count(o.bytes_sent, 0, size), admitted_at: when(o.admitted_at) };
+  // Like a share link's, a resumed member download streams at most the
+  // member plus half of it (at most 256 MiB) across its attempts, and never
+  // fewer bytes than it has sent.
+  if ((o.resumes === undefined) !== (o.bytes_total === undefined)) bad();
+  if (o.resumes !== undefined) {
+    r.resumes = count(o.resumes, 1, 8);
+    r.bytes_total = count(o.bytes_total, r.bytes_sent, size + Math.min(256 * 1024 * 1024, Math.floor(size / 2)));
+  }
   if (o.started_at !== undefined) r.started_at = when(o.started_at);
   if (o.finished_at !== undefined) r.finished_at = when(o.finished_at);
   const finished = r.state === "completed" || r.state === "interrupted";
   if ((r.state === "admitted") !== (r.started_at === undefined) || finished !== (r.finished_at !== undefined)) bad();
   if ((r.state === "completed") !== (finished && r.bytes_sent === size)) bad();
+  if (r.resumes === undefined && r.state === "started" && r.bytes_sent !== 0) bad();
   return r;
 }
 

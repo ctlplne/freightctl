@@ -1,0 +1,201 @@
+//go:build integration
+
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
+)
+
+// TestPackageDownloadResumesWithStockCurl: a guest-package member's
+// download is cut part way and stock curl continues it with -C - (Range:
+// bytes=N-), like picking a book up at the page you stopped on: 206 Partial
+// Content, the exact file, one download used, even though the package
+// allowed only one. Resumes from beyond the bytes sent, past the byte
+// allowance, or naming another file's ETag are refused (416), and a resume
+// from where curl stopped completes.
+func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
+	service, scope, admin, server := browserAPI(t, time.Minute)
+	ctx := context.Background()
+	if service.MaxFile < 64<<20 {
+		service.MaxFile = 64 << 20
+	}
+	if service.MaxStored < 256<<20 {
+		service.MaxStored = 256 << 20
+	}
+	content := make([]byte, 24<<20)
+	secure.FillRandom(content)
+	file, _, err := service.Accept(ctx, scope, "package-resume-source", int64(len(content)), secure.Digest(content), bytes.NewReader(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.PathCommand(ctx, scope, "package-resume-publish", store.PathCommand{Operation: "publish", Path: "/estate.bin", FileID: file.ID}); err != nil {
+		t.Fatal(err)
+	}
+	tokenPath := filepath.Join(t.TempDir(), "approver")
+	if err = secure.WriteToken(tokenPath); err != nil {
+		t.Fatal(err)
+	}
+	approverToken, err := secure.ReadSecret(tokenPath, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer approverToken.Close()
+	approverID := secure.NewID()
+	if _, err = service.DB.ChangeAccount(ctx, scope, "create-resume-approver", store.AccountCommand{Operation: "create", ID: approverID, CredentialHash: secure.Digest(approverToken.Bytes),
+		Policy: &store.AccountPolicy{Label: "resume approver", Root: "/", Permissions: []string{"read", "list", "inspect", "workflow_approve"}}}); err != nil {
+		t.Fatal(err)
+	}
+	base := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner
+	as := func(token []byte, key string) map[string]string {
+		h := map[string]string{"Authorization": "Bearer " + string(token), "Content-Type": "application/json"}
+		if key != "" {
+			h["Idempotency-Key"] = key
+		}
+		return h
+	}
+	issue := func(key string, max int) store.PackageIssue {
+		t.Helper()
+		body, _ := json.Marshal(store.PackageInput{Recipient: "Acme receiving desk", ReviewerID: approverID, ExpiresInSeconds: 3600, MaxDownloads: max,
+			Files: []store.PackageFile{{FileID: file.ID, FileName: "estate.bin"}}})
+		_, raw := exchangeAPIRequest(t, server, "POST", base+"/packages", nil, as(admin.Bytes, key), body, 201)
+		var v store.PackageIssue
+		if json.Unmarshal(raw, &v) != nil || len(v.Secret) != 64 {
+			t.Fatalf("issue: %s", raw)
+		}
+		decision, _ := json.Marshal(store.PackageDecision{ManifestSHA256: v.Package.ManifestSHA256})
+		exchangeAPIRequest(t, server, "POST", base+"/packages/"+v.Package.ID+"/approve", nil, as(approverToken.Bytes, "approve-"+key), decision, 200)
+		return v
+	}
+	status := func(id string) store.Package {
+		t.Helper()
+		_, raw := exchangeAPIRequest(t, server, "GET", base+"/packages/"+id, nil, as(admin.Bytes, ""), nil, 200)
+		var v store.Package
+		if err := json.Unmarshal(raw, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	if err = os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// curl runs stock curl with the link secret from a private header file
+	// and returns its exit code and the HTTP status.
+	curl := func(p store.PackageIssue, args ...string) (int, string) {
+		t.Helper()
+		header := filepath.Join(dir, "secret-"+p.Package.ID+".header")
+		if err := os.WriteFile(header, []byte(shareSecretHeader+": "+p.Secret+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("curl", append([]string{"--silent", "--show-error", "--cacert", ca, "-H", "@" + header, "--write-out", "%{http_code}"}, args...)...)
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		err := cmd.Run()
+		code := 0
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			code = exit.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return code, out.String()
+	}
+	admit := func(p store.PackageIssue, expected int) string {
+		t.Helper()
+		shared := "/v1/shared/" + scope.Tenant + "/" + scope.Partner + "/packages/" + p.Package.ID
+		body := []byte(`{"secret":"` + p.Secret + `","passcode":"` + p.Passcode + `","member":1}`)
+		_, raw := exchangeAPIRequest(t, server, "POST", shared+"/retrievals", nil, map[string]string{"Content-Type": "application/json"}, body, expected)
+		var admitted PackageAdmission
+		if expected == 200 && json.Unmarshal(raw, &admitted) != nil {
+			t.Fatalf("admission: %s", raw)
+		}
+		return server.URL + admitted.Download
+	}
+	// cut starts a rate-limited download and ends it after the given time,
+	// then waits until the server has recorded the interruption.
+	cut := func(p store.PackageIssue, url, output, rate, seconds string) int64 {
+		t.Helper()
+		if code, _ := curl(p, "--limit-rate", rate, "--max-time", seconds, "--output", output, url); code != 28 {
+			t.Fatalf("the first attempt was not cut by its time limit: exit %d", code)
+		}
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			if r := status(p.Package.ID).Retrievals; len(r) == 1 && r[0].State == "interrupted" {
+				st, _ := os.Stat(output)
+				t.Logf("cut after %d bytes received, %d sent", st.Size(), r[0].BytesSent)
+				return r[0].BytesSent
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the cut was not recorded as interrupted")
+			}
+		}
+	}
+
+	// One package, one download: cut, then resumed by curl -C - to the
+	// exact file.
+	one := issue("resume-one", 1)
+	url := admit(one, 200)
+	got := filepath.Join(dir, "estate.bin")
+	cut(one, url, got, "2M", "2")
+	if code, http := curl(one, "--continue-at", "-", "--output", got, url); code != 0 || http != "206" {
+		t.Fatalf("resume: exit %d, HTTP %s", code, http)
+	}
+	if saved, _ := os.ReadFile(got); !bytes.Equal(saved, content) {
+		t.Fatal("the resumed download differs from the file")
+	}
+	p := status(one.Package.ID)
+	if r := p.Retrievals; p.Downloads != 1 || len(r) != 1 || r[0].State != "completed" || r[0].BytesSent != int64(len(content)) || r[0].Resumes != 1 ||
+		r[0].BytesTotal < int64(len(content)) || r[0].BytesTotal > int64(len(content))+store.ShareResumeAllowance(int64(len(content))) || p.Members[0].Completed != 1 {
+		t.Fatalf("after the resume: %+v", p)
+	}
+	if code, http := curl(one, "-H", "Range: bytes=0-", "--output", "/dev/null", url); code != 0 || http != "410" {
+		t.Fatalf("a finished retrieval resumed again: exit %d, HTTP %s", code, http)
+	}
+	admit(one, 410) // the one download was used by the resumed retrieval
+
+	// A second package: refusals that keep the download honest.
+	other := issue("resume-two", 2)
+	url = admit(other, 200)
+	got = filepath.Join(dir, "second.bin")
+	sent := cut(other, url, got, "8M", "2")
+	if sent >= int64(len(content)) || sent <= store.ShareResumeAllowance(int64(len(content))) {
+		t.Fatalf("the cut sent %d bytes; the test needs more than the allowance and less than the file", sent)
+	}
+	for name, header := range map[string]string{
+		"beyond the bytes sent": "Range: bytes=" + formatSize(sent+1) + "-",
+		"from the start":        "Range: bytes=0-",
+	} {
+		if code, http := curl(other, "-H", header, "--output", "/dev/null", url); code != 0 || http != "416" {
+			t.Fatalf("a resume %s: exit %d, HTTP %s", name, code, http)
+		}
+	}
+	have, err := os.Stat(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, http := curl(other, "-H", "Range: bytes="+formatSize(have.Size())+"-", "-H", `If-Range: "`+strings.Repeat("0", 64)+`"`, "--output", "/dev/null", url); code != 0 || http != "416" {
+		t.Fatalf("a resume naming another file: exit %d, HTTP %s", code, http)
+	}
+	if code, http := curl(other, "--continue-at", "-", "--output", got, url); code != 0 || http != "206" {
+		t.Fatalf("resume from where the client stopped: exit %d, HTTP %s", code, http)
+	}
+	if saved, _ := os.ReadFile(got); !bytes.Equal(saved, content) {
+		t.Fatal("the second resumed download differs from the file")
+	}
+	if p := status(other.Package.ID); p.Downloads != 1 || p.Retrievals[0].State != "completed" || p.Retrievals[0].Resumes != 2 {
+		t.Fatalf("second package: %+v", p)
+	}
+}

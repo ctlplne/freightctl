@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "id": "F1009",
+  "observed_at": "2026-12-21",
+  "base_candidate": "11aaf1d5",
+  "qualification_claim": false,
+  "scope": "Parity row H-GUEST: a guest-package member download was one counted attempt with no Range support (docs/packages.md 'There is no Range support'), so a connection cut by the network or by the server's 90-second request limit used one of the member's 1 to 20 downloads, and a large file over a slow link could use them all without ever arriving. Share links already resume (migration 181).",
+  "first_failures": [
+    "Found while reviewing which single-request transfers the 90-second request limit can cut: browser uploads use chunked tickets and browser and namespace downloads honour Range, but streamPackageMember sent the whole member with status 200 and ignored Range, and the package retrieval guard (090) had no resume transition."
+  ],
+  "contract": "Migration 190 gives file_package_retrievals the share-link resume columns and rules: an interrupted retrieval may continue with the same link secret and no passcode, from no later than the bytes already sent, at most 8 times, streaming at most the member's size plus half of it (at most 256 MiB) across its attempts, only while the package is active, unexpired and approved by current approvers under the rule in force; each resume is a FilePackageRetrievalResumed event and each finish records bytes_total. The stream route answers Accept-Ranges and a strong ETag, 206 with Content-Range for Range: bytes=N-, and 416 share_range_not_satisfiable otherwise, including an If-Range naming another file. Resumes do not change the member's download count. The sender's view and the web client show resumes and bytes streamed.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1 (fresh databases for store and API tests; the dev database migrated to schema 190 for the CLI test); on-disk custody; stock curl 8.23.0 (Homebrew, OpenSSL 4.1.1); Node v26.0.0 with Playwright driving Brave 159.0.8154.113. No inference.",
+    "store": "TestPackageRetrievalResumesWithinItsAllowanceAndDatabaseRefusals: a fresh or running retrieval cannot resume; after 6000 of 9600 bytes, resumes from 6001, 0 (past the allowance) and -1 are refused; from 5000 and then 7000 the same retrieval completes with sent 9600, total 10600 and 2 resumes while one download is used; a completed retrieval cannot resume; PostgreSQL refuses forged resumes (beyond the bytes sent, past the allowance, an event naming another offset, a skipped count) and finishes (a prefix that does not follow, completed short, a shorter prefix, more bytes than remain) beside valid controls; after the approver's authority changes Go and PostgreSQL refuse a resume, and a recalled package cannot resume. The existing package, two-approver, mailed-package, share-resume and schema-guard tests pass.",
+    "api": "TestPackageDownloadResumesWithStockCurl: stock curl's 24 MiB download cut after 4,571,790 bytes received (6,127,616 sent) resumes with curl -C - to 206 and the exact file, with one download used on a one-download package and a second admission refused; on a second package (cut after 22,806,528 bytes) resumes beyond the bytes sent, from the start and with another file's If-Range are refused 416 before the resume from where curl stopped completes. The package contract (regenerated) and every other package HTTPS test pass; 51 of 51 contracts are valid.",
+    "browser_cli": "TestPackageNativeBrowserProposesApprovesDownloadsAndRecalls (Brave) and TestPackageCLIProposesApprovesRecallsAndKeepsSecretsOffStdout pass with the changed route.",
+    "web": "447 of 447 web tests (a resumed retrieval's counts within the allowance), typecheck, and the built assets verify.",
+    "red": "Four reds, each restored and compared byte for byte: without the allowance in the database guard a forged resume past it is accepted; without the approver check a forged resume after the approver changed is accepted; without the Go 'no later than sent' check PostgreSQL refuses the resume (23514) where the API expected 416; without the If-Range check a resume naming another file answers 206.",
+    "logs": {
+      "store": {
+        "sha256": "7e6b7592c24be4db3a9fb1cb55167756e1f3f5de147378d32b3e6b20d8da48e0",
+        "bytes": 1125
+      },
+      "api": {
+        "sha256": "ce60cba0af534fa2673b0c5d16984217f7e0d94a29c7a53c52acf16592cff8f0",
+        "bytes": 1233
+      },
+      "browser": {
+        "sha256": "da83b6ce36a868b2138b09468e4b548a2b0837372ba6c5a912adc6e1ecfcb161",
+        "bytes": 608
+      },
+      "cli": {
+        "sha256": "eb66cd623ffd8460676f6cb2467af165c7b231513fafb40b6d4b146906768473",
+        "bytes": 214
+      },
+      "unit": {
+        "sha256": "fbc1a7eb5a079fdb8060216cbccc425586adc3d8c37e575a10377a66ce83956c",
+        "bytes": 292
+      },
+      "web": {
+        "sha256": "ad137be9b99f2956c8a0b70ec317bb5c9d67bbca7d458a8ca158bd4f66ae267e",
+        "bytes": 45385
+      },
+      "contracts": {
+        "sha256": "062bc36ca28c6cfca2c85a07b220672bc32b19161ca51e74a94dd9d3e26f95e5",
+        "bytes": 2611
+      }
+    },
+    "red_logs": {
+      "db_no_allowance": {
+        "sha256": "3287c83f822b08a1ee1895de80a9ca6567117fb579549c197ac151762f62e3f2",
+        "bytes": 248
+      },
+      "db_no_approver": {
+        "sha256": "13fba2ec7a86d4034995c06089047678cba9a795b4354ad6f0ee122799b35d31",
+        "bytes": 252
+      },
+      "go_no_sent_check": {
+        "sha256": "1d48750c06cc1494ace405db954d15c8b0a35504096a55cb2cfeea9f5ca1de24",
+        "bytes": 337
+      },
+      "api_no_if_range": {
+        "sha256": "edccbcba808fedf7e9ca170b92ad53202e4b5fcb8b981161f774ee2589e3d76f",
+        "bytes": 398
+      }
+    }
+  },
+  "limits": "A browser's own download manager cannot resume: the recipient page's ticket cookie is dropped as the bytes go out, so only clients that send the link secret header (such as curl -C -) resume, as with share links. The server's 90-second request limit itself is unchanged. Native Linux and Windows runs are owed by CI."
+}

@@ -196,3 +196,19 @@ test("two approvers: the decoder, the proposal, the rule and the words agree", a
   await assert.rejects(rules.api.setPackageApprovalRule(0, 2), /invalid_server_response/);
   await assert.rejects(rules.api.setPackageApprovalRule(1, 3), /invalid_package_approval_rule/);
 });
+
+test("a resumed package download carries its resumes and total within the allowance", () => {
+  const done = (extra) => ({ id: id(20), member: 1, ordinal: 1, state: "completed", bytes_sent: 10, admitted_at: "2026-12-04T10:02:00Z", started_at: "2026-12-04T10:02:01Z", finished_at: "2026-12-04T10:02:02Z", ...extra });
+  const active = (retrievals) => pkg({ state: "active", status: "available", decided_at: "2026-12-04T10:01:00Z", downloads: 1, revision: 3, last_operation: "retrieve",
+    members: [member(1, { downloads: 1, completed_retrievals: 1 }), member(2)], retrievals });
+  const r = asPackage(active([done({ resumes: 2, bytes_total: 14 })])).retrievals[0];
+  assert.equal(r.resumes, 2);
+  assert.equal(r.bytes_total, 14);
+  for (const bad of [
+    [done({ resumes: 1 })],
+    [done({ bytes_total: 12 })],
+    [done({ resumes: 9, bytes_total: 12 })],
+    [done({ resumes: 1, bytes_total: 16 })],
+    [done({ resumes: 1, bytes_total: 9 })],
+  ]) assert.throws(() => asPackage(JSON.parse(JSON.stringify(active(bad)))), /invalid_server_response/);
+});
