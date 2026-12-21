@@ -233,6 +233,18 @@ Message-ID, Date, envelope, HTTPS route and receipt pin. This contract is
 available for inline signed receipts. The peer's implementation determines
 whether it keeps the agreement.
 
+Do not treat duplicate detection alone as this contract. In the stock
+Mendelson opensource AS2 1.1 build 69 receiver profile tested in
+[F1022](../qualification/evidence/F1022-stock-as2-duplicate-contract.json),
+the first encrypted request produced a `processed` MDN and one inbox file.
+Sending the identical request again with the same Message-ID and Date kept
+the inbox at one file but produced a different `processed/error` MDN. It
+therefore cannot recover the first signed receipt under this contract.
+Do not set `receiver_contract` for that profile unless a separately tested
+receiver configuration actually returns the original committed receipt for
+exact duplicates, including a concurrent duplicate. The reverse direction
+in F592 (stock sender to freightctl receiver) is a different contract.
+
 When `delivery-status` reports an ambiguous outcome with an unconfirmed
 reply, an authorized operator can queue one replay using the current
 delivery ID, definition hash and revision. Repeating the command with its

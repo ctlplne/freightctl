@@ -14,6 +14,16 @@ failed suite now passes 76 local refusal tests and the historical schema-87
 case remains explicit. The original GitHub run stays failed; native replay
 waits for the previous push's Windows job to finish.
 
+[F1022](docs/qualification/evidence/F1022-stock-as2-duplicate-contract.json)
+tests an exact encrypted AS2 request twice against an isolated, unmodified
+stock Mendelson b69 receiver. The first request produced a signed positive
+receipt and one inbox file. The identical retry kept one file but returned a
+different signed processing error, so this tested receiver profile cannot
+provide the original receipt required by the outbound replay contract. The
+receipt-signing fixture certificate was expired; signature integrity was
+checked without time validation, and current-certificate interoperability
+remains open. The task container and network were removed after capture.
+
 [F1021](docs/qualification/evidence/F1021-native-browser-as2-replay.json)
 adds a native Chromium walk of the contracted AS2 retry. The owner inspects
 the exact ambiguous delivery and confirms its replay contract; after the

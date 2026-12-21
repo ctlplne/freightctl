@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "F1022",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "One isolated stock Mendelson opensource AS2 1.1 build 69 receiver profile tested against the exact-duplicate receiver contract required for outbound AS2 replay. This is a negative compatibility finding, not an outbound freightctl sender qualification.",
+  "stock_peer": {
+    "source_archive_sha256": "2a739c2256360abce4664b70b000e0c7f09a982c28c0aeee64c6eddfba294ddf",
+    "unmodified_as2_jar_sha256": "e0aec6924ef426d854d3ba82915a90463b9837e24a29949a97e92a311d7e3667",
+    "configuration": "The stock server used the existing F586 independent receiver harness, fresh local TLS credentials imported through the stock AS2Server importTLS option, and a task-owned Docker network with no published port. Its application JAR was unmodified.",
+    "isolation": "Task-labeled freightctl-f1022-stock-peer ran read-only with a 256 MiB memory limit and one CPU. Observed memory was 171 MiB. Its task-owned container and network were removed after capture; the shared PostgreSQL container and cached Java image were retained."
+  },
+  "first_failures": [
+    "The retained F586 TLS certificate had expired on 2026-11-20. Before sending application bytes, the probe refused its TLS handshake. A fresh task-owned certificate with 127.0.0.1 IP SAN was generated and pinned for this probe.",
+    "The stock server initially served the old TLS key from its embedded database. The task copy of the F586 harness enabled the stock importTLS constructor option; the served certificate then matched the newly pinned file."
+  ],
+  "probe": {
+    "encrypted_envelope_sha256": "00b9ec9b7f2a85020ead2f4e5cc8e86dea85a1d9361dced50388c0c6c65e97a7",
+    "request": "One valid 3475-byte encrypted AS2 envelope was sent twice over verified TLS 1.3 with the same HTTP headers, Message-ID, Date and body. The Message-ID was fresh for this run. Replies were bounded at 128 KiB.",
+    "first_reply": {
+      "http_status": 200,
+      "signed_disposition": "processed",
+      "mic_present": true,
+      "bytes": 4100,
+      "sha256": "56f89bff5b534651ed9011845b8eaf31de650caea9aeac5a24f658f07282b5c5"
+    },
+    "identical_retry_reply": {
+      "http_status": 200,
+      "signed_disposition": "processed/error: unexpected-processing-error",
+      "mic_present": false,
+      "bytes": 4378,
+      "sha256": "d636cdbe6d87bd5674e01a88a0726dcb9b58d24e6546358122a1412bc59ea2cc"
+    },
+    "inbox": "Zero files before sending; one exact 16-byte file containing the independent fixture payload after the first and second requests.",
+    "receipt_verification_limit": "OpenSSL verified both CMS signatures with -no_check_time because the retained receipt signer fixture certificate expired on 2026-11-20. This proves the signed duplicate outcome, not current-certificate trust or live freightctl sender acceptance."
+  },
+  "contract_result": "The receiver prevented a second inbox file but did not replay the original committed positive signed MDN. This tested profile does not meet receiver_contract duplicates=exact-request-replays-committed-mdn. F592 proves the reverse direction, stock sender to freightctl receiver, and does not change this finding. Concurrent duplicates were not exercised.",
+  "protected_evidence": [
+    {
+      "path": ".private/freightctl-f1022/evidence/verified.json",
+      "sha256": "447b9d683ea3db86365499600f4c641095c6d9551dd740df2918d2fd2e4cadef",
+      "bytes": 598,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-f1022/evidence/probe-final.log",
+      "sha256": "ad690203f4a263185d68d9ccdb5f7357a2b052e5b8f7727e5d196b1ef375b279",
+      "bytes": 314,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-f1022/probe.py",
+      "sha256": "35bda09ad0b533731cbce48129bc646461d4e93478b2ec437100ae8b70f35f13",
+      "bytes": 4027,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-f1022/verify.py",
+      "sha256": "4ae2944de7f5752f2d42501a588b7a61c3be8de632d6dd1ae41e785a5573cd38",
+      "bytes": 2412,
+      "mode": "0600"
+    }
+  ],
+  "remaining": "Test a receiver configuration that really returns the first committed signed MDN for exact and concurrent duplicate requests, using current receipt certificates, before enabling this outbound retry contract. Other AS2 profile gates, full journeys, native platforms and independent adoption remain open."
+}
