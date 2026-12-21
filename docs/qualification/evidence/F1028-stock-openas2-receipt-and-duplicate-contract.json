@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "id": "F1028",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "One isolated stock OpenAS2 4.16.0 receiver profile, tested with one exact sequential duplicate request. This proves the local signed-receipt verifier's certificate-free CMS interoperability and a negative receiver replay finding; it does not qualify a freightctl sender journey or all OpenAS2 configurations.",
+  "stock_peer": {
+    "source_url": "https://sourceforge.net/projects/openas2/files/OpenAS2Server-4.16.0.zip/download",
+    "published_and_observed_archive_sha256": "bb99b0ebbb9e5a47ffdb77519757d0072f6e02bf67af9686816745da561d1593",
+    "unmodified_server_jar_sha256": "16d29e427284c06411d0518e0b4a6e107dca7cc91c4378d8a8d51ab2490e1f04",
+    "configuration": "The stock sample partnership and app JAR ran with a task-owned HTTPS listener, fresh local TLS key, RSA-3072 PartnerA/MyCompany AS2 keys replacing the sample RSA-2048 keys in a copied keystore, and sample sender pollers disabled. Its incoming file path includes a random component. The original archive remained unchanged.",
+    "isolation": "Read-only task-owned Docker container with a 384 MiB memory limit, one CPU, 128 PID limit and 32 MiB tmpfs; stock Temurin JRE 17, Java heap bounded to 192 MiB. Measured memory 132.8 MiB. TLS was published only on 127.0.0.1. The exact task container and network were removed after capture; shared PostgreSQL and cached images were untouched."
+  },
+  "first_failures": [
+    "The archive's sample AS2 certificates used RSA-2048, below freightctl's RSA-3072 minimum. The first two sample-profile receipts could not establish current-profile acceptance. Fresh task-owned RSA-3072 signing and encryption certificates, valid until 2026-12-23 05:24 UTC, replaced them in a copied test keystore.",
+    "The current freightctl verifier refused the qualified receiver's signed MDNs. OpenSSL verified both exact detached reports against the current pinned MyCompany certificate; ASN.1 inspection showed the stock sender's streaming CMS omitted its certificate set. The verifier now resolves a missing certificate only from its configured pin, keeps signer-ID and signature checks, and rejects changed reports and wrong pins."
+  ],
+  "probe": {
+    "request": "The same 3682-byte AES-256-CBC/RSA-OAEP-SHA256 encrypted, SHA-256 signed MIME entity and identical saved AS2 headers, including one Message-ID and Date, were POSTed twice with stock curl over verified loopback TLS. No request component was regenerated between sends.",
+    "envelope_sha256": "9acfac1c25965c4bf798efa13d387984aca8682d657e96e06616338f47afe337",
+    "input_mime_sha256": "ccc2bc83a802bf2eae1e767524fd59dfe0026d3525adaf5fb09a617054071fcc",
+    "expected_and_observed_mic_base64": "zMK8g6gCvy6uHnZ1JP1Z3+ACbTUlra9fsJphcFQHH8w=",
+    "first_reply": {
+      "http_status": 200,
+      "signed_disposition": "processed",
+      "freightctl_signature_verified": true,
+      "bytes": 2409,
+      "sha256": "0c1c88022075f5e0f5baa5f59aa74bfff5e0abeba78c13c297ceb9ff17a321da",
+      "signed_report_sha256": "a28dc3c66117b0b69881321ca2b5328402a8f7e3ca2ee0171cc1b426a2393e0b",
+      "cms_signature_sha256": "dd1a495ae2335e35130ea686efcbf36e4f680a08738aea44b85f87e888b28efc"
+    },
+    "identical_retry_reply": {
+      "http_status": 200,
+      "signed_disposition": "processed",
+      "freightctl_signature_verified": true,
+      "bytes": 2405,
+      "sha256": "46edd42d9dc8839ba22ebcdfddd1390949d628f69082dee862f0ef277b3f364a",
+      "signed_report_sha256": "6f41d03c2b3a06bdf76378bb4451739508ff51f680bea8a9c0b6d5fc0fcc5bdf",
+      "cms_signature_sha256": "d88143d3f68375593ebc10b2fded92ab616211c6af088b767dbff62671d93a92"
+    },
+    "inbox": "Zero files for this filename before sending; two separately named, identical 44-byte files after the retry, each SHA-256 8ff0413f31121e7e9e8c21daf84fd6b1daf00acf9922bd9a224285104b002422.",
+    "receipt_verification": "OpenSSL verified both exact signed reports with the current pinned receiver certificate, and freightctl VerifyMDNCapture accepted both positive signed MDNs with the same expected original Message-ID and MIC after the narrow certificate-free CMS verifier change. The HTTP response Message-IDs, signed reports and signatures differed."
+  },
+  "contract_result": "This tested stock profile does not meet receiver_contract duplicates=exact-request-replays-committed-mdn: it performed the inbound effect twice and returned a new signed MDN on the identical retry. Receipt-signature interoperability alone does not grant safe outbound replay. Concurrent duplicates were not exercised.",
+  "checks": [
+    "Red then green focused CMS regression for certificate-free DER and stock-style BER, including altered report, wrong certificate and wrong pin refusal.",
+    "Stock AS2 receipt route regression and internal/as2 tests passed locally; go vet internal/as2 and internal/crypto passed.",
+    "The original stock OpenAS2 request and receipt journey was repeated after the verifier change; both exact captured MDNs verified locally. Native CI remains due."
+  ],
+  "protected_evidence": [
+    {
+      "path": ".private/freightctl-openas2-4.16.0/qualified-probe-summary.json",
+      "sha256": "11cb4f6ffbd8a6649c7132ec861f39451cd3b3296e450efeac7307b52f1a6a0f",
+      "bytes": 3645,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-openas2-4.16.0/verify-qualified-mdn.log",
+      "sha256": "8eb79f7191b29120c883cbe5c9e9a3cf684090857d61e9ab33968dfe84324b31",
+      "bytes": 185,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-openas2-4.16.0/stock-server.log",
+      "sha256": "3cd230f27b1c2d9fc2b9da8854d9d5fd72294f98b2d24cdabd8bfabf210ea211",
+      "bytes": 22181,
+      "mode": "0600"
+    }
+  ],
+  "remaining": "Find and qualify a receiver contract that durably replays the first signed MDN and prevents a second effect for exact and concurrent duplicates. Complete the real freightctl sender journey, other AS2 conformance and security gates, native platforms, and independent adoption separately."
+}

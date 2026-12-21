@@ -77,11 +77,18 @@ func VerifyAS2DetachedCMS(report, signature, certificate []byte, pin string, now
 		return ErrAS2Signature
 	}
 	signed, err := pkcs7.Parse(signature)
-	if err != nil || len(signed.Signers) != 1 || len(signed.Certificates) != 1 || len(signed.CRLs) != 0 {
+	if err != nil || len(signed.Signers) != 1 || len(signed.Certificates) > 1 || len(signed.CRLs) != 0 {
 		return ErrAS2Signature
 	}
-	peer := signed.GetOnlySigner()
-	if usableAS2Certificate(peer, x509.KeyUsageDigitalSignature, now) == nil || !bytes.Equal(peer.Raw, certificate) {
+	peer, err := x509.ParseCertificate(certificate)
+	if err != nil || usableAS2Certificate(peer, x509.KeyUsageDigitalSignature, now) == nil ||
+		(len(signed.Certificates) == 1 && !bytes.Equal(signed.Certificates[0].Raw, certificate)) {
+		return ErrAS2Signature
+	}
+	// A CMS sender may omit its certificate. Resolve the signer identifier only
+	// against the configured pinned peer; never trust a key from the message.
+	signed.Certificates = []*x509.Certificate{peer}
+	if signed.GetOnlySigner() == nil {
 		return ErrAS2Signature
 	}
 	signer := signed.Signers[0]
@@ -199,15 +206,24 @@ func as2DetachedAttributes(signature []byte) ([]byte, bool) {
 		return nil, false
 	}
 	var digestAlgorithms, content, certificates, signers asn1.RawValue
-	for _, field := range []*asn1.RawValue{&digestAlgorithms, &content, &certificates, &signers} {
+	for _, field := range []*asn1.RawValue{&digestAlgorithms, &content} {
 		fields, err = asn1.Unmarshal(fields, field)
 		if err != nil {
 			return nil, false
 		}
 	}
+	if len(fields) > 0 && fields[0] == 0xa0 {
+		fields, err = asn1.Unmarshal(fields, &certificates)
+		if err != nil || !cmsTag(certificates, 2, 0) || !cmsOneValue(certificates.Bytes) {
+			return nil, false
+		}
+	}
+	fields, err = asn1.Unmarshal(fields, &signers)
+	if err != nil {
+		return nil, false
+	}
 	if len(fields) != 0 || !cmsTag(digestAlgorithms, 0, asn1.TagSet) ||
-		!cmsTag(content, 0, asn1.TagSequence) || !cmsTag(certificates, 2, 0) ||
-		!cmsTag(signers, 0, asn1.TagSet) || !cmsOneValue(certificates.Bytes) {
+		!cmsTag(content, 0, asn1.TagSequence) || !cmsTag(signers, 0, asn1.TagSet) {
 		return nil, false
 	}
 	var algorithm pkix.AlgorithmIdentifier

@@ -6,8 +6,9 @@ import (
 )
 
 // Stock streaming SignedData uses indefinite lengths for five containers.
-// Leave the leaf certificate, digest set and signer set in their original
-// encoding. The detached verifier checks their structure and signed attributes.
+// Leave the optional leaf certificate, digest set and signer set in their
+// original encoding. The detached verifier checks their structure and signed
+// attributes against the configured peer certificate.
 func as2ReceiptFromStreamingCMS(signature []byte) ([]byte, bool) {
 	if len(signature) > MaxAS2CMSSignature {
 		return nil, false
@@ -26,12 +27,15 @@ func as2ReceiptFromStreamingCMS(signature []byte) ([]byte, bool) {
 		return nil, false
 	}
 	contentOID := input.definite(0x06)
-	if contentOID == nil || !input.marker(0, 0) || !input.marker(0xa0, 0x80) {
+	if contentOID == nil || !input.marker(0, 0) {
 		return nil, false
 	}
-	certificate := input.definite(0x30)
-	if certificate == nil || !input.marker(0, 0) {
-		return nil, false
+	var certificate []byte
+	if input.marker(0xa0, 0x80) {
+		certificate = input.definite(0x30)
+		if certificate == nil || !input.marker(0, 0) {
+			return nil, false
+		}
 	}
 	signers := input.definite(0x31)
 	if signers == nil || !bytes.Equal(input.remaining, []byte{0, 0, 0, 0, 0, 0}) {
@@ -41,11 +45,16 @@ func as2ReceiptFromStreamingCMS(signature []byte) ([]byte, bool) {
 	if err != nil {
 		return nil, false
 	}
-	certificates, err := as2ReceiptDERWrapper(2, 0, certificate)
-	if err != nil {
-		return nil, false
+	fields := [][]byte{version, digests, content}
+	if certificate != nil {
+		certificates, err := as2ReceiptDERWrapper(2, 0, certificate)
+		if err != nil {
+			return nil, false
+		}
+		fields = append(fields, certificates)
 	}
-	signed, err := as2ReceiptDERWrapper(0, asn1.TagSequence, version, digests, content, certificates, signers)
+	fields = append(fields, signers)
+	signed, err := as2ReceiptDERWrapper(0, asn1.TagSequence, fields...)
 	if err != nil {
 		return nil, false
 	}

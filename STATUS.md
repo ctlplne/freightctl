@@ -5,6 +5,17 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1028](docs/qualification/evidence/F1028-stock-openas2-receipt-and-duplicate-contract.json)
+tests an exact encrypted request twice against the stock OpenAS2 4.16.0
+receiver with current RSA-3072 AS2 certificates and verified TLS. Both
+positive signed MDNs now pass freightctl's pinned verifier: OpenAS2 omits the
+certificate from its streaming CMS, so the verifier resolves that signer
+only from the configured pin while checking the signer ID and signature.
+The retry produced a different signed MDN and a second identical inbox file.
+This tested receiver profile cannot meet the outbound exact-replay contract.
+The task container and network were removed after capture; native CI and a
+contract-capable independent receiver remain due.
+
 [F1027](docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json)
 executes the existing F121 process-recovery profile locally. The actual
 freightctl executable survived three selected process kills across accepted
