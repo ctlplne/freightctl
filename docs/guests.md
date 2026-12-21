@@ -280,7 +280,10 @@ request.
      or skipped.
   4. A staff member (a guest can never hold `deliver`) shares that exact
      revision with an expiry, a two-download limit and a passcode.
-  5. A recipient with no account downloads the exact bytes.
+  5. A recipient with no account starts downloading, loses the HTTPS response
+     after 1 MiB and finishes the same retrieval through Chromium's ranged
+     request. The saved file has the exact bytes and PostgreSQL records one
+     completed download with one resume.
   6. The staff member sees the retrieval recorded and recalls the link, and
      the recipient's next attempt is refused.
   7. The staff member revokes the guest.

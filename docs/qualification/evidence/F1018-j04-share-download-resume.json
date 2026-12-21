@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "F1018",
+  "observed_at": "2026-12-21",
+  "base_candidate": "700dd717870f76b7f4f5f5153a5ec98efce5b366",
+  "qualification_claim": false,
+  "scope": "J04 and R006: include the recipient's interrupted share download and ranged recovery in the full native browser invite, upload, share, retrieve, recall and revoke walk.",
+  "first_failure": "The added PostgreSQL assertion failed at the end of the original J04 walk with 'recipient download did not resume after the cut: 0 resumes'. The recipient's share had been delivered in a single response.",
+  "change": "The ordinary J04 HTTPS handler now uses the existing share-download cut fixture for the first retrieval response. It stops that response after 1 MiB while preserving its full length, forcing native Chromium to request the remaining range. The server-crash variant still uses its separate server process, and the killed-Chromium upload variant is unchanged.",
+  "focused_green": {
+    "environment": "macOS arm64; task-owned PostgreSQL 16.15 and on-disk custody; loopback HTTPS; sandboxed Chromium 151.0.7922.34, Playwright and Node v26.0.0; inference disabled.",
+    "command": "PLAYWRIGHT_BROWSERS_PATH=<task browser cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags='integration sharebrowser' -run '^TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked$' -count=1 -v ./internal/api",
+    "observed": "The full walk passed. The guest's 25,165,901-byte upload resumed at the 1,048,576-byte durable checkpoint and completed 25 contiguous chunks. The recipient's first share GET had no Range, ended after 1 MiB, and Chromium sent Range: bytes=1048576- with If-Range and the retrieval cookie. The saved recipient file matched the source SHA-256. PostgreSQL recorded exactly one completed retrieval of all 25,165,901 bytes, with one resume and one counted download. Recall refused a second retrieval and guest revocation refused sign-in. Six axe scans passed and no browser request left the local origin.",
+    "static": "Affected Go vet and git diff --check passed.",
+    "protected_logs": [
+      {"path": ".private/F1018-red-j04.log", "sha256": "17463e2fa025a83940759ad9347e2295e27a7fa369098c9db7aaae3f74167267", "bytes": 299, "mode": "0600"},
+      {"path": ".private/F1018-green-j04.log", "sha256": "a59fdbb3b3a53d0130e08e342cb259544276c33d9883812d15ed89001d2624b0", "bytes": 823, "mode": "0600"}
+    ]
+  },
+  "native_ci": "The existing stock-peer Linux J04 step already runs this exact test, but no run has yet included this change. The prior push still has its Windows/macOS workflow in progress, so this commit remains local.",
+  "remaining": "This is a local assisted native browser result. The 100 GiB resume and 1 TiB streaming targets, native Linux/Windows result, independently operated J04 walk, licensed incumbent comparison and full GOAL.md qualification remain open."
+}

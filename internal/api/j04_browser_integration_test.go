@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -30,9 +31,9 @@ import (
 // the middle and which resumes from the server's confirmed position after a
 // reload; the staff member shares that exact file under an expiry, a
 // download limit and a separate passcode; an outside recipient with no
-// account downloads the exact bytes; the staff member sees the retrieval
-// recorded, recalls the link and revokes the guest. The database must agree
-// with every screen.
+// account resumes a share download cut after 1 MiB and saves the exact
+// bytes; the staff member sees the one retrieval recorded, recalls the link
+// and revokes the guest. The database must agree with every screen.
 func TestJ04InvitedGuestUploadsResumesSharesAndIsRevoked(t *testing.T) {
 	runJ04Browser(t, false, false)
 }
@@ -96,7 +97,13 @@ func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
 		}
 		serverConfig = map[string]any{"binary": binary, "runtime": refs.Runtime, "storage": refs.Storage, "cert": certFile, "key": keyFile}
 	} else {
-		server = httptest.NewUnstartedServer(NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute}))
+		var handler http.Handler = NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute})
+		if !crashBrowser {
+			// In the ordinary J04 walk, cut the first share download at
+			// 1 MiB. Chromium must finish this same retrieval with Range.
+			handler = cutFirstGuestDownload(t, handler)
+		}
+		server = httptest.NewUnstartedServer(handler)
 		server.TLS = tlsConfig
 		server.Config.ReadHeaderTimeout = 5 * time.Second
 		server.StartTLS()
@@ -305,7 +312,8 @@ func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
 		t.Fatalf("published file owner %s sha %s", fileOwner, fileSHA)
 	}
 	// The share: the staff member's, for that exact revision, one download
-	// counted, recalled; its one retrieval completed with every byte.
+	// counted, recalled; its one retrieval completed with every byte. The
+	// ordinary walk also requires one ranged resume after the 1 MiB cut.
 	var creator, shareFile, shareState string
 	var downloads int
 	if err = stx.Tx.QueryRow(ctx, `SELECT actor_id::text,file_id::text,state,downloads FROM file_shares WHERE share_id=$1`, observed.Share).Scan(&creator, &shareFile, &shareState, &downloads); err != nil {
@@ -321,6 +329,15 @@ func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
 	if len(retrievals) != 1 || retrievals[0] != "completed:"+strconv.Itoa(len(large)) {
 		t.Fatalf("share retrievals %v", retrievals)
 	}
+	if !crashBrowser && !crashServer {
+		var resumes int
+		if err = stx.Tx.QueryRow(ctx, `SELECT resumes FROM file_share_retrievals WHERE share_id=$1`, observed.Share).Scan(&resumes); err != nil {
+			t.Fatal(err)
+		}
+		if resumes != 1 {
+			t.Fatalf("recipient download did not resume after the cut: %d resumes", resumes)
+		}
+	}
 	interruption := "connection cut, then page reload"
 	if crashBrowser {
 		interruption = "Chromium process killed, then fresh browser sign-in"
@@ -328,6 +345,10 @@ func runJ04Browser(t *testing.T, crashBrowser, crashServer bool) {
 	if crashServer {
 		interruption = "HTTPS process killed after 256 KiB of an incomplete PATCH, then fresh process on the same PostgreSQL and custody"
 	}
-	t.Logf("sandboxed %s, Node %s, %.1f s: guest invited and redeemed; %d-byte upload interrupted by %s at %d and resumed from that position in %d chunks; staff shared the exact revision; a recipient with no account downloaded it; retrieval recorded; link recalled and the recipient refused; guest revoked; %d axe checks",
-		observed.Browser, observed.Node, elapsed.Seconds(), len(large), interruption, observed.Interrupted, chunks, observed.Axe)
+	downloadNote := ""
+	if !crashBrowser && !crashServer {
+		downloadNote = " after a 1 MiB cut and one ranged resume"
+	}
+	t.Logf("sandboxed %s, Node %s, %.1f s: guest invited and redeemed; %d-byte upload interrupted by %s at %d and resumed from that position in %d chunks; staff shared the exact revision; a recipient with no account downloaded it%s; retrieval recorded; link recalled and the recipient refused; guest revoked; %d axe checks",
+		observed.Browser, observed.Node, elapsed.Seconds(), len(large), interruption, observed.Interrupted, chunks, downloadNote, observed.Axe)
 }

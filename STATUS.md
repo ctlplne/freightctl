@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1018](docs/qualification/evidence/F1018-j04-share-download-resume.json)
+extends the full J04 browser walk: after the guest's upload resumes, the
+outside recipient's share response stops at 1 MiB. Chromium requests the
+remaining range and saves the exact file. PostgreSQL records one completed
+retrieval with one resume and one counted download. The local walk passes;
+native CI, independent adoption and large-file targets remain due.
+
 [F1017](docs/qualification/evidence/F1017-browser-reinvite-mail-retry.json)
 proves the browser's retry after a stock mail relay keeps a re-invitation but
 loses its success reply. The same guest stays pending, both withdrawn links
