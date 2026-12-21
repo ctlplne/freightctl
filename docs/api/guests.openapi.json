@@ -69,7 +69,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_guest_command; 401 unauthorized or invitation_passcode_rejected; 403 permission_denied (delegations need admin and accounts_manage at the partner root) or guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime), or invitation_mail_recipient_not_allowed (mail_to is outside the server's recipient domains; nothing was issued); 404 guest_not_found, invitation_not_found or not_found (a folder that does not exist); 409 idempotency_conflict, guest_closed (revoked, expired, or no longer covered), invitation_mail_unavailable (this server does not email invitations; nothing was issued) or invitation_not_ready (the invitation's email is not confirmed sent yet: try again in a minute, or ask the inviter for a new one); 410 invitation_expired, invitation_used (redeemed or withdrawn), invitation_locked (five wrong passcodes) or invitation_unavailable (the inviter's credential or authority changed); 429 guest_limit (the delegation's open-guest limit); 502 invitation_mail_failed (the relay refused the email or did not answer, so the invitation was withdrawn: a new guest is revoked and invited again; after a failed recovery the guest keeps the current credential and Recover sends a new one); 503 share_capacity_busy (retry after 5 seconds)."
+        "description": "Named refusal. 400 invalid_guest_command; 401 unauthorized or invitation_passcode_rejected; 403 permission_denied (delegations need admin and accounts_manage at the partner root) or guest_not_delegated (no active delegation covers this folder, these permissions or this lifetime), or invitation_mail_recipient_not_allowed (mail_to is outside the server's recipient domains; nothing was issued); 404 guest_not_found, invitation_not_found or not_found (a folder that does not exist); 409 idempotency_conflict, guest_closed (expired, revoked, no longer covered, or not in the state required by re-invite or recovery), invitation_mail_unavailable (this server does not email invitations; nothing was issued) or invitation_not_ready (the invitation's email is not confirmed sent yet: try again in a minute, or ask the inviter for a new one); 410 invitation_expired, invitation_used (redeemed or withdrawn), invitation_locked (five wrong passcodes) or invitation_unavailable (the inviter's credential or authority changed); 429 guest_limit (the delegation's open-guest limit); 502 invitation_mail_failed (the relay refused the email or did not answer, so the invitation was withdrawn: a new guest is revoked and invited again; after a failed re-invitation the existing guest stays pending; after a failed recovery the active guest keeps its current credential); 503 share_capacity_busy (retry after 5 seconds)."
       }
     },
     "schemas": {
@@ -1359,6 +1359,66 @@
           }
         ],
         "summary": "One guest the caller invited, or any guest for an account manager"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/guests/{guest}/reinvite": {
+      "post": {
+        "operationId": "reinviteGuest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/guest"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestRecoverInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestIssue"
+                }
+              }
+            },
+            "description": "Replay: the new invitation without secrets"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestIssue"
+                }
+              }
+            },
+            "description": "Re-invitation with link_secret and passcode shown once"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Inviter: issue a new invitation for a pending guest in place. Any old pending link is withdrawn; the guest account, folder, permissions and expiry stay the same"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/guests/{guest}/recover": {

@@ -150,5 +150,31 @@ func TestGuestInvitationsMailedThroughAStockRelay(t *testing.T) {
 	if states["Ana"] != "active/recover/withdrawn/recalled/relay_unavailable" || states["Nobody"] != "revoked/invite/withdrawn/recalled/relay_refused" {
 		t.Fatal("states", states)
 	}
+	// A failed mailed re-invitation is different from a failed first invite:
+	// the existing pending guest stays invited and can be sent a fresh link.
+	var pending store.GuestIssue
+	if json.Unmarshal(invite(server, "pending", "Pending", "pending@partner.example", 201), &pending) != nil || pending.Guest.Status != "invited" {
+		t.Fatal("pending guest", pending)
+	}
+	mailAgain, _ := json.Marshal(store.GuestRecoverInput{InvitationSeconds: 900, MailTo: "pending@partner.example"})
+	relay.loseAt.Store(1)
+	_, raw = exchangeAPIRequest(t, server, "POST", base+"/guests/"+pending.Guest.ID+"/reinvite", nil, bearer("reinvite-lost"), mailAgain, 502)
+	if code := refusal(raw); code != "invitation_mail_failed" {
+		t.Fatal("reinvite mail refusal", code)
+	}
+	var kept *store.Guest
+	for _, g := range overview().Guests {
+		if g.ID == pending.Guest.ID {
+			kept = &g
+			break
+		}
+	}
+	if kept == nil || kept.Status != "invited" || len(kept.Invitations) != 2 || kept.Invitations[0].State != "withdrawn" || kept.Invitations[0].Mail == nil || kept.Invitations[0].Mail.State != "recalled" {
+		t.Fatal("failed re-invitation closed the existing guest", kept)
+	}
+	var renewed store.GuestIssue
+	if _, raw = exchangeAPIRequest(t, server, "POST", base+"/guests/"+pending.Guest.ID+"/reinvite", nil, bearer("reinvite-again"), mailAgain, 201); json.Unmarshal(raw, &renewed) != nil || renewed.Guest.ID != pending.Guest.ID || renewed.Invitation.Purpose != "invite" || renewed.Invitation.Mail == nil || renewed.Invitation.Mail.State != "sent" {
+		t.Fatal("re-invitation after mail failure", renewed)
+	}
 	t.Logf("an invitation mailed through stock nginx and smtpd and redeemed; a refused one withdrawn with its new guest revoked; a recovery whose reply was lost withdrawn while the guest stayed active")
 }

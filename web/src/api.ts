@@ -396,6 +396,20 @@ export class Api {
       return issue;
     });
   }
+  async reinviteGuest(id: string, revision: number, invitationSeconds: number, nonce: string, mailTo?: string): Promise<GuestIssue> {
+    if (!uuid(id) || !Number.isSafeInteger(invitationSeconds) || invitationSeconds < 300 || invitationSeconds > 7 * 86400 || (mailTo !== undefined && !validMailAddress(mailTo)))
+      throw new ApiError("invalid_guest_command", 400);
+    const body = { invitation_expires_in_seconds: invitationSeconds, ...(mailTo !== undefined ? { mail_to: mailTo } : {}) };
+    return this.request(`${this.prefix}/guests/${id}/reinvite`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.shareKey("guest-reinvite", [id, revision, body, nonce]) },
+      body: JSON.stringify(body),
+    }, (v) => {
+      const issue = asGuestIssue(v, id);
+      if (issue.invitation.purpose !== "invite" || (mailTo === undefined ? issue.invitation.mail !== undefined : issue.invitation.mail?.address !== mailTo)) throw new ApiError("invalid_server_response", 502);
+      return issue;
+    });
+  }
   async revokeGuest(id: string, revision: number) {
     if (!uuid(id)) throw new ApiError("invalid_guest_command", 400);
     return this.request(`${this.prefix}/guests/${id}/revoke`, { method: "POST", headers: { "Idempotency-Key": this.shareKey("guest-revoke", [id, revision]) } }, (v) => asGuestResult(v, id));

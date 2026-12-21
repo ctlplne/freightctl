@@ -206,3 +206,25 @@ test("a recovery's email address is part of the request, its key and its answer"
   await assert.rejects(mailedClient.api.recoverGuest(guestID, 1, 3600, "n4", "not an address"), /invalid_guest_command/);
   assert.equal(mailedClient.calls.length, before);
 });
+
+test("a pending guest's re-invitation has its own route, key and invite purpose", async () => {
+  const mailed = { address: "ana@partner.example", state: "sent", outcome: "250 accepted" };
+  const answer = (mail, purpose = "invite") => ({ guest: guest(), invitation: invitation({ purpose, ...(mail ? { mail } : {}) }), link_secret: secret, passcode: "K7M2Q-9XRTB", replayed: false });
+  const sent = client(() => answer(mailed));
+  await sent.api.reinviteGuest(guestID, 1, 3600, "same", "ana@partner.example");
+  assert.equal(sent.calls[0].path, `/v1/tenants/${tenant}/partners/${partner}/guests/${guestID}/reinvite`);
+  assert.deepEqual(JSON.parse(sent.calls[0].options.body), { invitation_expires_in_seconds: 3600, mail_to: "ana@partner.example" });
+  const originalKey = new Headers(sent.calls[0].options.headers).get("Idempotency-Key");
+  await sent.api.reinviteGuest(guestID, 1, 3600, "same", "ana@partner.example");
+  assert.equal(new Headers(sent.calls[1].options.headers).get("Idempotency-Key"), originalKey);
+  await sent.api.reinviteGuest(guestID, 1, 3600, "different", "ana@partner.example");
+  assert.notEqual(new Headers(sent.calls[2].options.headers).get("Idempotency-Key"), originalKey);
+  const plain = client(() => answer(undefined));
+  await plain.api.reinviteGuest(guestID, 1, 3600, "same");
+  assert.notEqual(new Headers(plain.calls[0].options.headers).get("Idempotency-Key"), originalKey);
+  await assert.rejects(client(() => answer(undefined, "recover")).api.reinviteGuest(guestID, 1, 3600, "n"), /invalid_server_response/);
+  await assert.rejects(sent.api.reinviteGuest(guestID, 1, 3600, "bad", "bob@partner.example"), /invalid_server_response/);
+  const before = sent.calls.length;
+  await assert.rejects(sent.api.reinviteGuest(guestID, 1, 60, "short"), /invalid_guest_command/);
+  assert.equal(sent.calls.length, before);
+});

@@ -28,6 +28,7 @@ var guestRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/guest-delegations",
 	"POST /v1/tenants/{tenant}/partners/{partner}/guest-delegations",
 	"POST /v1/tenants/{tenant}/partners/{partner}/guest-delegations/{inviter}/withdraw",
+	"POST /v1/tenants/{tenant}/partners/{partner}/guests/{guest}/reinvite",
 }
 
 var invitationRoutes = []string{
@@ -80,7 +81,7 @@ func (s *Server) guests(w http.ResponseWriter, r *http.Request) {
 			issue, err = s.Service.DB.InviteGuest(r.Context(), scope, key, in)
 		} else if err = s.invitationMailAllowed(in.MailTo); err == nil {
 			if issue, err = s.Service.DB.InviteMailedGuest(r.Context(), scope, key, in, s.linkMail.Domain()); err == nil && !issue.Replayed {
-				err = s.mailInvitation(r.Context(), scope, issue)
+				err = s.mailInvitation(r.Context(), scope, issue, true)
 			}
 		}
 		if err == nil {
@@ -102,7 +103,7 @@ func (s *Server) guests(w http.ResponseWriter, r *http.Request) {
 			issue, err = s.Service.DB.RecoverGuest(r.Context(), scope, key, r.PathValue("guest"), in)
 		} else if err = s.invitationMailAllowed(in.MailTo); err == nil {
 			if issue, err = s.Service.DB.RecoverMailedGuest(r.Context(), scope, key, r.PathValue("guest"), in, s.linkMail.Domain()); err == nil && !issue.Replayed {
-				err = s.mailInvitation(r.Context(), scope, issue)
+				err = s.mailInvitation(r.Context(), scope, issue, false)
 			}
 		}
 		if err == nil {
@@ -134,6 +135,26 @@ func (s *Server) guests(w http.ResponseWriter, r *http.Request) {
 			err = store.ErrGuestInput
 		} else {
 			result, err = s.Service.DB.WithdrawGuestDelegation(r.Context(), scope, key, r.PathValue("inviter"))
+		}
+	case guestRoutes[8]:
+		var in store.GuestRecoverInput
+		if boundedControlInput(w, r, 1<<10, &in) != nil {
+			err = store.ErrGuestInput
+			break
+		}
+		var issue *store.GuestIssue
+		if in.MailTo == "" {
+			issue, err = s.Service.DB.ReinviteGuest(r.Context(), scope, key, r.PathValue("guest"), in)
+		} else if err = s.invitationMailAllowed(in.MailTo); err == nil {
+			if issue, err = s.Service.DB.ReinviteMailedGuest(r.Context(), scope, key, r.PathValue("guest"), in, s.linkMail.Domain()); err == nil && !issue.Replayed {
+				err = s.mailInvitation(r.Context(), scope, issue, false)
+			}
+		}
+		if err == nil {
+			result = issue
+			if !issue.Replayed {
+				status = 201
+			}
 		}
 	default:
 		err = store.ErrGuestInput
@@ -186,7 +207,7 @@ func (s *Server) invitationMailAllowed(to string) error {
 // failed is revoked as well, so the inviter simply invites again; a guest
 // whose recovery failed keeps the current credential and Recover sends a new
 // one. The passcode never goes in the email.
-func (s *Server) mailInvitation(ctx context.Context, scope store.Scope, issue *store.GuestIssue) error {
+func (s *Server) mailInvitation(ctx context.Context, scope store.Scope, issue *store.GuestIssue, newGuest bool) error {
 	inv := issue.Invitation
 	to := inv.Mail.Address
 	status, err := s.linkMail.Send(ctx, to, func(now time.Time) []byte {
@@ -212,7 +233,7 @@ func (s *Server) mailInvitation(ctx context.Context, scope store.Scope, issue *s
 	if err == nil {
 		outcome = "relay_refused"
 	}
-	if inv.Purpose == "invite" {
+	if newGuest {
 		if _, rerr := s.Service.DB.RevokeGuest(settle, scope, "invitation-mail-revoke:"+issue.Guest.ID, issue.Guest.ID); rerr != nil {
 			s.log.ErrorContext(ctx, "invitation mail failed and the new guest was not revoked", "event", "invitation_mail_revoke_failed", "guest", issue.Guest.ID)
 		}

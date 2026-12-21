@@ -12,8 +12,8 @@ import (
 )
 
 // runGuest is the CLI face of the guest-account routes: the same store
-// calls, so PostgreSQL re-checks every transition. guest-invite and
-// guest-recover write the invitation's link secret and passcode to a new
+// calls, so PostgreSQL re-checks every transition. guest-invite,
+// guest-reinvite and guest-recover write the link secret and passcode to a new
 // protected file and print only the guest. Guests redeem their invitation
 // over HTTPS with any stock client, not this CLI: they have no database
 // access.
@@ -35,7 +35,7 @@ func runGuest(ctx context.Context, command string, o shareCLI, stdout io.Writer)
 	var recovery store.GuestRecoverInput
 	var delegation store.GuestDelegationInput
 	switch command {
-	case "guest-invite", "guest-recover":
+	case "guest-invite", "guest-reinvite", "guest-recover":
 		if _, statErr := os.Lstat(o.Output); !os.IsNotExist(statErr) {
 			return errors.New("guest invitation output must be a new file")
 		}
@@ -57,10 +57,12 @@ func runGuest(ctx context.Context, command string, o shareCLI, stdout io.Writer)
 	defer db.Pool.Close()
 	var result any
 	switch command {
-	case "guest-invite", "guest-recover":
+	case "guest-invite", "guest-reinvite", "guest-recover":
 		var issue *store.GuestIssue
 		if command == "guest-invite" {
 			issue, err = db.InviteGuest(ctx, scope, o.Key, invite)
+		} else if command == "guest-reinvite" {
+			issue, err = db.ReinviteGuest(ctx, scope, o.Key, o.ID, recovery)
 		} else {
 			issue, err = db.RecoverGuest(ctx, scope, o.Key, o.ID, recovery)
 		}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "F1016",
+  "observed_at": "2026-12-21",
+  "base_candidate": "e7a8a1ff",
+  "qualification_claim": false,
+  "scope": "R006, H-GUEST and the guest-invitation part of J04: replace a lost or expired invitation for a guest who has not accepted, while keeping the exact guest account and its folder, permissions and expiry.",
+  "first_failures": [
+    "The focused PostgreSQL test first failed to compile: Store had no ReinviteGuest operation. The only available recovery refused a pending guest with guest_closed.",
+    "The first native browser walk failed at the new same-guest assertion because the row contains both the guest ID and a folder in code elements; the driver selected both. It now selects the ID in the first code element.",
+    "The extended original stock curl journey first failed its overview count: it now intentionally records three invitations, but the old check expected two. The check now requires all three and scans every old and new secret for disclosure."
+  ],
+  "mechanism": "ReinviteGuest and ReinviteMailedGuest use the same transaction, idempotency receipt, inviter authority, immutable invitation journal and PostgreSQL guards as active-guest recovery, but require invited status and issue an invite-purpose link. They withdraw the prior pending link before issuing a fresh one. Replays return metadata without the link secret or passcode; changed meaning under one key refuses. A failed relay attempt withdraws the new link but leaves this existing guest pending; only a failed first invitation revokes its new guest. The HTTPS, browser and CLI surfaces use this one store operation.",
+  "focused_green": {
+    "environment": "macOS arm64; task-owned PostgreSQL 16.15 and real on-disk custody; loopback HTTPS; stock nginx 1.31.6 and Python standard-library SMTP relay; sandboxed Chromium 151.0.7922.34 with Playwright and Node v26.0.0; stock curl; inference disabled.",
+    "command": "PLAYWRIGHT_BROWSERS_PATH=<task browser cache> FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags='integration sharebrowser securemailpeer' -run '^(TestGuestReinviteKeepsPendingAccountAndWithdrawsOldLink|TestGuestInvitationsMailedThroughAStockRelay|TestGuestCLIDelegatesInvitesRecoversRevokesAndKeepsSecretsOffStdout|TestGuestInvitationMailNativeBrowser)$' -count=1 -v ./internal/store ./internal/api ./cmd/freightctl",
+    "observed": "All four focused store, stock-relay HTTPS, CLI and native-browser journeys passed on final source. The browser receives three real emails: the first link is refused after Re-invite, the second activates the same guest, and the third recovers that active guest while its old credential is refused. Four axe checks pass and no browser request leaves the served origin. A refused re-invite email keeps the guest pending; the CLI writes a new protected secret file and stdout contains no secret. The original stock curl journey passed after its overview required all three invitation entries and no secret disclosure.",
+    "browser_assets": {"app_js_sha256": "ea321cc07b46d3d17b36942f097b343ea92a46038265c1394f595b223325bb2b", "manifest_sha256": "cd780c0b9ec6584edef56e2b451e229f48817e5dad8f71d292c7db15e5459c31"},
+    "static": "Guest OpenAPI route/schema contract, affected Go vet, browser TypeScript typecheck, built-asset verification, targeted 10 web guest tests, script syntax, JSON parsing and git diff --check passed.",
+    "protected_logs": [
+      {"path": ".private/F1016-red.log", "sha256": "84ded45861c11c58ce810e6e87b6b09697c11daf7a240c83f58a93db994bc8e5", "bytes": 717, "mode": "0600"},
+      {"path": ".private/F1016-first-browser.log", "sha256": "addc985c3accf9851c2961e450e48a5a00f6454385e6ddd8c74e06cd4c55ff10", "bytes": 880, "mode": "0600"},
+      {"path": ".private/F1016-curl.log", "sha256": "48ce879d03dc642d02fc7b5885a9216d308e5aab73d17e809b0ad85471c92946", "bytes": 1524, "mode": "0600"},
+      {"path": ".private/F1016-curl-green.log", "sha256": "f3823215ba37ec7b22cd2013b07abcc9c51aeae413f9eb1842284ef5eb594fbf", "bytes": 168, "mode": "0600"},
+      {"path": ".private/F1016-final.log", "sha256": "83d3e8370e1cac80d34552c72bfe0321f7b45dfa0ffe8f9ca1c341648df1c133", "bytes": 949, "mode": "0600"},
+      {"path": ".private/F1016-browser-final.log", "sha256": "fc6fbc1fc0f705c9e15482f3b1017dbebccc7855da654b1b9e6a137fc6934d86", "bytes": 162, "mode": "0600"}
+    ]
+  },
+  "remaining": "Re-invitation does not extend the guest account's fixed expiry or relax its delegation; an expired or revoked guest needs a new invitation as a new guest. The browser's new-key retry after a definite mail failure is implemented but not exercised in a native browser failure walk; the HTTPS relay refusal and later re-invitation are proven. Native Linux/Windows browser results, independent operator adoption, complete J04, all other R006 work and full GOAL.md qualification remain open. The prior remote push still has a Windows job in progress, so this commit is local only."
+}

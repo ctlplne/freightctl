@@ -133,6 +133,28 @@ func TestGuestCLIDelegatesInvitesRecoversRevokesAndKeepsSecretsOffStdout(t *test
 	if _, err = command(readerToken, "guest-invite", "-request-file", invite, "-idempotency-key", "cli-invite-2", "-output", secrets); err == nil {
 		t.Fatal("overwrote an existing invitation file")
 	}
+	// A pending guest keeps its account while a new protected invitation
+	// replaces the one whose link was lost.
+	recoverRequest := write("recover.json", `{"invitation_expires_in_seconds":900}`)
+	reinvitedPath := filepath.Join(dir, "reinvited.json")
+	if out, err = command(readerToken, "guest-reinvite", "-guest-id", issue.Guest.ID, "-request-file", recoverRequest,
+		"-idempotency-key", "cli-reinvite", "-output", reinvitedPath); err != nil || !strings.Contains(string(out), `"purpose":"invite"`) {
+		t.Fatal("reinvite", err, string(out))
+	}
+	reinvitedRaw, err := os.ReadFile(reinvitedPath)
+	var reinvited store.GuestIssue
+	if err != nil || json.Unmarshal(reinvitedRaw, &reinvited) != nil || reinvited.Guest.ID != issue.Guest.ID || reinvited.Invitation.ID == issue.Invitation.ID ||
+		len(reinvited.Secret) != 64 || strings.Contains(string(out), reinvited.Secret) || strings.Contains(string(out), reinvited.Passcode) {
+		t.Fatal("reinvite did not protect the new link", err)
+	}
+	oldDigest, _ := secure.ShareSecretDigest(issue.Secret)
+	if _, credential, err := db.RedeemGuestInvitation(ctx, scope.Tenant, scope.Partner, issue.Invitation.ID, oldDigest, issue.Passcode); !errors.Is(err, store.ErrInvitationUsed) {
+		if credential != nil {
+			credential.Close()
+		}
+		t.Fatal("old invitation still redeemed", err)
+	}
+	issue = reinvited
 	// The guest redeems over HTTPS in production; the same store call here.
 	d, _ := secure.ShareSecretDigest(issue.Secret)
 	if _, credential, err := db.RedeemGuestInvitation(ctx, scope.Tenant, scope.Partner, issue.Invitation.ID, d, issue.Passcode); err != nil {
@@ -144,7 +166,6 @@ func TestGuestCLIDelegatesInvitesRecoversRevokesAndKeepsSecretsOffStdout(t *test
 	if err != nil || !strings.Contains(string(out), `"status":"active"`) {
 		t.Fatal("status", err, string(out))
 	}
-	recoverRequest := write("recover.json", `{"invitation_expires_in_seconds":900}`)
 	recovery := filepath.Join(dir, "recovery.json")
 	if out, err = command(readerToken, "guest-recover", "-guest-id", issue.Guest.ID, "-request-file", recoverRequest, "-idempotency-key", "cli-recover", "-output", recovery); err != nil || !strings.Contains(string(out), `"purpose":"recover"`) {
 		t.Fatal("recover", err, string(out))

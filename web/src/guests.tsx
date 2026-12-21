@@ -31,18 +31,18 @@ import {
 export const guestMessages: Record<string, string> = {
   invitation_mail_unavailable: "This server does not email invitations. Copy the link and send it yourself.",
   invitation_mail_recipient_not_allowed: "This server may email invitations only to the listed domains. Leave the email empty and send the link yourself, or ask an administrator to add the domain.",
-  invitation_mail_failed: "The email could not be sent (the mail server refused it or did not answer), so the invitation was withdrawn. A new guest was closed: invite them again. For a recovery, the guest keeps their current credential: use Recover to send a new one.",
+  invitation_mail_failed: "The mail server refused or did not answer, so this link was withdrawn. A guest's first invitation closes that new guest; invite them again. An existing pending guest stays invited and can be re-invited. An active guest keeps their credential and can use Recover again.",
   invitation_not_ready: "This invitation is not ready yet: its email has not been confirmed. Try again in a minute; if it keeps failing, ask the person who invited you for a new one.",
   invalid_guest_command: "That guest request was not valid. Check the name (plain text, at most 128 characters), that the folder starts with / and sits inside a folder delegated to you, the permissions, and the lifetimes (the invitation cannot outlive the account).",
   guest_not_found: "This guest does not exist, or you did not invite them.",
   guest_not_delegated: "That is outside what you may grant. You can invite guests only into folders an account manager delegated to you, with no more than the delegated permissions and days, and only folders that exist. An account manager can change your delegation.",
   guest_limit: "You have reached your limit of open guests. Revoke a guest you no longer need, or ask an account manager to raise the limit.",
-  guest_closed: "This guest was revoked or has expired. Invite them again as a new guest.",
+  guest_closed: "This guest cannot take that action in its current state. Re-invite one still waiting to accept, Recover one already active, or invite a new guest after revocation or expiry.",
   invitation_not_found: "This invitation does not exist. Check that you copied the whole link.",
   invitation_passcode_rejected: "That passcode was not accepted. Check it with the person who invited you. Five wrong tries lock the invitation.",
-  invitation_expired: "This invitation has expired. Ask the person who invited you to send a recovery invitation.",
-  invitation_used: "This invitation was already used. Each invitation works once. If you lost the credential, ask for a recovery invitation.",
-  invitation_locked: "This invitation is locked after five wrong passcodes. Ask the person who invited you for a recovery invitation.",
+  invitation_expired: "This invitation has expired. Ask the person who invited you for a new link.",
+  invitation_used: "This invitation was used or replaced. Each link works once; ask the person who invited you for a new one.",
+  invitation_locked: "This invitation is locked after five wrong passcodes. Ask the person who invited you for a new link.",
   invitation_unavailable: "This invitation no longer works: the guest was revoked, or the inviter's own access changed. Ask the person who invited you.",
 };
 
@@ -132,7 +132,16 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
       const value = await work();
       if (current()) done(value);
     } catch (error) {
-      if (current()) onError(error);
+      if (current()) {
+        if (error instanceof ApiError && error.code === "invitation_mail_failed") {
+          // The server withdrew this exact invitation. A new click must
+          // issue a new keyed invitation, not replay the failed mail.
+          nonce.current = operationKey();
+          setIssued(null);
+          setReload((v) => v + 1);
+        }
+        onError(error);
+      }
     } finally {
       if (current()) setBusy(false);
     }
@@ -164,7 +173,7 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
       setIssued(issue);
       setMailTo("");
       setReload((v) => v + 1);
-      onNotice(issue.replayed ? "That guest was already invited. The link and passcode were shown once and cannot be shown again; use Recover to send a new invitation."
+      onNotice(issue.replayed ? "That guest was already invited. The link and passcode were shown once and cannot be shown again; use Re-invite to send a new invitation."
         : issue.invitation.mail?.state === "sent" ? `Invited ${issue.guest.label} and emailed the link to ${issue.invitation.mail.address}. Give them the passcode another way, for example by phone: it is not in the email. It is shown only once.`
         : `Invited ${issue.guest.label}. Copy the link and the passcode now: they are shown only once.`);
     });
@@ -173,15 +182,17 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
   const recoverMailOK = !recoverMailing || (validMailAddress(recoverMail.trim()) && mailDomains.includes(mailDomain(recoverMail.trim())));
   function recover(g: Guest) {
     const to = recoverMail.trim();
-    void run(() => api.recoverGuest(g.id, g.revision, invitationLifetime, nonce.current, to === "" ? undefined : to), (issue) => {
+    const pending = g.status === "invited";
+    void run(() => pending ? api.reinviteGuest(g.id, g.revision, invitationLifetime, nonce.current, to === "" ? undefined : to)
+      : api.recoverGuest(g.id, g.revision, invitationLifetime, nonce.current, to === "" ? undefined : to), (issue) => {
       nonce.current = operationKey();
       setIssued(issue);
       setRecovering(null);
       setRecoverMail("");
       setReload((v) => v + 1);
-      onNotice(issue.replayed ? "That recovery was already issued. Its link and passcode were shown once."
-        : issue.invitation.mail?.state === "sent" ? `New invitation for ${g.label} emailed to ${issue.invitation.mail.address}. Give them the passcode another way, for example by phone: it is not in the email. Any older unused invitation stopped working. When they use this one, their old credential stops working.`
-        : `New invitation for ${g.label}. Any older unused invitation stopped working. When they use this one, their old credential stops working.`);
+      onNotice(issue.replayed ? "That invitation was already issued. Its link and passcode were shown once."
+        : issue.invitation.mail?.state === "sent" ? `New invitation for ${g.label} emailed to ${issue.invitation.mail.address}. Give them the passcode another way, for example by phone: it is not in the email. Any older unused invitation stopped working.${pending ? " Their guest account stays the same." : " When they use this one, their old credential stops working."}`
+        : `New invitation for ${g.label}. Any older unused invitation stopped working.${pending ? " Their guest account stays the same." : " When they use this one, their old credential stops working."}`);
     });
   }
   function revoke(g: Guest) {
@@ -273,7 +284,8 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
                 <td>{latest ? `${latest.purpose === "recover" ? "Recovery" : "Invitation"} ${invitationWords[latest.status]}${latest.passcode_failures ? `, ${latest.passcode_failures} wrong passcodes` : ""}${latest.mail ? `, ${mailWords(latest.mail)}` : ""}` : "None"}</td>
                 <td>{g.expires_at}</td>
                 <td>
-                  {mine && g.status === "active" && <button type="button" className="secondary" disabled={busy} onClick={() => { setRecovering(g); setRecoverMail(""); }} aria-label={`Recover ${g.label} with a new invitation`}>Recover</button>}
+                  {mine && g.status === "active" && <button type="button" className="secondary" disabled={busy} onClick={() => { setRecovering(g); setRecoverMail(""); setIssued(null); }} aria-label={`Recover ${g.label} with a new invitation`}>Recover</button>}
+                  {mine && g.status === "invited" && <button type="button" className="secondary" disabled={busy} onClick={() => { setRecovering(g); setRecoverMail(""); setIssued(null); }} aria-label={`Re-invite ${g.label} with a new invitation`}>Re-invite</button>}
                   {g.state !== "revoked" && <button type="button" className="secondary" disabled={busy} onClick={() => revoke(g)} aria-label={`Revoke ${g.label}`}>Revoke</button>}
                 </td>
               </tr>
@@ -283,19 +295,19 @@ export function GuestAccounts({ api, session, onError, onNotice }: { api: Api; s
       </table>
       {overview && overview.guests.length === 0 && <p>No guests yet.</p>}
       {recovering && (
-        <form aria-label={`Recover ${recovering.label}`} className="notice-box" onSubmit={(e) => { e.preventDefault(); if (recoverMailOK) recover(recovering); }}>
-          <h3>Recover {recovering.label}</h3>
-          <p className="help">A new invitation link and passcode replace any unused invitation. When {recovering.label} uses it, their old credential stops working.</p>
+        <form aria-label={`${recovering.status === "invited" ? "Re-invite" : "Recover"} ${recovering.label}`} className="notice-box" onSubmit={(e) => { e.preventDefault(); if (recoverMailOK) recover(recovering); }}>
+          <h3>{recovering.status === "invited" ? "Re-invite" : "Recover"} {recovering.label}</h3>
+          <p className="help">A new invitation link and passcode replace any unused invitation. {recovering.status === "invited" ? "Their guest account stays the same; they can accept the new link once." : `When ${recovering.label} uses it, their old credential stops working.`}</p>
           {mailDomains.length > 0 && (
             <>
               <label>Email the new invitation to (optional)<input type="email" value={recoverMail} onChange={(e) => setRecoverMail(e.target.value)} placeholder={"name@" + mailDomains[0]} autoComplete="off" spellCheck={false} aria-describedby="guest-recover-mail-help" /></label>
               <p id="guest-recover-mail-help" className="help">
-                freightctl emails the link, never the passcode, and only to addresses at {mailDomains.join(", ")}. If the mail server refuses or does not answer, the new invitation is withdrawn and the current credential keeps working.
+                freightctl emails the link, never the passcode, and only to addresses at {mailDomains.join(", ")}. If the mail server refuses or does not answer, the new invitation is withdrawn; {recovering.status === "invited" ? "the guest stays invited" : "the current credential keeps working"}.
               </p>
               {recoverMailing && !recoverMailOK && <p role="status">Use an address at {mailDomains.join(", ")}.</p>}
             </>
           )}
-          <button type="submit" disabled={busy || !recoverMailOK}>Send recovery</button>
+          <button type="submit" disabled={busy || !recoverMailOK}>{recovering.status === "invited" ? "Send new invitation" : "Send recovery"}</button>
           <button type="button" className="quiet" onClick={() => setRecovering(null)}>Cancel</button>
         </form>
       )}

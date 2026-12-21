@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1016](docs/qualification/evidence/F1016-pending-guest-reinvitation.json)
+lets an inviter replace a lost link for a guest who has not accepted yet.
+PostgreSQL keeps the guest account and its limits, withdraws the old link,
+and issues a fresh one. The browser, HTTPS, CLI, stock mail relay and stock
+curl journeys pass locally; a failed re-invite email leaves that guest
+pending. Native CI and independent adoption remain due.
+
 [F1015](docs/qualification/evidence/F1015-j04-partial-chunk-server-crash.json)
 strengthens J04's server crash walk: a separate HTTPS request sends 256 KiB
 of the guest's next 1 MiB chunk before the server process is killed. The new

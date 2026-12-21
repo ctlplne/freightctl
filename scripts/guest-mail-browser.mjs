@@ -4,9 +4,10 @@
 // freightctl email an invitation from the Guests form; the form offers only
 // the configured domain. The email goes through the stock relay to its spool,
 // where this script reads it as a mail client would and takes the link. The
-// guest, in a fresh browser profile with no account, accepts the invitation
-// with the passcode the inviter passes on separately, saves the credential
-// file and signs in with it. Then the inviter recovers the guest from the
+// inviter replaces a lost first link while keeping the guest account. The
+// old link is refused. The guest, in a fresh browser profile with no account,
+// accepts the replacement invitation with the passcode the inviter passes
+// on separately, saves the credential file and signs in with it. Then the inviter recovers the guest from the
 // Guests table with an emailed invitation (an address outside the domains
 // keeps Send recovery off); the guest accepts it from the second email, the
 // new credential signs in, and the old one is refused.
@@ -31,7 +32,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, redeemed: false, signed_in: false, recover_hidden_while_invited: false, recovery_mailed: false, recovered: false, old_credential_refused: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, offered: false, outside_refused: false, mailed: false, passcode_in_email: false, reinvite_offered: false, reinvited: false, old_link_refused: false, redeemed: false, signed_in: false, recover_hidden_while_invited: false, recovery_mailed: false, recovered: false, old_credential_refused: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -111,6 +112,11 @@ try {
   await guestsTable.getByText("Ana at Acme").waitFor();
   assert.equal(await guestsTable.getByRole("button", { name: "Recover Ana at Acme with a new invitation" }).count(), 0, "Recover is offered before the guest accepted");
   summary.recover_hidden_while_invited = true;
+  const pendingRow = guestsTable.getByRole("row").filter({ hasText: "Ana at Acme" });
+  const guestID = (await pendingRow.locator("code").first().textContent())?.trim();
+  assert.match(guestID, /^[0-9a-f-]{36}$/);
+  await pendingRow.getByRole("button", { name: "Re-invite Ana at Acme with a new invitation" }).waitFor();
+  summary.reinvite_offered = true;
   const passcode = (await inviter.getByRole("region", { name: "New guest invitation" }).getByLabel("Invitation passcode").textContent()) ?? "";
   assert.match(passcode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
 
@@ -126,13 +132,48 @@ try {
   assert.equal(summary.passcode_in_email, false);
   summary.mailed = true;
 
+  // Ana has not accepted yet. Re-invite the same guest after losing the
+  // first link: the old link closes, and the new email carries a fresh one.
+  summary.phase = "reinvite";
+  await pendingRow.getByRole("button", { name: "Re-invite Ana at Acme with a new invitation" }).click();
+  const reinvite = inviter.getByRole("form", { name: "Re-invite Ana at Acme" });
+  const reinviteEmail = reinvite.getByLabel("Email the new invitation to (optional)");
+  const sendReinvite = reinvite.getByRole("button", { name: "Send new invitation" });
+  await reinviteEmail.fill("eve@other.example");
+  await reinvite.getByText("Use an address at partner.example.").waitFor();
+  assert.ok(await sendReinvite.isDisabled(), "a re-invitation to an unapproved domain can be sent");
+  await reinviteEmail.fill("ana@partner.example");
+  await accessible(inviter, "re-invite panel for a pending guest");
+  await sendReinvite.click();
+  await inviter.getByText("Their guest account stays the same.", { exact: false }).waitFor();
+  assert.equal((await pendingRow.locator("code").first().textContent())?.trim(), guestID);
+  const newPasscode = (await inviter.getByRole("region", { name: "New guest invitation" }).getByLabel("Invitation passcode").textContent()) ?? "";
+  assert.match(newPasscode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
+  const reinviteMessages = await mailbox();
+  assert.equal(reinviteMessages.length, 2);
+  const newAt = reinviteMessages[1].body.indexOf(prefix);
+  assert.ok(newAt >= 0, "the re-invitation email holds no link");
+  const newLink = reinviteMessages[1].body.slice(newAt).split(/\s/)[0];
+  assert.notEqual(newLink, link);
+  assert.ok(!reinviteMessages[1].raw.includes(newPasscode) && !reinviteMessages[1].body.includes(newPasscode), "the re-invitation email contains the passcode");
+  summary.reinvited = true;
+
+  const staleLink = await (await isolated(browser)).newPage();
+  await staleLink.goto(link);
+  const staleAsk = staleLink.getByRole("form", { name: "Accept invitation with passcode" });
+  await staleAsk.getByLabel("Passcode").fill(passcode);
+  await staleAsk.getByRole("button", { name: "Accept invitation" }).click();
+  await staleLink.getByRole("alert").waitFor();
+  assert.equal(await staleLink.getByRole("region", { name: "Your guest credential" }).count(), 0);
+  summary.old_link_refused = true;
+
   summary.phase = "guest";
   const guest = await (await isolated(browser)).newPage();
-  await guest.goto(link);
+  await guest.goto(newLink);
   await guest.getByRole("heading", { name: "Accept a guest invitation" }).waitFor();
   await guest.waitForURL(origin.origin + "/");
   const ask = guest.getByRole("form", { name: "Accept invitation with passcode" });
-  await ask.getByLabel("Passcode").fill(passcode);
+  await ask.getByLabel("Passcode").fill(newPasscode);
   await ask.getByRole("button", { name: "Accept invitation" }).click();
   const welcome = guest.getByRole("region", { name: "Your guest credential" });
   await welcome.getByRole("heading", { name: "Welcome, Ana at Acme" }).waitFor();
@@ -170,12 +211,12 @@ try {
   const recoveryPasscode = (await inviter.getByRole("region", { name: "New guest invitation" }).getByLabel("Invitation passcode").textContent()) ?? "";
   assert.match(recoveryPasscode, /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
   const both = await mailbox();
-  assert.equal(both.length, 2);
-  const at2 = both[1].body.indexOf(prefix);
+  assert.equal(both.length, 3);
+  const at2 = both[2].body.indexOf(prefix);
   assert.ok(at2 >= 0, "the recovery email holds no invitation link to this server");
-  const recoveryLink = both[1].body.slice(at2).split(/\s/)[0];
-  assert.notEqual(recoveryLink, link, "the recovery email repeats the first invitation");
-  assert.ok(!both[1].raw.includes(recoveryPasscode) && !both[1].body.includes(recoveryPasscode), "the recovery passcode is in the email");
+  const recoveryLink = both[2].body.slice(at2).split(/\s/)[0];
+  assert.notEqual(recoveryLink, newLink, "the recovery email repeats the re-invitation");
+  assert.ok(!both[2].raw.includes(recoveryPasscode) && !both[2].body.includes(recoveryPasscode), "the recovery passcode is in the email");
   summary.recovery_mailed = true;
 
   summary.phase = "recovered";

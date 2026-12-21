@@ -33,7 +33,7 @@ var (
 	ErrGuestNotFound      = errors.New("no guest matches")
 	ErrGuestDelegation    = errors.New("no current guest delegation covers this request")
 	ErrGuestLimit         = errors.New("the delegation's guest limit is reached")
-	ErrGuestClosed        = errors.New("this guest is revoked, expired or no longer covered by its delegation")
+	ErrGuestClosed        = errors.New("this guest is expired, revoked, no longer covered or not in the state this operation requires")
 	ErrInvitationNotFound = errors.New("no guest invitation matches")
 	ErrInvitationExpired  = errors.New("this guest invitation has expired")
 	ErrInvitationUsed     = errors.New("this guest invitation was already used or withdrawn")
@@ -784,7 +784,7 @@ func (s *Store) RecoverGuest(ctx context.Context, scope Scope, key, id string, i
 	if in.MailTo != "" {
 		return nil, ErrGuestInput
 	}
-	return s.recoverGuest(ctx, scope, key, id, in, "")
+	return s.reissueGuestInvitation(ctx, scope, key, id, in, "", "active", "guest-recover.v1")
 }
 
 // RecoverMailedGuest is RecoverGuest for a recovery invitation freightctl
@@ -793,10 +793,28 @@ func (s *Store) RecoverMailedGuest(ctx context.Context, scope Scope, key, id str
 	if !ValidMailAddress(in.MailTo) || !ValidMailAddress("links@"+domain) {
 		return nil, ErrGuestInput
 	}
-	return s.recoverGuest(ctx, scope, key, id, in, domain)
+	return s.reissueGuestInvitation(ctx, scope, key, id, in, domain, "active", "guest-recover.v1")
 }
 
-func (s *Store) recoverGuest(ctx context.Context, scope Scope, key, id string, in GuestRecoverInput, domain string) (*GuestIssue, error) {
+// ReinviteGuest replaces an unused invitation without replacing the guest
+// account. Only the original inviter can do this while the guest is pending.
+func (s *Store) ReinviteGuest(ctx context.Context, scope Scope, key, id string, in GuestRecoverInput) (*GuestIssue, error) {
+	if in.MailTo != "" {
+		return nil, ErrGuestInput
+	}
+	return s.reissueGuestInvitation(ctx, scope, key, id, in, "", "invited", "guest-reinvite.v1")
+}
+
+// ReinviteMailedGuest holds the new invitation until the relay accepts its
+// email. A mail refusal withdraws this link but leaves the guest pending.
+func (s *Store) ReinviteMailedGuest(ctx context.Context, scope Scope, key, id string, in GuestRecoverInput, domain string) (*GuestIssue, error) {
+	if !ValidMailAddress(in.MailTo) || !ValidMailAddress("links@"+domain) {
+		return nil, ErrGuestInput
+	}
+	return s.reissueGuestInvitation(ctx, scope, key, id, in, domain, "invited", "guest-reinvite.v1")
+}
+
+func (s *Store) reissueGuestInvitation(ctx context.Context, scope Scope, key, id string, in GuestRecoverInput, domain, expectedState, operation string) (*GuestIssue, error) {
 	if !ValidID(id) || !validInvitationSeconds(in.InvitationSeconds) {
 		return nil, ErrGuestInput
 	}
@@ -811,7 +829,7 @@ func (s *Store) recoverGuest(ctx context.Context, scope Scope, key, id string, i
 	if err = t.guestBegin(ctx, key); err != nil {
 		return nil, err
 	}
-	text := "guest-recover.v1\x00" + id + "\x00" + strconv.FormatInt(in.InvitationSeconds, 10)
+	text := operation + "\x00" + id + "\x00" + strconv.FormatInt(in.InvitationSeconds, 10)
 	if in.MailTo != "" {
 		text += "\x00" + in.MailTo
 	}
@@ -834,7 +852,7 @@ func (s *Store) recoverGuest(ctx context.Context, scope Scope, key, id string, i
 	if err != nil {
 		return nil, err
 	}
-	if g.Status != "active" {
+	if g.Status != expectedState {
 		return nil, ErrGuestClosed
 	}
 	if err = t.withdrawPending(ctx, id); err != nil {

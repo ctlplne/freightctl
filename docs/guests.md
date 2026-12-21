@@ -23,7 +23,7 @@ their own credential and their own audit trail.
 | Role | Who | What they can do |
 | --- | --- | --- |
 | Account manager | an account with `admin` and `accounts_manage` at the partner root | delegate folders to an inviter, change or withdraw a delegation, see and revoke every guest |
-| Inviter | a regular account (not a guest) holding an active delegation | invite guests into delegated folders, send a recovery invitation, revoke their own guests |
+| Inviter | a regular account (not a guest) holding an active delegation | invite guests into delegated folders, re-invite pending guests, send a recovery invitation to active guests, revoke their own guests |
 | Guest | the person outside | sign in with their own credential; reach one folder with the permissions they were given, until it expires |
 
 ## What a guest is bound to
@@ -88,10 +88,10 @@ covers them.
 When `serve` has the same `--link-mail-config` as for
 [emailed share links](shares.md#freightctl-emails-the-link), the inviter can
 have freightctl email the invitation link. The **Invite a guest** form shows
-**Email the invitation to (optional)** with the allowed domains. **Recover**
-in the Guests table opens a short **Recover** panel, which shows
-**Email the new invitation to (optional)** the same way; **Send recovery**
-issues it. Over HTTPS, add `"mail_to"` to the invite or recover request.
+**Email the invitation to (optional)** with the allowed domains. **Re-invite**
+for a pending guest and **Recover** for an active one open a panel with
+**Email the new invitation to (optional)**; the submit button issues a
+replacement. Over HTTPS, add `"mail_to"` to the invite, re-invite or recover request.
 
 - Only addresses in the configured domains are accepted; anything else is
   refused before anyone is invited (`403
@@ -105,9 +105,10 @@ issues it. Over HTTPS, add `"mail_to"` to the invite or recover request.
   refusal or no answer the invitation is withdrawn in the same transaction
   (`relay_refused` or `relay_unavailable`) and the inviter gets `502
   invitation_mail_failed`. A new guest whose first invitation failed is
-  revoked too, so the inviter simply invites them again; after a failed
-  mailed recovery the guest keeps the current credential and Recover sends
-  a new one.
+  revoked too, so the inviter simply invites them again. After a failed
+  mailed re-invitation the existing guest stays pending; after a failed
+  mailed recovery the active guest keeps its current credential. The inviter
+  can send another new link.
 - The email carries the link, when it stops working and how to sign in
   afterwards. It never contains the passcode: the inviter still sees it
   once and passes it on another way. **Guests** shows each invitation's
@@ -116,13 +117,17 @@ issues it. Over HTTPS, add `"mail_to"` to the invite or recover request.
 
 ## Recovery and revocation
 
+- **Re-invite** issues a fresh link and passcode for a guest who has not
+  accepted yet. The guest account and its folder, permissions and expiry stay
+  the same. Any old pending link is withdrawn, so only the fresh one can be
+  accepted. A failed email withdraws the new link but keeps the guest pending.
 - **Recover** issues a fresh invitation for the same guest, with a new link
   and passcode. Any older unused invitation is withdrawn. When the guest uses
   the recovery invitation, their old credential stops working and a new one
   replaces it (`rotate`). Use this when a guest loses their credential file.
   Recover replaces a credential the guest already holds, so the Guests table
-  offers it only for an active guest. For a guest who never accepted,
-  revoke them and invite them again.
+  offers it only for an active guest. Use Re-invite for a guest who never
+  accepted.
 - **Revoke** ends the guest for good. Their credential, browser sessions
   and unused invitations stop working at once, and SFTP and FTPS refuse new
   sign-ins. The
@@ -134,7 +139,7 @@ issues it. Over HTTPS, add `"mail_to"` to the invite or recover request.
 ## Where to do it
 
 **Browser.** The **Guests** tab shows your delegation, an invite form, your
-guests with **Recover** and **Revoke**, and, for account managers, **Who may
+guests with **Re-invite**, **Recover** and **Revoke** as their state allows, and, for account managers, **Who may
 invite guests**. There the manager picks the inviter by name from **Choose
 the inviter** (the partner's other active accounts, first 50; the account's
 label with the start of its ID, so two accounts with one label can be told
@@ -152,6 +157,7 @@ for the passcode and offers **Download credential file**.
 | `GET /v1/tenants/{tenant}/partners/{partner}/guests` | inviter (own guests) or manager (all) |
 | `POST …/guests` | inviter; `Idempotency-Key` required |
 | `GET …/guests/{guest}` | inviter or manager |
+| `POST …/guests/{guest}/reinvite` | the pending guest's inviter |
 | `POST …/guests/{guest}/recover` | the guest's inviter |
 | `POST …/guests/{guest}/revoke` | the guest's inviter or a manager |
 | `GET …/guest-delegations` | manager |
@@ -169,9 +175,9 @@ freightctl guest-delegate -request-file delegation.json -idempotency-key d1
 freightctl guest-invite -request-file invite.json -idempotency-key i1 -output .private/acme-invitation.json
 ```
 
-`guest-invite` and `guest-recover` write the link secret and passcode to a
+`guest-invite`, `guest-reinvite` and `guest-recover` write the link secret and passcode to a
 new protected file and print only the guest. `guest-list`, `guest-status`,
-`guest-recover`, `guest-revoke`, `guest-delegation-list` and
+`guest-reinvite`, `guest-recover`, `guest-revoke`, `guest-delegation-list` and
 `guest-delegation-withdraw` (`-guest-id <inviter>`) complete the set. Guests
 redeem over HTTPS with the browser or any stock client such as `curl`; they
 have no database access.
@@ -184,12 +190,12 @@ have no database access.
 | `guest_not_found` | 404 | the guest does not exist or is not yours |
 | `guest_not_delegated` | 403 | stay inside your delegation, or ask a manager to change it |
 | `guest_limit` | 429 | revoke guests you no longer need, or ask for a higher limit |
-| `guest_closed` | 409 | the guest was revoked or expired; invite a new one |
+| `guest_closed` | 409 | Re-invite requires a pending guest, Recover requires an active one; after revocation or expiry invite a new guest |
 | `invitation_not_found` | 404 | check the whole link was copied |
 | `invitation_passcode_rejected` | 401 | check the passcode; five wrong tries lock it |
-| `invitation_expired` | 410 | ask for a recovery invitation |
-| `invitation_used` | 410 | each invitation works once; ask for a recovery invitation |
-| `invitation_locked` | 410 | ask for a recovery invitation |
+| `invitation_expired` | 410 | ask the inviter for a new link |
+| `invitation_used` | 410 | the link was used or replaced; ask the inviter for a new one |
+| `invitation_locked` | 410 | ask the inviter for a new link |
 | `invitation_unavailable` | 410 | the guest was revoked or the inviter's access changed |
 
 ## How the database enforces it
@@ -215,25 +221,29 @@ request.
   raw changes to an attempt; `TestGuestInvitationsMailedThroughAStockRelay`
   (`integration securemailpeer`) mails through stock nginx and a Python
   standard-library SMTP server, redeems the emailed link, and shows a `550`
-  revoking the new guest and a lost reply on a mailed recovery leaving the
-  guest active; `TestGuestInvitationMailNativeBrowser` (`sharebrowser
-  securemailpeer`) invites from the browser form, opens the link from the
-  spooled email in a fresh browser, saves the credential and signs in. The
-  inviter then recovers the guest from the Recover panel with an emailed
-  invitation (an outside address keeps **Send recovery** off). The guest
-  accepts it from the second email, the new credential signs in, and the
-  old credential is refused.
+  revoking the new guest, a lost reply on a mailed recovery leaving the
+  guest active, and a lost reply on a mailed re-invitation leaving the same
+  guest pending; `TestGuestInvitationMailNativeBrowser` (`sharebrowser
+  securemailpeer`) invites from the browser form, re-invites the same pending
+  guest after losing the first link, checks the first link is refused, then
+  accepts the new email in a fresh browser and signs in. The inviter next
+  recovers the active guest from the Recover panel with a third emailed
+  invitation. The new credential signs in and the old one is refused.
 
 - `TestGuestAccountsInviteRedeemRecoverRevokeAndDatabaseRefusals` runs on
   real PostgreSQL. It covers invalid input, replay, redemption, used, locked
   and expired invitations, inviter rotation, suspension by each delegation
   change, the guest limit, revocation, expiry, and raw SQL forgeries beside
   valid controls.
+- `TestGuestReinviteKeepsPendingAccountAndWithdrawsOldLink` uses real
+  PostgreSQL to keep one guest ID, withdraw the first link, deny another
+  inviter, replay without showing secrets, and activate the pending guest
+  only through the replacement link.
 - `TestGuestAccountsOverHTTPSWithStockCurl` has stock `curl` redeem an
   invitation, download, list, upload, get refused outside its folder, recover
   and be revoked.
 - `TestGuestCLIDelegatesInvitesRecoversRevokesAndKeepsSecretsOffStdout`
-  runs the manager and inviter CLI.
+  runs the manager and inviter CLI, including a protected re-invitation file.
 - An open session stops like a visitor badge switched off while its holder
   is still inside: the next door stays shut. Every bounded read (at most
   256 KiB) and every upload write checks the guest again in PostgreSQL, so

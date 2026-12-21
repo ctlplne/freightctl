@@ -24,8 +24,10 @@ import (
 // freightctl email a guest invitation from the Guests form (only the
 // configured domain is offered). The guest opens the link from the spooled
 // email in a fresh browser, types the passcode the inviter passes on
-// separately, saves the credential file and signs in with it. The inviter
-// then recovers the guest with an emailed invitation from the Guests table;
+// separately, saves the credential file and signs in with it. Before that
+// acceptance, the inviter replaces a lost link for the same pending guest;
+// the old link is refused. The inviter then recovers the active guest with
+// an emailed invitation from the Guests table;
 // the guest accepts it from the second email, the new credential signs in
 // and the old one is refused.
 func TestGuestInvitationMailNativeBrowser(t *testing.T) {
@@ -122,20 +124,23 @@ func TestGuestInvitationMailNativeBrowser(t *testing.T) {
 		SignedIn bool   `json:"signed_in"`
 		// Recover is not offered before the guest accepted; the emailed
 		// recovery is sent and accepted, and the old credential refused.
-		RecoverHidden  bool `json:"recover_hidden_while_invited"`
-		RecoveryMailed bool `json:"recovery_mailed"`
-		Recovered      bool `json:"recovered"`
-		OldRefused     bool `json:"old_credential_refused"`
-		Axe            int  `json:"accessibility"`
-		External       int  `json:"external_requests"`
+		RecoverHidden   bool `json:"recover_hidden_while_invited"`
+		ReinviteOffered bool `json:"reinvite_offered"`
+		Reinvited       bool `json:"reinvited"`
+		OldLinkRefused  bool `json:"old_link_refused"`
+		RecoveryMailed  bool `json:"recovery_mailed"`
+		Recovered       bool `json:"recovered"`
+		OldRefused      bool `json:"old_credential_refused"`
+		Axe             int  `json:"accessibility"`
+		External        int  `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Offered || !observed.Outside || !observed.Mailed ||
-		observed.Passcode || !observed.Redeemed || !observed.SignedIn || !observed.RecoverHidden || !observed.RecoveryMailed || !observed.Recovered || !observed.OldRefused ||
-		observed.Axe != 3 || observed.External != 0 {
+		observed.Passcode || !observed.ReinviteOffered || !observed.Reinvited || !observed.OldLinkRefused || !observed.Redeemed || !observed.SignedIn || !observed.RecoverHidden || !observed.RecoveryMailed || !observed.Recovered || !observed.OldRefused ||
+		observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native invitation mail proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	if messages := relay.messages(t); len(messages) != 2 || messages[0].to[0] != "ana@partner.example" || messages[1].to[0] != "ana@partner.example" {
+	if messages := relay.messages(t); len(messages) != 3 || messages[0].to[0] != "ana@partner.example" || messages[1].to[0] != "ana@partner.example" || messages[2].to[0] != "ana@partner.example" {
 		t.Fatalf("the relay kept %d messages", len(messages))
 	}
 }

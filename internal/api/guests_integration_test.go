@@ -135,6 +135,15 @@ func TestGuestAccountsOverHTTPSWithStockCurl(t *testing.T) {
 		return curl("-H", "Content-Type: application/json", "--data-binary", "@"+file,
 			server.URL+"/v1/shared/"+scope.Tenant+"/"+scope.Partner+"/invitations/"+i.Invitation.ID+"/redeem")
 	}
+	first := issue
+	reinviteBody, _ := json.Marshal(store.GuestRecoverInput{InvitationSeconds: 900})
+	_, raw = exchangeAPIRequest(t, server, "POST", base+"/guests/"+issue.Guest.ID+"/reinvite", nil, as(inviterToken.Bytes, "reinvite-1"), reinviteBody, 201)
+	if json.Unmarshal(raw, &issue) != nil || issue.Guest.ID != first.Guest.ID || issue.Invitation.Purpose != "invite" || issue.Invitation.ID == first.Invitation.ID {
+		t.Fatal("same guest was not re-invited", string(raw))
+	}
+	if body, code := redeem("old-link.json", &first, first.Passcode); code != "410" || !strings.Contains(body, "invitation_used") {
+		t.Fatalf("the old link still worked: %s %s", code, body)
+	}
 	wrong := "00000-00000"
 	if wrong == issue.Passcode {
 		wrong = "11111-11111"
@@ -228,10 +237,10 @@ func TestGuestAccountsOverHTTPSWithStockCurl(t *testing.T) {
 	}
 	_, raw = exchangeAPIRequest(t, server, "GET", base+"/guests", nil, as(inviterToken.Bytes, ""), nil, 200)
 	var overview store.GuestOverview
-	if json.Unmarshal(raw, &overview) != nil || overview.Delegation == nil || len(overview.Guests) != 1 || overview.Guests[0].Status != "revoked" || len(overview.Guests[0].Invitations) != 2 {
+	if json.Unmarshal(raw, &overview) != nil || overview.Delegation == nil || len(overview.Guests) != 1 || overview.Guests[0].Status != "revoked" || len(overview.Guests[0].Invitations) != 3 {
 		t.Fatalf("overview: %s", raw)
 	}
-	for _, secret := range []string{issue.Secret, issue.Passcode, recovery.Secret, credential.Credential, renewed.Credential} {
+	for _, secret := range []string{first.Secret, first.Passcode, issue.Secret, issue.Passcode, recovery.Secret, credential.Credential, renewed.Credential} {
 		if strings.Contains(string(raw), secret) {
 			t.Fatal("the overview disclosed a secret")
 		}

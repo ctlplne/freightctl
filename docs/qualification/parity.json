@@ -2284,7 +2284,8 @@
         "docs/qualification/evidence/F1009-package-download-resume.json",
         "docs/qualification/evidence/F1010-guest-download-ticket-guards.json",
         "docs/qualification/evidence/F1011-browser-guest-download-resume.json",
-        "docs/qualification/evidence/F1013-j04-guest-browser-crash.json"
+        "docs/qualification/evidence/F1013-j04-guest-browser-crash.json",
+        "docs/qualification/evidence/F1016-pending-guest-reinvitation.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Transfer installation and exact edition/version for observed comparison"
