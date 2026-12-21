@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1031](docs/qualification/evidence/F1031-as2-pkcs1-key-transport-refusal-regression.json)
+adds a native stock OpenSSL regression for F1030's wrong key transport.
+OpenSSL opens the exact signed CBC message using RSA PKCS#1 v1.5;
+freightctl publishes nothing under its explicit RSA-OAEP-SHA256 route.
+The full focused test passes with race detection, and the AS2 guide now
+states how the offline opener selects the CBC profile.
+
 [F1030](docs/qualification/evidence/F1030-stock-openas2-sender-key-transport.json)
 captures one unmodified OpenAS2 4.16.0 sender after its copied partnership
 selected AES-256-CBC and SHA-256 signing. Stock OpenSSL decrypted the exact

@@ -143,6 +143,23 @@ func TestNativeAS2EncryptedMessage(t *testing.T) {
 	if !bytes.Equal(read("cbc-peer-opened.mime"), read("signed.mime")) {
 		t.Fatal("the independent peer decrypted different CBC plaintext")
 	}
+	// A valid signed file under AES-256-CBC does not authorize the older RSA
+	// PKCS#1 v1.5 key transport observed from one stock OpenAS2 sender profile.
+	ssl("cms", "-encrypt", "-binary", "-in", "signed.mime", "-outform", "DER",
+		"-out", "cbc-pkcs1.der", "-aes-256-cbc", "-recip", "recipient.pem",
+		"-keyopt", "rsa_padding_mode:pkcs1")
+	algorithms, err := exec.CommandContext(ctx, "openssl", "cms", "-cmsout", "-print", "-inform", "DER",
+		"-in", filepath.Join(dir, "cbc-pkcs1.der")).Output()
+	if err != nil || !bytes.Contains(algorithms, []byte("rsaEncryption")) {
+		t.Fatal("independent peer did not emit the RSA PKCS#1 v1.5 transport profile")
+	}
+	ssl("cms", "-decrypt", "-binary", "-inform", "DER", "-in", "cbc-pkcs1.der",
+		"-recip", "recipient.pem", "-inkey", "recipient.key", "-out", "cbc-pkcs1-opened.mime")
+	if !bytes.Equal(read("cbc-pkcs1-opened.mime"), read("signed.mime")) {
+		t.Fatal("independent peer did not recover the exact signed MIME entity")
+	}
+	refused("cbc-pkcs1.der", "sender.der", "recipient.pkcs8")
+	t.Log("independent RSA PKCS#1 v1.5 envelope decrypted the signed MIME; the pinned OAEP profile published nothing")
 	ssl("cms", "-encrypt", "-binary", "-stream", "-in", "signed.mime", "-outform", "DER",
 		"-out", "cbc-streaming.ber", "-aes-256-cbc", "-recip", "recipient.pem", "-keyopt", "rsa_padding_mode:oaep",
 		"-keyopt", "rsa_oaep_md:sha256", "-keyopt", "rsa_mgf1_md:sha256")

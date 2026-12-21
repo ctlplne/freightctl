@@ -135,9 +135,10 @@ Review the profile alongside the prepared envelope digest and Message-ID.
 The profile is immutable once the preparation commits. The sender uses
 `smime-type=enveloped-data` on the reviewed HTTPS POST. Each retry uses the
 same ciphertext, header and receipt correlation. The listener and
-`as2-message-open` continue to require AuthEnvelopedData. The compatibility
-profile provides outbound encryption and a signed payload. The peer must
-verify the signature before accepting or using the decrypted bytes.
+`as2-message-open` use AuthEnvelopedData unless their protected request
+selects this exact CBC profile. The compatibility profile provides
+outbound encryption and a signed payload. The peer must verify the
+signature before accepting or using the decrypted bytes.
 
 ## Approve and send the exact prepared envelope
 

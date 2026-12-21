@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "F1031",
+  "observed_at": "2026-12-21",
+  "source_commit": "9db0acfc572de4d19e5ff1aaa085b7d7a8835813",
+  "qualification_claim": false,
+  "scope": "The offline native AS2 message opener's explicit AES-256-CBC/RSA-OAEP-SHA256 profile. This is a focused refusal regression for the key-transport class observed in the F1030 stock OpenAS2 sender capture, not another stock sender run or a full inbound exchange.",
+  "first_failure": "F1030's unmodified OpenAS2 sender emitted a decryptable and correctly signed AES-256-CBC EnvelopedData message with rsaEncryption (RSA PKCS#1 v1.5) key transport. Freightctl refused it under its approved OAEP profile. The native OpenSSL test lacked an explicit regression for that otherwise valid signed file under the wrong key transport. The first local test invocation inherited umask 022 and failed the fixture's protected-file rule; the repository's CI uses umask 077. Replaying the unmodified test with umask 077 passed before the new assertion was added.",
+  "change": "The existing native test asks stock OpenSSL 4.1.1 to encrypt its signed MIME with AES-256-CBC and explicit rsa_padding_mode:pkcs1, checks the independent CMS report for rsaEncryption, decrypts the exact signed MIME with OpenSSL, then requires freightctl as2-message-open to fail with no result bytes or published file. The existing OAEP-CBC success and other refusal cases remain in the same journey. The guide now states that the offline opener accepts CBC only when the protected request explicitly selects that profile.",
+  "verification": {
+    "environment": "macOS arm64, Go 1.27.5, stock OpenSSL 4.1.1, inference off; test files in an owner-only temporary directory with umask 077",
+    "focused": "The original TestNativeAS2EncryptedMessage passed with umask 077 before the edit. The same complete test passed after the edit with -tags=cmspeer and -count=1. No security profile was relaxed.",
+    "race_command": "umask 077; sh scripts/go.sh test -p 1 -race -timeout=120s -tags=cmspeer -count=1 -v -run '^TestNativeAS2EncryptedMessage$' ./cmd/freightctl",
+    "race_result": "PASS: the full native test passed in 11.636 seconds including the new independent PKCS#1 v1.5 wire and no-output refusal, existing OAEP profiles, invalid seals, mismatched pins and damaged signatures. The log names the new refusal after OpenSSL's exact-byte decryption check.",
+    "static": "gofmt and sh scripts/go.sh vet -p 1 -tags=cmspeer ./cmd/freightctl passed; git diff --check passed.",
+    "protected_logs": [
+      {
+        "path": ".private/F1031-as2-pkcs1-refusal-race.log",
+        "sha256": "01d8b262b602263cc9717e401c8be4613ccbc9b458d8eac015d0fe1bea5dbfaf",
+        "bytes": 590,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1031-as2-pkcs1-refusal-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "mode": "0600"
+      }
+    ]
+  },
+  "remaining": "The stock OpenAS2 sender configuration from F1030 remains outside the approved inbound RSA-OAEP-SHA256 profile. This regression tests one local CLI boundary, not a live stock sender over TLS, a compatible second sender, full AS2 conformance, native Linux or a whole parity row."
+}
