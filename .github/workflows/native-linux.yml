@@ -560,6 +560,15 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,keycloakpeer -count=1 -p 1 -race -v \
             -run '^TestAgentTokenExchangeThroughStockKeycloak$' ./internal/api
+      - name: Agent delivery decisions and original HTTPS receipts on native PostgreSQL
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration -count=1 -p 1 -race -v -timeout=180s \
+            -run '^Test(MCPOutboundDeliveryDecisionsUseOrdinaryAuthorityAndReceipts|OutboundDeliveryCancelOverHTTPS|ReleaseHeldDeliveryOverHTTPS|OutboundDeliveriesListOverHTTPS)$' ./internal/api
       - name: Encrypted FTPS workflow with independent OpenPGP recipient
         if: ${{ !cancelled() && steps.aead_peer.outcome == 'success' }}
         env:

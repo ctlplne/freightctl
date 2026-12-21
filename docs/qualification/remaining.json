@@ -589,7 +589,8 @@
         "docs/qualification/evidence/F918-cancel-uncertain-delivery.json",
         "docs/qualification/evidence/F924-workflow-run-list.json",
         "docs/qualification/evidence/F937-lost-connection-every-way.json",
-        "docs/qualification/evidence/F944-run-state-filter.json"
+        "docs/qualification/evidence/F944-run-state-filter.json",
+        "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json"
       ],
       "remaining_details": [
         "F007/F008 verify bounded leased/fenced SFTP intents and typed ordered workflow runs with registered connection versions, conservative ambiguity, same-step dispatch replay across restart, and queued cancellation. Finish unattended/fair scheduling, broader processing/conditions/loops/batches, active cancellation/rebinding, overlapping key rotations, receiver business contracts, remote quotas/retention/cleanup and distributed failures.",
@@ -673,7 +674,8 @@
         "F918: cancelling an ambiguous direct delivery over HTTPS and in the browser ends its record without undoing a possible delivery, and a publishing one is refused, both proven.",
         "F924: the caller's own workflow runs can be listed over the CLI and HTTPS as recorded, with grant-change hiding flagged.",
         "F937: a lost PostgreSQL connection is reported as database_unavailable (and the CLI's lost-connection explanation) whichever way pgx surfaces it: every database socket marks its errors.",
-        "F944: the workflow run list filters by state on every surface."
+        "F944: the workflow run list filters by state on every surface.",
+        "F1019: stock MCP agents queue, cancel and restore-release exact direct deliveries through the ordinary PostgreSQL command and private receipt. Limited authority and stale revisions refuse; HTTPS recovers each original agent key. No worker contacted a receiver in this control proof; native CI and complete J03 remain open."
       ]
     },
     {
@@ -2992,7 +2994,8 @@
         "docs/qualification/evidence/F931-estate-exchange-evidence.json",
         "docs/qualification/evidence/F938-agent-delivery-run-lists.json",
         "docs/qualification/evidence/F941-estate-incoming-evidence.json",
-        "docs/qualification/evidence/F956-agent-workflow-rollback.json"
+        "docs/qualification/evidence/F956-agent-workflow-rollback.json",
+        "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3225,7 +3228,8 @@
         "F931: a sender's artifact exchange evidence moves with the estate (v4 profile), kept as evidence on restore.",
         "F938: agents list their own outbound deliveries and workflow runs over MCP with the same authority and pages as HTTPS; delivery decisions (approve, release, cancel) have no agent tool yet.",
         "F941: a recipient's evidence of its live incoming exchanges moves with the estate (estate-exchange-evidence-export --evidence-direction incoming).",
-        "F956: agents propose workflow rollbacks through MCP with the same service, approval outside tools."
+        "F956: agents propose workflow rollbacks through MCP with the same service, approval outside tools.",
+        "F1019: direct outbound delivery approve, cancel and restore-release are available to a stock MCP agent with the same live management and source checks as HTTPS and CLI. Exact hash, revision and key bind the decision; cross-surface replay is one original receipt. Worker contact and independent adoption are not claimed."
       ],
       "current_item": {
         "id": "F425",

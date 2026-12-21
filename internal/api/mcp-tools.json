@@ -5052,5 +5052,53 @@
       "idempotentHint": true,
       "openWorldHint": false
     }
+  },
+  {
+    "name": "freightctl.approve_outbound_delivery",
+    "description": "Queue this exact draft outbound delivery for the ordinary worker. Requires current delivery management, source access, definition hash, revision and a stable request key. The worker still checks any separate dispatch approval before contact. Does not send bytes in this call. Returns only ID, state, revision and replay status.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {"type": "string", "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+        "definition_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "expected_revision": {"type": "integer", "minimum": 1},
+        "request_key": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"}
+      },
+      "required": ["delivery_id", "definition_hash", "expected_revision", "request_key"]
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "freightctl.cancel_outbound_delivery",
+    "description": "End this exact draft, queued, retrying, staging, ambiguous or restore-held delivery under the ordinary cancellation rules. A publishing delivery is refused. An ambiguous receiver outcome stays historically uncertain; cancellation cannot erase a copy already received. Requires current delivery management, source access, definition hash, revision and a stable request key. Returns only ID, state, revision and replay status.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {"type": "string", "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+        "definition_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "expected_revision": {"type": "integer", "minimum": 1},
+        "request_key": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"}
+      },
+      "required": ["delivery_id", "definition_hash", "expected_revision", "request_key"]
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "freightctl.release_outbound_delivery",
+    "description": "Return this exact delivery held after a restore to the ordinary queue only after the authorized caller has checked whether the receiver already has the file. A draft or ordinary block is refused. Requires current delivery management, source access, definition hash, revision and a stable request key. This call does not send bytes; the worker rechecks dispatch approval before contact. Returns only ID, state, revision and replay status.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {"type": "string", "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+        "definition_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "expected_revision": {"type": "integer", "minimum": 1},
+        "request_key": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"}
+      },
+      "required": ["delivery_id", "definition_hash", "expected_revision", "request_key"]
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
   }
 ]

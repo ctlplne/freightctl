@@ -105,7 +105,8 @@
         "docs/qualification/evidence/F938-agent-delivery-run-lists.json",
         "docs/qualification/evidence/F943-delivery-state-filter.json",
         "docs/qualification/evidence/F944-run-state-filter.json",
-        "docs/qualification/evidence/F958-cancel-from-runs.json"
+        "docs/qualification/evidence/F958-cancel-from-runs.json",
+        "docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json"
       ],
       "failures": [],
       "limits": [
@@ -129,7 +130,8 @@
         "F938: agents list their own outbound deliveries and workflow runs over MCP (list_outbound_deliveries, list_workflow_runs), the same pages as HTTPS; no agent tool approves, releases or cancels a delivery.",
         "F943: one's own deliveries can be listed by state on the CLI, HTTPS, MCP and in the browser (for example blocked, to find those a restore held).",
         "F944: one's own workflow runs can be listed by state on the CLI, HTTPS, MCP and in the browser.",
-        "F958: a run can be cancelled from the browser's Runs list after a review, with the ordinary cancel; work still happens in the run's own view."
+        "F958: a run can be cancelled from the browser's Runs list after a review, with the ordinary cancel; work still happens in the run's own view.",
+        "F1019: a stock MCP agent queues, cancels and restore-releases direct outbound deliveries through the same PostgreSQL command and receipt as HTTPS and CLI. It sends no bytes in these calls. Local authority and cross-surface replay pass; native CI, stock receiver outcome and complete J03 remain open."
       ]
     },
     {

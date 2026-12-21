@@ -83,7 +83,7 @@ func TestMCPMediaOriginAndHeaderAmbiguityRefuseBeforeDatabase(t *testing.T) {
 
 func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing.T) {
 	var tools []*mcp.Tool
-	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 61 {
+	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 64 {
 		t.Fatal("missing fixed tool catalog", err)
 	}
 	raw, err := os.ReadFile("../../web/tests/fixtures/artifact-exchange.json")
@@ -109,6 +109,12 @@ func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing
 		if tool.Name == "freightctl.report_exchange_integrity" || tool.Name == "freightctl.inspect_exchange_integrity" {
 			if tool.Annotations.ReadOnlyHint != (tool.Name == "freightctl.inspect_exchange_integrity") || tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint || !tool.Annotations.IdempotentHint {
 				t.Fatal("integrity tool annotations changed the receipt effect")
+			}
+		}
+		if strings.HasSuffix(tool.Name, "_outbound_delivery") {
+			cancel := tool.Name == "freightctl.cancel_outbound_delivery"
+			if tool.Annotations.ReadOnlyHint || tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint != cancel || !tool.Annotations.IdempotentHint {
+				t.Fatal("outbound delivery decision tool misrepresented its effect", tool.Name)
 			}
 		}
 		if strings.Contains(tool.Name, "notification") && (tool.Annotations.ReadOnlyHint != (tool.Name == "freightctl.notification_subscription" || tool.Name == "freightctl.notification_subscriptions") ||
@@ -173,6 +179,8 @@ func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing
 			args = map[string]any{"size_bytes": 8, "sha256": fixture.Hash, "request_key": "original-upload-key"}
 		case "freightctl.collection_source":
 			args = map[string]any{"collection_id": "44444444-4444-4444-8444-444444444444", "input_id": "55555555-5555-4555-8555-555555555555"}
+		case "freightctl.approve_outbound_delivery", "freightctl.cancel_outbound_delivery", "freightctl.release_outbound_delivery":
+			args = map[string]any{"delivery_id": "55555555-5555-4555-8555-555555555555", "definition_hash": fixture.Hash, "expected_revision": 1, "request_key": "original-decision"}
 
 		case "freightctl.prepare_onward", "freightctl.start_onward":
 			args = map[string]any{"request": map[string]any{"schema_version": 1, "profile": "ordered-workflow-onward-v1", "workflow": map[string]any{"id": "44444444-4444-4444-8444-444444444444", "version": 1, "hash": fixture.Hash}, "artifact": map[string]any{"file_revision_id": "55555555-5555-4555-8555-555555555555", "size_bytes": 8, "sha256": fixture.Hash, "acceptance_policy": "integrity-only-v1"}}}

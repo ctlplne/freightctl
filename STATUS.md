@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1019](docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json)
+adds agent tools to queue, cancel or release an exact outbound delivery under
+the same current authority, revision and idempotency receipt as HTTPS and CLI.
+The stock MCP client and real PostgreSQL prove each decision, cross-surface
+replay and refusal of a limited caller. Approval and release only queue work;
+the worker still checks dispatch approval before contacting a receiver.
+Native CI and independent operation remain due.
+
 [F1018](docs/qualification/evidence/F1018-j04-share-download-resume.json)
 extends the full J04 browser walk: after the guest's upload resumes, the
 outside recipient's share response stops at 1 MiB. Chromium requests the

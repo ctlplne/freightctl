@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F1019",
+  "observed_at": "2026-12-21",
+  "base_candidate": "f2bed793c61d436a21b4c359f1c31754f330d55d",
+  "qualification_claim": false,
+  "scope": "R004, R016, AX07 and the outbound-delivery portion of J03: a separately authenticated agent can make the same direct delivery approve, cancel and restore-release decisions as HTTPS and CLI under its current grant.",
+  "first_failures": [
+    "The focused real-PostgreSQL stock-MCP journey first failed at approve: the tool transport reported unknown tool freightctl.approve_outbound_delivery.",
+    "The first implementation run exercised all decisions but the new malformed-input assertion expected an invented refusal name. MCP correctly returned its existing invalid_artifact_exchange_contract; the test now requires that exact code. The final run passed."
+  ],
+  "mechanism": "exchange-tools-v29 adds three closed-schema agent tools. Each names the delivery ID, stored definition hash, expected revision and stable request key. The handler calls the existing delivery.Service.Command with the authenticated MCP scope; PostgreSQL checks current delivery-management authority, source access, grant revision, command state and idempotency receipt. The result exposes only ID, state, revision and replay status. Approval queues a draft; cancellation ends an allowed state without claiming to undo a possible ambiguous receipt; release queues only a delivery held after a restore. Workers still recheck separate dispatch approval before any external contact.",
+  "focused_green": {
+    "environment": "macOS arm64; task-owned PostgreSQL 16.15 and on-disk custody; verified loopback HTTPS; stock Go MCP SDK v1.8.0 client; inference disabled; no delivery worker or external receiver contacted.",
+    "command": "FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags=integration -run '^Test(OutboundDeliveryCancelOverHTTPS|ReleaseHeldDeliveryOverHTTPS|OutboundDeliveriesListOverHTTPS|MCPOutboundDeliveryDecisionsUseOrdinaryAuthorityAndReceipts)$' -count=1 -v ./internal/api",
+    "race_command": "The same four focused tests passed with -p 1 -race, matching the new native Linux CI step.",
+    "observed": "The agent queued a draft, cancelled that queued delivery and released a different restore-held delivery. A limited sender could neither approve nor release; a stale revision, changed meaning under an approval key and release of a non-held queued delivery were refused. Malformed fields were refused by the schema, and no answer contained private key paths or a stored delivery definition. HTTPS replayed each agent command under its original key; PostgreSQL showed the expected state with zero attempts. The three original HTTPS journeys and their final Go race run passed. The separate stock-MCP bidirectional exchange also passed with the expanded catalog.",
+    "static": "Per-tool schema and annotation guards, affected Go vet, JSON catalog and qualification-record parsing, native Linux workflow YAML parsing and git diff --check passed.",
+    "protected_logs": [
+      {"path": ".private/F1019-red.log", "sha256": "5579634fed42533172e4c6e6ec07facac66ff87f2a7bfe11cff05a2d143c9e7f", "bytes": 419, "mode": "0600"},
+      {"path": ".private/F1019-first-green.log", "sha256": "f9674b8458a10a71fcdcb32013f5f4be4e0e676f7c93eece072c87ae1e606bce", "bytes": 490, "mode": "0600"},
+      {"path": ".private/F1019-green.log", "sha256": "58f5a78ab7827ee00e63789fc5ca0c9642e59e3cf5ea9c2fcb4a01047e88a2c9", "bytes": 374, "mode": "0600"},
+      {"path": ".private/F1019-originals.log", "sha256": "9f7bf925d6d47eb14fc6d20ba9c7814d1f9e66cad0ff1953be627b2ff95a49c1", "bytes": 801, "mode": "0600"},
+      {"path": ".private/F1019-exchange-regression.log", "sha256": "da3cfea23cbf744a8e511ca06ab8d6629aa2860f73cc40f62cb1a44e6839fe97", "bytes": 218, "mode": "0600"},
+      {"path": ".private/F1019-race.log", "sha256": "1f5ef319ef0378f9394d37110d6b08e033e50248dd3d007c6c5a3539bc0a3dd1", "bytes": 801, "mode": "0600"},
+      {"path": ".private/F1019-final-race.log", "sha256": "5a3eb7a39d4ab2c73a9201bb5c43d929163ea8e0d9bf649adcd019317b36a642", "bytes": 801, "mode": "0600"}
+    ]
+  },
+  "native_ci": "The native Linux workflow now runs the four focused tests with Go race detection on real PostgreSQL. It has no result yet: the previous push's required Windows/macOS run is still in progress, so this commit remains local.",
+  "remaining": "This is an assisted local control and receipt proof. Approval and release only queue; the worker's stock receiver outcome, independent operator use, native Linux/Windows MCP results, complete J03/AX07 and all other GOAL.md requirements remain open."
+}
