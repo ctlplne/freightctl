@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "F1030",
+  "observed_at": "2026-12-21",
+  "source_commit": "fa5e43e2",
+  "qualification_claim": false,
+  "scope": "One stock OpenAS2 4.16.0 outbound sender profile using an unmodified application JAR, current RSA-3072 test certificates, AES-256-CBC, SHA-256 signature, and no compression or requested MDN. This is a wire-profile compatibility check, not a complete inbound freightctl exchange or a claim about every OpenAS2 configuration.",
+  "stock_sender": {
+    "archive_sha256": "bb99b0ebbb9e5a47ffdb77519757d0072f6e02bf67af9686816745da561d1593",
+    "unmodified_server_jar_sha256": "16d29e427284c06411d0518e0b4a6e107dca7cc91c4378d8a8d51ab2490e1f04",
+    "configuration": "A copied sample MyCompany-to-PartnerA partnership enabled only its directory poller, selected encrypt=aes256 and sign=SHA-256, omitted ZLIB compression, and set as2_mdn_options=none. The 40-byte synthetic file was placed in its own outbox. The target was a bounded task-owned HTTP wire capture on an internal Docker network; TLS and MDN handling were not exercised in this probe.",
+    "isolation": "Stock sender container read-only, 384 MiB and one CPU with 192 MiB Java heap, measured 139.5 MiB. Capture container read-only, 128 MiB and one CPU with 64 MiB Java heap, measured 28.55 MiB. No port was published. The two exact containers, network and task Go cache were removed after capture; shared PostgreSQL, images and other resources were untouched."
+  },
+  "first_failures": [
+    "The first copied partnership omitted as2_mdn_options. Stock OpenAS2 refused setup and moved the file to its task error directory. Setting the documented value none let the same file reach the sender.",
+    "The first bounded CGI capture returned 400 because OpenAS2 used chunked transfer without Content-Length. A Java HTTP capture decoded the chunked body but initially answered 404 because its route did not match the partnership URL. The route was corrected and the same 40-byte file was restaged. No earlier failed attempt was counted as a captured envelope."
+  ],
+  "probe": {
+    "stock_wire": {
+      "bytes": 1950,
+      "sha256": "be177682eab1e9aeb0169760fb541de50c46fb6f3c0f13fa6be2cf48e416c672",
+      "content_type": "application/pkcs7-mime; smime-type=enveloped-data",
+      "http_transfer_encoding": "chunked",
+      "cms_container": "EnvelopedData",
+      "content_cipher_oid": "2.16.840.1.101.3.4.1.42",
+      "recipient_key_transport_oid": "1.2.840.113549.1.1.1"
+    },
+    "key_transport_reference": "RFC 3370 section 4.2.1 identifies CMS rsaEncryption key transport as RSA PKCS#1 v1.5: https://datatracker.ietf.org/doc/html/rfc3370#section-4.2.1",
+    "payload_sha256": "95f6ead4f51cc16ca65d160dcb235adbcd6ca94d7c8eeb2cb35d45bd1a2005c3",
+    "signed_entity_sha256": "54311dcb1f5128aebde92a648fd5df160d66a7209ec3737d4ddd4e77e9fb17fb",
+    "detached_signature_sha256": "7177c78ac6158bfe69b18b909a081804f38efd70b1f944085be031af6d656607",
+    "independent_checks": "Stock OpenSSL decrypted the exact captured CMS envelope with the pinned PartnerA private key, verified the detached SHA-256 signature against the current pinned MyCompany certificate, and recovered a MIME entity whose body exactly matched the original 40-byte file.",
+    "freightctl_check": "OpenEncryptedMessage with the configured AES-256-CBC/RSA-OAEP-SHA256 profile refused the same wire before returning plaintext. The captured recipient key algorithm was rsaEncryption (PKCS#1 v1.5), not the required RSA-OAEP algorithm. No product protocol or security rule was relaxed."
+  },
+  "protected_evidence": [
+    {
+      "path": ".private/freightctl-openas2-sender/probe-summary.json",
+      "sha256": "d86d7c2948a127b1b6abf6d5417b638a079f446ae3bb45e0832d40f7b74e1be5",
+      "bytes": 1905,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-openas2-sender/algorithm.log",
+      "sha256": "d4af5706cacc4c264372c761036b70c9082e7fc4e3b89cc26a070b17b702a1f9",
+      "bytes": 253,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-openas2-sender/openssl-verify.log",
+      "sha256": "25b50603c259a4e3172ed0f6315497daa374b9935c92d78abcd3d2e2dce2b97e",
+      "bytes": 28,
+      "mode": "0600"
+    },
+    {
+      "path": ".private/freightctl-openas2-sender/refusal.log",
+      "sha256": "5103263f706c0a8bfada1824d8fa6ba2842a9261b6310a561367b2d1a48a39b1",
+      "bytes": 55,
+      "mode": "0600"
+    }
+  ],
+  "remaining": "Find and qualify a stock sender configuration or a second independent AS2 implementation that emits RSA-OAEP with SHA-256 under the current certificate and complete a real freightctl inbound journey. This single negative wire profile does not establish all OpenAS2 sender capabilities. Complete AS2 conformance, native platforms, full journeys and adoption remain open."
+}

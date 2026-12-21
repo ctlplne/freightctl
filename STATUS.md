@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1030](docs/qualification/evidence/F1030-stock-openas2-sender-key-transport.json)
+captures one unmodified OpenAS2 4.16.0 sender after its copied partnership
+selected AES-256-CBC and SHA-256 signing. Stock OpenSSL decrypted the exact
+wire, verified its signature and recovered the 40-byte file. Its CMS key
+transport was RSA PKCS#1 v1.5; freightctl correctly refused it before
+plaintext under the approved RSA-OAEP-SHA256 inbound profile. This tested
+sender configuration does not qualify a full inbound exchange. The two
+bounded task containers, network and Go cache were removed.
+
 [F1029](docs/qualification/evidence/F1029-stock-openas2-async-duplicate-contract.json)
 tests the same stock OpenAS2 4.16.0 profile with a separate asynchronous
 receipt callback on an isolated task network. Two exact encrypted requests
