@@ -3056,7 +3056,8 @@
         "docs/qualification/evidence/F1035-native-two-agent-reply.json",
         "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json",
         "docs/qualification/evidence/F1037-native-agent-notice-revocation.json",
-        "docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json"
+        "docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json",
+        "docs/qualification/evidence/F1039-held-exchange-scope-isolation.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3299,7 +3300,8 @@
         "F1035: after that process recovery and B's revocation, an operator granted B separate send authority and registered a reverse endpoint. B could not reuse A's source, uploaded its own immutable reply and offered it through stock MCP. A discovered the reply through a separate MCP session; HTTPS and stock curl matched its bytes, and HTTPS replay recovered B's original keyed receipt. The full CLI and estate journey passed locally with race detection. Full AX-J01, native CI, multi-host recovery and adoption remain open.",
         "F1036: a pinned TLS client sent only half of a declared HTTPS upload body. The native daemon made no acceptance response before its kill; after restart PostgreSQL retained no new file or delivery intent. The same key then accepted the complete 25 bytes once. The full two-agent and estate journey passed locally with race detection. Larger streams, power loss, multi-host recovery, held bytes and native CI remain open.",
         "F1037: B's live stock MCP session saw a new native A-to-B offer and exact retrieval descriptor. An operator removed read permission before retrieval; the same session could neither inspect nor list it, HTTPS returned 403 without bytes, and A's receipt reported unavailable with retrieval and receiver persistence unknown. The original CLI and estate journey passed ordinarily and on an unchanged race replay; an earlier race attempt reached its existing deadline in a later intake check and remains retained. Full AX-J01 and native CI remain open.",
-        "F1038: a real CSV policy holds A's accepted bytes. The stock MCP offer stays refused before checks, after a passing check without release and after a wrong-digest release; B cannot discover it and HTTPS read returns 409. An exact check-bound release lets A's original keyed offer succeed and B retrieve the exact 13 bytes, while a second same-content held revision remains unavailable. Focused ordinary and race PostgreSQL/HTTPS tests pass. Full AX-J01, native CI, broader scope/process matrix and independent adoption remain open."
+        "F1038: a real CSV policy holds A's accepted bytes. The stock MCP offer stays refused before checks, after a passing check without release and after a wrong-digest release; B cannot discover it and HTTPS read returns 409. An exact check-bound release lets A's original keyed offer succeed and B retrieve the exact 13 bytes, while a second same-content held revision remains unavailable. Focused ordinary and race PostgreSQL/HTTPS tests pass. Full AX-J01, native CI, broader scope/process matrix and independent adoption remain open.",
+        "F1039: in the same real PostgreSQL held/released agent journey, a third authenticated participant with read/list but no endpoint membership cannot inspect or retrieve B's released artifact through stock MCP or HTTPS, and its refusal carries no private identifiers. B's credential cannot open stock MCP under another tenant or partner. The ordinary and race integration journeys pass; wrong-scope HTTPS retrieval, native process qualification and full AX-J01 remain open."
       ],
       "current_item": {
         "id": "F425",

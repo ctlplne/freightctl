@@ -5,6 +5,13 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1039](docs/qualification/evidence/F1039-held-exchange-scope-isolation.json)
+extends that held/released journey with a third authenticated participant.
+Its stock MCP and HTTPS reads cannot disclose B's released exchange or
+bytes. B's own credential cannot open MCP under another tenant or partner.
+The focused ordinary and race tests pass; wrong-scope HTTPS retrieval and
+the full AX-J01 matrix remain due.
+
 [F1038](docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json)
 proves the held-byte gate with real PostgreSQL, custody storage, verified
 HTTPS and separately authenticated stock MCP agents. A CSV check alone, or a

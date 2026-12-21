@@ -26,6 +26,7 @@ func TestStockMCPHeldArtifactRequiresExactCheckAndRelease(t *testing.T) {
 	aToken, actorA := exchangeAPIParticipant(t, server, prefix, cookie, csrf,
 		[]string{"read", "write", "list", "deliver", "check_run", "check_release"})
 	bToken, actorB := exchangeAPIParticipant(t, server, prefix, cookie, csrf, []string{"read", "list"})
+	otherToken, _ := exchangeAPIParticipant(t, server, prefix, cookie, csrf, []string{"read", "list"})
 	policy := checks.Policy{Schema: 1, Kind: "csv", Columns: []checks.Column{{Name: "record", Type: "text", Required: true}}}
 	_, raw := exchangeAPIRequest(t, server, "POST", prefix+"/intake-policy", nil,
 		map[string]string{"Authorization": "Bearer " + string(admin.Bytes), "Idempotency-Key": "mcp-held-policy"},
@@ -48,7 +49,7 @@ func TestStockMCPHeldArtifactRequiresExactCheckAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal("operator endpoint registration", err)
 	}
-	connect := func(token *secure.Secret) *mcp.ClientSession {
+	tryConnect := func(token *secure.Secret, path string) (*mcp.ClientSession, error) {
 		t.Helper()
 		client := mcp.NewClient(&mcp.Implementation{Name: "freightctl-held-exchange-proof", Version: "1"},
 			&mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}})
@@ -56,17 +57,22 @@ func TestStockMCPHeldArtifactRequiresExactCheckAndRelease(t *testing.T) {
 		httpClient.Timeout = 15 * time.Second
 		httpClient.Transport = mcpCredentialTransport{next: httpClient.Transport, token: token, origin: server.URL}
 		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
-			Endpoint: server.URL + prefix + "/mcp", HTTPClient: &httpClient, MaxRetries: -1,
+		return client.Connect(ctx, &mcp.StreamableClientTransport{
+			Endpoint: server.URL + path + "/mcp", HTTPClient: &httpClient, MaxRetries: -1,
 		}, &mcp.ClientSessionOptions{ProtocolVersion: mcpProtocolVersion})
+	}
+	connect := func(token *secure.Secret) *mcp.ClientSession {
+		t.Helper()
+		session, err := tryConnect(token, prefix)
 		if err != nil {
 			t.Fatal("stock MCP could not connect with its own credential", err)
 		}
 		return session
 	}
-	a, b := connect(aToken), connect(bToken)
+	a, b, other := connect(aToken), connect(bToken), connect(otherToken)
 	defer a.Close()
 	defer b.Close()
+	defer other.Close()
 	payload := []byte("record\nvalue\n")
 	upload := func(key string) store.File {
 		t.Helper()
@@ -159,6 +165,42 @@ func TestStockMCPHeldArtifactRequiresExactCheckAndRelease(t *testing.T) {
 	mcpDecodeResult(t, result, &offer)
 	if offer.Replayed || offer.Exchange.Request.Artifact != request.Artifact || offer.Exchange.Recipient != actorB.Actor {
 		t.Fatal("release published a different revision or recipient")
+	}
+	for _, tool := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"incoming_exchanges", map[string]any{"endpoint_id": endpoint.Endpoint.ID}},
+		{"retrieval_descriptor", map[string]any{"exchange_id": offer.Exchange.ID}},
+	} {
+		denied, callErr := other.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl." + tool.name, Arguments: tool.args})
+		if callErr == nil && (denied == nil || !denied.IsError) {
+			t.Fatal("unrelated participant discovered the released exchange", tool.name)
+		}
+		wire, _ := json.Marshal(denied)
+		if callErr != nil {
+			wire = append(wire, callErr.Error()...)
+		}
+		if bytes.Contains(wire, payload) || bytes.Contains(wire, otherToken.Bytes) ||
+			bytes.Contains(wire, []byte(file.ID)) || bytes.Contains(wire, []byte(offer.Exchange.ID)) {
+			t.Fatal("unrelated participant received private exchange metadata", tool.name)
+		}
+	}
+	for _, suffix := range []string{"", "/file"} {
+		_, denied := exchangeAPIRequest(t, server, "GET", prefix+"/exchanges/"+offer.Exchange.ID+suffix, nil,
+			map[string]string{"Authorization": "Bearer " + string(otherToken.Bytes)}, nil, 404)
+		if bytes.Contains(denied, payload) || bytes.Contains(denied, []byte(file.ID)) || bytes.Contains(denied, []byte(offer.Exchange.ID)) {
+			t.Fatal("unrelated HTTPS request disclosed the released exchange")
+		}
+	}
+	for _, wrong := range []string{
+		"/v1/tenants/" + secure.NewID() + "/partners/" + scope.Partner,
+		"/v1/tenants/" + scope.Tenant + "/partners/" + secure.NewID(),
+	} {
+		if session, err := tryConnect(bToken, wrong); err == nil {
+			session.Close()
+			t.Fatal("recipient discovered the exchange catalog under a wrong tenant or partner")
+		}
 	}
 	second := upload("mcp-second-held-source")
 	if second.ID == file.ID {
