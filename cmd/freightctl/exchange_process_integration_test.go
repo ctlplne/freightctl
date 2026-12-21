@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -524,9 +525,66 @@ func qualifyExchangeProcessRecovery(t *testing.T, ctx context.Context, f exchang
 		countIntents() != intentsBefore {
 		t.Fatal("HTTPS did not recover B's original MCP reply receipt")
 	}
+	countFiles := func() int {
+		t.Helper()
+		tx, err := f.DB.Begin(ctx, f.Administrator)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Tx.Rollback(ctx)
+		var n int
+		if err := tx.Tx.QueryRow(ctx, `SELECT count(*) FROM files`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	filesBeforeInterrupt := countFiles()
+	if len(f.Payload) < 2 {
+		t.Fatal("interrupted upload fixture needs at least two bytes")
+	}
+	partial, err := secure.NativeProofDialTLS(ctx, address, cert)
+	if err != nil {
+		t.Fatal("interrupted upload could not authenticate the actual daemon", err)
+	}
+	defer partial.Close()
+	_, err = fmt.Fprintf(partial, "POST %s/files HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\nIdempotency-Key: process-interrupted-upload\r\nContent-Type: application/octet-stream\r\nX-File-Size: %d\r\nX-Content-SHA256: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n",
+		prefix, address, sender.Bytes, len(f.Payload), secure.Digest(f.Payload), len(f.Payload))
+	if err != nil {
+		t.Fatal("interrupted upload headers did not reach the daemon", err)
+	}
+	if _, err = partial.Write(f.Payload[:len(f.Payload)/2]); err != nil {
+		t.Fatal("interrupted upload prefix did not reach the daemon", err)
+	}
+	if err = partial.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	var probe [1]byte
+	if n, readErr := partial.Read(probe[:]); n != 0 {
+		t.Fatal("incomplete upload produced a response before process death")
+	} else if timeout, ok := readErr.(net.Error); !ok || !timeout.Timeout() {
+		t.Fatal("daemon ended the incomplete upload before the planned process kill", readErr)
+	}
+	kill()
+	_ = partial.Close()
+	start()
+	if countFiles() != filesBeforeInterrupt || countIntents() != intentsBefore {
+		t.Fatal("incomplete upload published a file or delivery intent across process death")
+	}
+	r, err = call("POST", origin, "/files", "process-interrupted-upload", sender, f.Payload,
+		map[string]string{"Content-Type": "application/octet-stream", "X-File-Size": strconv.Itoa(len(f.Payload)), "X-Content-SHA256": secure.Digest(f.Payload)})
+	var resumedUpload struct {
+		File store.File `json:"file"`
+	}
+	if json.Unmarshal(read(r, err, 201), &resumedUpload) != nil || !store.ValidID(resumedUpload.File.ID) ||
+		resumedUpload.File.SHA256 != secure.Digest(f.Payload) || resumedUpload.File.Size != int64(len(f.Payload)) ||
+		countFiles() != filesBeforeInterrupt+1 {
+		t.Fatal("full same-key upload did not start a fresh, exact durable acceptance")
+	}
 	evidence := map[string]any{"kind": "native-artifact-exchange-process-recovery", "state": "passed", "binary_sha256": binaryHash, "artifact_sha256": accepted.File.SHA256, "size_bytes": len(f.Payload), "file_id": accepted.File.ID, "exchange_id": original.Exchange.ID, "request_hash": original.Exchange.RequestHash, "starts": len(pids), "process_kills": kills, "committed_response_dropped": true, "original_receipt_recovered": true, "independent_receiver": "stock-curl-exact-bytes", "revocation_survives_restart": true, "extra_delivery_intents": 0, "receiver_persistence": "unknown", "business_processing": "unknown"}
 	evidence["reply_exchange_id"] = reply.Exchange.ID
 	evidence["reply_artifact_sha256"] = replyFile.File.SHA256
+	evidence["partial_upload_published"] = false
+	evidence["same_key_full_upload_accepted_after_kill"] = true
 	evidence["source_commit"] = sourceCommit
 	encoded, _ := json.Marshal(evidence)
 	t.Log(string(encoded))

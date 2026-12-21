@@ -110,7 +110,8 @@
         "docs/qualification/evidence/F201-finish-original-failure-repairs.json",
         "docs/qualification/evidence/F209-runtime-credential-read-fence.json",
         "docs/qualification/evidence/F503-ftps-agent-stock-sftp.json",
-        "docs/qualification/evidence/F553-authorized-received-copy-lineage.json"
+        "docs/qualification/evidence/F553-authorized-received-copy-lineage.json",
+        "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json"
       ]
     },
     {
@@ -357,7 +358,8 @@
         "docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json",
         "docs/qualification/evidence/F1026-as2-slow-sender-admission.json",
         "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json",
-        "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json"
+        "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
+        "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json"
       ]
     },
     {
@@ -513,7 +515,8 @@
         "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json",
         "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json",
         "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
-        "docs/qualification/evidence/F1035-native-two-agent-reply.json"
+        "docs/qualification/evidence/F1035-native-two-agent-reply.json",
+        "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json"
       ]
     },
     {

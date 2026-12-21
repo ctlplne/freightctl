@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1036](docs/qualification/evidence/F1036-native-interrupted-agent-upload.json)
+adds a real incomplete upload to the two-agent process journey. A pinned
+TLS client sends half the promised body; the daemon remains pending and is
+killed. PostgreSQL shows no accepted file or delivery intent after restart.
+The same key then accepts the complete 25 bytes once. The full CLI, MCP,
+stock curl and estate journey passes locally with race detection. Native CI,
+power-loss recovery and the full AX-J01 profile remain due.
+
 [F1035](docs/qualification/evidence/F1035-native-two-agent-reply.json)
 extends the real executable exchange through a separate reply. After A's
 offer recovery and B's revocation, an operator grants B send authority and
