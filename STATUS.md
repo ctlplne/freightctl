@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1044](docs/qualification/evidence/F1044-native-audit-history-cli.json)
+proves the built audit-history CLI on fresh PostgreSQL. It pages five
+events without duplicates or private payloads, makes no journal writes,
+and denies an ordinary reader, another tenant and a changed-filter cursor.
+Ordinary and race runs pass. Native Linux CI is added but has not run on
+this source; served browser/operator, independent operator and whole
+O-HISTORY/J06 qualification remain due.
+
 [F1043](docs/qualification/evidence/F1043-audit-history-postgresql-runtime.json)
 replays the unchanged audit-history service and HTTPS contracts on fresh
 PostgreSQL. Six same-time events page without skips; changed filters or

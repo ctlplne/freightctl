@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "F1044",
+  "observed_at": "2026-12-21",
+  "source_commit": "c0f86994",
+  "qualification_claim": false,
+  "scope": "Run the built freightctl audit-history command through protected file references against a fresh real PostgreSQL database with the non-owner runtime role.",
+  "change": "A focused native executable integration test builds the CLI from current source, creates five immutable events with a private payload, and walks every bounded page by the public command. It verifies exact event IDs without skips or duplicates, omitted payloads, no journal writes, a permission denial for an ordinary reader, unauthorized scope denial for another tenant, and a cursor conflict after changing the resource filter. Each run creates and drops its own PostgreSQL database. Native Linux CI now runs this focused test with race detection independently of the long exchange journey and its spreadsheet dependency. No production code or existing assertion changed.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; fresh real PostgreSQL 16.15 database with protected administrator and non-owner runtime DSNs; native CLI process; inference off",
+    "original": "The focused native executable command journey passed in 7.78 seconds after the cache was warm.",
+    "race": "The same journey with Go race detection passed in 6.53 seconds.",
+    "static": "Affected go vet passed, the workflow YAML parsed, and git diff --check passed.",
+    "protected_logs": [
+      {
+        "path": ".private/F1044-native-audit-history-original.log",
+        "sha256": "d95deb4ffb647e68068d2c009bc46dc478179f2837b9366d1e09bd56c827ee1f",
+        "bytes": 216,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1044-native-audit-history-race.log",
+        "sha256": "bf846efdaea759246f3ca08b08382667874c340831e5d6721e3d9d19b37c8492",
+        "bytes": 216,
+        "mode": "0600"
+      }
+    ]
+  },
+  "remaining": "The native Linux CI step has not run on this source. A served browser/operator journey, independent operator, PostgreSQL migration/restore, native Windows source replay, whole O-HISTORY parity and complete J06 remain open."
+}

@@ -3354,12 +3354,13 @@
       "evidence": [
         "docs/qualification/evidence/F132-operator-audit-history.json",
         "docs/qualification/evidence/F133-browser-audit-history.json",
-        "docs/qualification/evidence/F1043-audit-history-postgresql-runtime.json"
+        "docs/qualification/evidence/F1043-audit-history-postgresql-runtime.json",
+        "docs/qualification/evidence/F1044-native-audit-history-cli.json"
       ],
       "qualification_blockers": [
         "Authorized Cerberus FTP Server installation and exact edition/version for observed comparison"
       ],
-      "current_limit": "Local real-PostgreSQL service and HTTPS audit-history journeys pass ordinarily and with race detection: stable same-time pagination, filter/scope cursor binding, omitted payloads, current audit_read/root authority and no mutation. Native executable CLI/browser, independent operator, migration/restore and final-source native CI remain owed; no whole-row or incumbent comparison qualification."
+      "current_limit": "Local real-PostgreSQL service and HTTPS audit-history journeys pass ordinarily and with race detection: stable same-time pagination, filter/scope cursor binding, omitted payloads, current audit_read/root authority and no mutation. A focused built native CLI command on real PostgreSQL also pages exactly, omits private payloads, denies an ordinary reader and another tenant, and refuses a changed-filter cursor without writes. Served browser/operator, independent operator, migration/restore and final-source native CI remain owed; no whole-row or incumbent comparison qualification."
     },
     {
       "id": "O-NETWORK",
