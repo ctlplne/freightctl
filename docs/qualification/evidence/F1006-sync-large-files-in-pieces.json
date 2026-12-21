@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "F1006",
+  "observed_at": "2026-12-21",
+  "base_candidate": "9d6d9944",
+  "qualification_claim": false,
+  "scope": "Parity row H-SYNC: freightctl sync moved every file in one HTTPS request (PUT /namespace/file up, GET /namespace/file down). serve gives every request 90 seconds to arrive and 90 to be answered, so a file that could not cross the link in that time failed on every run and started again from zero (a 1 GiB file needs about 95 Mbit/s); docs/sync.md listed resumable transfers of large files as not done.",
+  "first_failures": [
+    "Found while sizing the 90-second request limit: sync.go's upload and fetch each made one request per file, with no ranged read, upload ticket or partial file. In the new journey, with the server's deadline scaled to one second over a 256 KiB/s link, a 1 MiB file sent in one request is cut ('use of closed network connection' or 'tls: bad record MAC') and one fetched in one request is cut ('unexpected EOF'), and nothing is placed."
+  ],
+  "contract": "A file larger than one 4 MiB piece moves piece by piece through the accelerated transfer client. Up: a segmented upload ticket for the exact size and SHA-256, create-only or bound to the agreed remote revision (accel.Options.ExpectedRevision), recorded in the sync state through accel.Options.OnSession before any piece moves; the server accepts the file only when the whole SHA-256 matches. Down: ranged reads of the exact revision ID into a hidden .freightctl-part-<digest> file with a journal, placed only after the whole SHA-256 matches. A stopped, timed-out or crashed run's next run continues the same ticket or partial file. A ticket whose file or remote base changed is aborted before a new one starts; after a run with no error, unused tickets are aborted and unused partial downloads removed. A ticket refused at creation for sync's well-formed request is reported as larger_than_server_limit. Files of 4 MiB or less still move in one request.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5 integration tests on PostgreSQL 16.15 (task-owned container freightctl-postgres-v1) with on-disk custody; an httptest TLS server running api.New with ReadTimeout and WriteTimeout of one second and 16 KiB socket buffers, reached through a 256 KiB/s TCP link in the test with 16 KiB buffers; 64 KiB pieces; 8 MiB server file limit. No inference.",
+    "journey": "TestSyncMovesLargeFilesInPiecesThatSurviveStops passed three times in a row (about 58 s each): single-request upload and download are cut; piece by piece both move with exact bytes (1,084,951 bytes up and 1,103,601 down for two 1,048,909-byte files); a large local edit replaces exactly the agreed revision; a stopped upload is finished by the next run on the same ticket after the server held 458,752 bytes (about 610 KB sent); a stopped download is finished from its journal (about 614 KB fetched); a ticket for bytes changed while stopped is aborted; a stopped replacement changed remotely becomes a conflict and its ticket is aborted; a partial download of a replaced revision is removed; a 9 MiB file is skipped with larger_than_server_limit.",
+    "related": "Every sync test (TestSyncKeepsAFolderInStepWithoutOverwritingOrDeleting, TestSyncSkipsNamesThatDifferOnlyInCase and the unit tests), the accelerated upload and download integration suites (TestAcceleratedUploadSendsInterruptsResumesAndKeepsTheControlAPIAvailable, TestAcceleratedDownloadVerifiesResumesRefusesAndBoundsLanes) and the cmd/freightctl and internal/accel unit tests pass.",
+    "red": "Five reds, each restored and compared byte for byte: always restarting tickets (the next run does not finish the same ticket), never aborting unused tickets (the unusable ticket is left open), never removing unused partial downloads (the old revision's partial files are left), never resuming a partial download (1,080,969 bytes fetched again of 1,048,909) and sending large files in one request (the upload is cut). A first version of the test let the single-request download finish inside loopback socket buffers on one run; the server and link connections now use 16 KiB buffers, so the control is cut every time.",
+    "logs": {
+      "journey_three_runs": {
+        "sha256": "5513a8103e32a248ea7b1ba461616269757a4b9ed33e194d0e66d2df6924bf7d",
+        "bytes": 2833
+      },
+      "sync_all": {
+        "sha256": "304ae8c3ee6e8ef4aa733ec7552a342c3e26ff9100fef46663ef0e86ead29d08",
+        "bytes": 1504
+      },
+      "accelerated": {
+        "sha256": "67ad45c21bae2e309dbc352394e4f9797b87b4ed546922120e5323fcb186e811",
+        "bytes": 56
+      },
+      "unit": {
+        "sha256": "661b298aa8e7e35ff20ba8a8531bb51e1c5e2d75f26e6b32724c90964df3cb19",
+        "bytes": 114
+      }
+    },
+    "red_logs": {
+      "no_ticket_resume": {
+        "sha256": "255f537692fde0606a8261bfa5bd4b971bb7089842639d5384f366456d5d22b9",
+        "bytes": 1217
+      },
+      "no_ticket_abort": {
+        "sha256": "8fbdbae40d599311f90f935164f553435ec02febe511970811b9bd147a8a83c1",
+        "bytes": 1060
+      },
+      "no_partial_cleanup": {
+        "sha256": "39327e72f0759c11f691dda6a01016b001bacb516ef112594c5480bb52dfe88c",
+        "bytes": 1867
+      },
+      "no_download_resume": {
+        "sha256": "1bb560c67b54243133b06b4e492c6e788cbca8866fc5537cbfc78fdca9a8c059",
+        "bytes": 999
+      },
+      "no_upload_pieces": {
+        "sha256": "97f18b34446c0726e7f29d35e545df02af8c20c53c326ce40dcc32fe67a3d5f3",
+        "bytes": 1204
+      }
+    }
+  },
+  "limits": "Measured on loopback with a scaled-down deadline and a paced link, not on a real WAN or the 90-second production deadline. Files of 4 MiB or less still move in one request and restart whole. Browser downloads, form uploads and the namespace PUT keep the single-request deadline; only sync changed. A crash between creating a ticket and recording it can leave one untracked open ticket. Native Linux and Windows runs are owed by CI."
+}

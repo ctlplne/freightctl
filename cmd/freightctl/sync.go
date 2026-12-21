@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/accel"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
@@ -54,6 +55,16 @@ import (
 // One sync at a time holds a state file: each run takes an operating-system
 // lock beside it, so a background watcher (--every) and a run started by
 // hand never replace each other's state.
+//
+// A file larger than one piece (syncPiece) moves piece by piece, like a
+// long letter posted as numbered pages: each page is its own request,
+// re-sent on a fresh connection if one is cut, and the whole letter counts
+// only when every page has arrived and the SHA-256 of the whole matches.
+// Upward that is a segmented upload ticket, recorded in the state before
+// any page moves; downward it is ranged reads of the exact revision into a
+// hidden partial file with a journal. A stopped run's next run sends or
+// fetches only the missing pages, and no single request has to outlast
+// the server's request deadline.
 
 const (
 	syncSchema     = 1
@@ -63,10 +74,20 @@ const (
 	syncMaxDepth   = 32
 	syncMaxFile    = 10 << 30
 	syncPageLimit  = 100
+	// syncPartPrefix names sync's own temporary files inside the local
+	// folder. They are never synced, and after a clean run sync removes
+	// the ones no file needs any more.
+	syncPartPrefix = ".freightctl-part-"
 	// syncMaxApproved bounds the deletions one run carries out on a
 	// person's say-so, per side.
 	syncMaxApproved = 100
 )
+
+// syncPiece is the size of each piece a large file moves in: at 4 MiB one
+// piece crosses a 1 Mbit/s link in about 34 seconds, well inside the
+// server's 90-second request deadline. Files no larger than one piece move
+// in a single request. A variable so tests can use smaller pieces.
+var syncPiece int64 = 4 << 20
 
 var errSyncInput = errors.New("sync needs an https URL, tenant and partner UUIDs, a 64-character token file, an existing local folder and a canonical remote folder")
 var errSyncBusy = errors.New("another freightctl sync is using this state file; wait for it to finish or stop it")
@@ -109,6 +130,18 @@ type syncState struct {
 	Remote  string              `json:"remote_folder"`
 	Local   string              `json:"local_folder"`
 	Entries map[string]syncBase `json:"entries"`
+	// Uploads are the upload tickets of large files still moving, by path:
+	// the next run continues a ticket that still describes the file and
+	// its remote base, and stops one that does not instead of leaving it
+	// open on the server.
+	Uploads map[string]syncUpload `json:"uploads,omitempty"`
+}
+
+type syncUpload struct {
+	UploadID string `json:"upload_id"`
+	SHA256   string `json:"sha256"`
+	// Prior is the remote revision the upload replaces, or "new".
+	Prior string `json:"prior"`
 }
 
 type syncChange struct {
@@ -154,6 +187,15 @@ type syncRun struct {
 	// approved maps a path to the side a person approved deleting it from
 	// ("remote" or "local"), checked against this run's view before the pass.
 	approved map[string]string
+	// token and caPEM let piece transfers open their own connections.
+	token, caPEM []byte
+	// tickets are the paths whose upload ticket this run used; partials are
+	// the temporary download names it used; leftovers are the temporary
+	// files found in the local folder. A clean run stops unused tickets and
+	// removes unused leftovers.
+	tickets   map[string]bool
+	partials  map[string]bool
+	leftovers []string
 }
 
 func runSync(args []string, stdout io.Writer) error {
@@ -225,6 +267,12 @@ func runSyncContext(ctx context.Context, args []string, stdout io.Writer) error 
 	if len(token.Bytes) != 64 {
 		return errSyncInput
 	}
+	var caPEM []byte
+	if o.CA != "" {
+		if caPEM, err = os.ReadFile(o.CA); err != nil {
+			return err
+		}
+	}
 	release, err := lockSyncState(o.State)
 	if err != nil {
 		return err
@@ -239,7 +287,8 @@ func runSyncContext(ctx context.Context, args []string, stdout io.Writer) error 
 		runCtx, cancel := context.WithTimeout(ctx, o.Timeout)
 		r := &syncRun{ctx: runCtx, client: client, o: o, bearer: "Bearer " + string(token.Bytes), state: state, dirs: map[string]bool{o.Remote: true},
 			report: &syncReport{Uploaded: []syncChange{}, Downloaded: []syncChange{}, Resolved: []syncChange{}, Conflicts: []syncConflict{}, PendingLocalDeletions: []string{}, PendingRemoteDeletions: []string{}, Skipped: []syncSkip{},
-				DeletedRemote: []string{}, DeletedLocal: []string{}}, approved: map[string]string{}}
+				DeletedRemote: []string{}, DeletedLocal: []string{}}, approved: map[string]string{},
+			token: token.Bytes, caPEM: caPEM, tickets: map[string]bool{}, partials: map[string]bool{}}
 		runErr := r.run()
 		cancel()
 		switch {
@@ -296,7 +345,7 @@ func lockSyncState(state string) (func(), error) {
 func norm(v string) string { c, _ := vpath.Canonical(v); return c }
 
 func loadSyncState(o syncOptions) (*syncState, error) {
-	s := &syncState{Schema: syncSchema, Tenant: o.Tenant, Partner: o.Partner, Remote: o.Remote, Local: o.Local, Entries: map[string]syncBase{}}
+	s := &syncState{Schema: syncSchema, Tenant: o.Tenant, Partner: o.Partner, Remote: o.Remote, Local: o.Local, Entries: map[string]syncBase{}, Uploads: map[string]syncUpload{}}
 	raw, err := os.ReadFile(o.State)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -313,8 +362,18 @@ func loadSyncState(o syncOptions) (*syncState, error) {
 	if saved.Tenant != o.Tenant || saved.Partner != o.Partner || saved.Remote != o.Remote || saved.Local != o.Local {
 		return nil, errSyncState
 	}
+	for _, u := range saved.Uploads {
+		if !store.ValidID(u.UploadID) || len(u.SHA256) != 64 || u.Prior != "new" && !syncRevision.MatchString(u.Prior) {
+			return nil, errors.New("sync state file is not a valid schema 1 state")
+		}
+	}
+	if saved.Uploads == nil {
+		saved.Uploads = map[string]syncUpload{}
+	}
 	return &saved, nil
 }
+
+var syncRevision = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 
 // save replaces the state file atomically after every change, so a stopped
 // run resumes from what actually happened.
@@ -405,7 +464,58 @@ func (r *syncRun) run() error {
 			return fmt.Errorf("%s: %w", p, err)
 		}
 	}
+	return r.tidy()
+}
+
+// tidy runs only after every path was handled without an error. An upload
+// ticket this run did not use belongs to a file that no longer needs it
+// (deleted, changed on the other side, or settled another way), so it is
+// stopped rather than left open on the server; a partial download this run
+// did not use is for a revision no longer wanted, so it is removed. After
+// a failed or stopped run both stay, for the next run to continue.
+func (r *syncRun) tidy() error {
+	paths := make([]string, 0, len(r.state.Uploads))
+	for rel := range r.state.Uploads {
+		if !r.tickets[rel] {
+			paths = append(paths, rel)
+		}
+	}
+	sort.Strings(paths)
+	for _, rel := range paths {
+		if err := r.abortUpload(r.state.Uploads[rel].UploadID); err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		delete(r.state.Uploads, rel)
+		if err := r.save(); err != nil {
+			return err
+		}
+	}
+	for _, p := range r.leftovers {
+		name := filepath.Base(p)
+		if r.partials[strings.TrimSuffix(strings.TrimSuffix(name, accel.JournalSuffix), accel.PartialSuffix)] {
+			continue
+		}
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
 	return nil
+}
+
+// abortUpload stops one upload ticket. A ticket already completed, stopped
+// or gone leaves nothing open, so those answers count as done.
+func (r *syncRun) abortUpload(id string) error {
+	resp, err := r.request("POST", "/uploads/"+id+"/abort", nil, nil, map[string]string{"Idempotency-Key": "sync-abort-" + id})
+	if err != nil {
+		return err
+	}
+	var ignored map[string]any
+	err = decodeJSON(resp, 1<<20, &ignored)
+	var refused *syncRefusal
+	if errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusConflict) {
+		return nil
+	}
+	return err
 }
 
 // caseClashes names every path that shares a spelling, ignoring case, with
@@ -793,9 +903,12 @@ func (r *syncRun) walkLocal() (map[string]*syncLocal, error) {
 			return err
 		}
 		rel := "/" + filepath.ToSlash(relOS)
-		if strings.HasPrefix(d.Name(), syncReserved) || strings.HasPrefix(d.Name(), ".freightctl-part-") || p == r.o.State {
+		if strings.HasPrefix(d.Name(), syncReserved) || strings.HasPrefix(d.Name(), syncPartPrefix) || p == r.o.State {
 			if d.IsDir() {
 				return fs.SkipDir
+			}
+			if strings.HasPrefix(d.Name(), syncPartPrefix) && d.Type().IsRegular() {
+				r.leftovers = append(r.leftovers, p)
 			}
 			return nil
 		}
@@ -860,6 +973,9 @@ func (r *syncRun) fetch(rel string, remote *store.PathEntry) (string, syncChange
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return "", syncChange{}, err
 	}
+	if remote.Size > syncPiece {
+		return r.fetchPieces(rel, dest, remote)
+	}
 	resp, err := r.request("GET", "/namespace/file", url.Values{"path": {r.remotePath(rel)}}, nil, nil)
 	if err != nil {
 		return "", syncChange{}, err
@@ -895,6 +1011,52 @@ func (r *syncRun) fetch(rel string, remote *store.PathEntry) (string, syncChange
 	return tmp, syncChange{Path: rel, FileID: remote.FileID, Revision: remote.Revision, SHA256: want}, nil
 }
 
+// fetchPieces reads a revision larger than one piece by ranged requests for
+// that exact revision, into a hidden partial file named after the path and
+// revision, with a journal of the pieces already on disk. A stopped run's
+// next run continues the same partial file; a partial file or journal that
+// describes other bytes is discarded and fetched again. The finished file
+// is used only after the SHA-256 of the whole matches the server's.
+func (r *syncRun) fetchPieces(rel, dest string, remote *store.PathEntry) (string, syncChange, error) {
+	name := syncPartPrefix + secure.Digest([]byte(rel + "\x00" + remote.FileID))[:40]
+	r.partials[name] = true
+	out := filepath.Join(filepath.Dir(dest), name)
+	discard := func() {
+		os.Remove(out + accel.PartialSuffix)
+		os.Remove(out + accel.JournalSuffix)
+	}
+	// A finished file left by a run stopped just before placing it is
+	// fetched again rather than trusted unchecked.
+	if err := os.Remove(out); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", syncChange{}, err
+	}
+	receive := func(resume bool) (*accel.ReceiveResult, error) {
+		return accel.Receive(r.ctx, accel.ReceiveOptions{Base: r.o.Base, Tenant: r.o.Tenant, Partner: r.o.Partner, Token: r.token, CAPEM: r.caPEM,
+			FileID: remote.FileID, Out: out, Resume: resume, SegmentSize: syncPiece, MaxLanes: accel.MaxLanes})
+	}
+	_, err := os.Lstat(out + accel.JournalSuffix)
+	resume := err == nil
+	if !resume {
+		discard()
+	}
+	res, err := receive(resume)
+	if err != nil && resume && res.Stage == "resume" && r.ctx.Err() == nil {
+		discard()
+		res, err = receive(false)
+	}
+	if err != nil {
+		if r.ctx.Err() != nil {
+			return "", syncChange{}, err
+		}
+		return "", syncChange{}, pieceRefusal(res.Stage, res.Refusal, err)
+	}
+	if res.Size != remote.Size || res.FileID != remote.FileID {
+		os.Remove(out)
+		return "", syncChange{}, errors.New("remote file changed while listing; run sync again")
+	}
+	return out, syncChange{Path: rel, FileID: remote.FileID, Revision: remote.Revision, SHA256: res.SHA256}, nil
+}
+
 // download places a remote revision locally. A new file is linked so an
 // existing local file is never replaced; a replacement happens only if the
 // local file still holds the agreed base bytes at that moment.
@@ -927,6 +1089,158 @@ func (r *syncRun) download(rel string, remote *store.PathEntry, expectLocal stri
 	r.state.Entries[rel] = syncBase{FileID: change.FileID, Revision: change.Revision, SHA256: change.SHA256, Size: remote.Size}
 	r.report.Downloaded = append(r.report.Downloaded, change)
 	return r.save()
+}
+
+// sendWhole sends a file of at most one piece in a single request. It
+// returns the accepted file's ID, or the reason the file was skipped.
+func (r *syncRun) sendWhole(rel, target string, local *syncLocal, expected *int64, prior string) (string, string, error) {
+	f, err := os.Open(r.localPath(rel))
+	if err != nil {
+		return "", "", err
+	}
+	defer f.Close()
+	headers := map[string]string{"Content-Type": "application/octet-stream", "X-File-Size": strconv.FormatInt(local.Size, 10), "X-Content-SHA256": local.SHA256}
+	if expected != nil {
+		headers["If-Match-Revision"] = prior
+	}
+	// The same file over the same remote state reuses its key, so a retry
+	// after a lost response replays the original acceptance.
+	headers["Idempotency-Key"] = "sync-" + secure.Digest([]byte(r.o.Tenant + "|" + r.o.Partner + "|" + target + "|" + prior + "|" + local.SHA256))[:40]
+	req, err := http.NewRequestWithContext(r.ctx, "PUT", r.o.Base+"/v1/tenants/"+r.o.Tenant+"/partners/"+r.o.Partner+"/namespace/file?"+url.Values{"path": {target}}.Encode(), io.LimitReader(f, local.Size))
+	if err != nil {
+		return "", "", err
+	}
+	req.ContentLength = local.Size
+	req.Header.Set("Authorization", r.bearer)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := r.client.Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	var accepted struct {
+		File struct {
+			ID     string `json:"id"`
+			SHA256 string `json:"sha256"`
+		} `json:"file"`
+	}
+	err = decodeJSON(resp, 1<<20, &accepted)
+	var refused *syncRefusal
+	if errors.As(err, &refused) {
+		if reason := uploadSkip(refused.Code); reason != "" {
+			return "", reason, nil
+		}
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if accepted.File.SHA256 != local.SHA256 || !store.ValidID(accepted.File.ID) {
+		return "", "", errors.New("server acceptance names different bytes")
+	}
+	return accepted.File.ID, "", nil
+}
+
+// uploadSkip names the report reason for an upload the server refused for
+// this file alone, or "" when the refusal should stop the run.
+func uploadSkip(code string) string {
+	switch code {
+	case "path_exists", "revision_conflict":
+		return "remote_changed_during_sync"
+	case "integrity_mismatch", "invalid_upload_contract", "local_file_changed", "acceptance_mismatch":
+		return "local_changed_during_upload"
+	case "permission_denied":
+		return "permission_denied"
+	}
+	return ""
+}
+
+// pieceRefusal turns a piece transfer's refusal code back into the server
+// refusal it stands for, so a watcher still stops on a refused credential.
+func pieceRefusal(stage, code string, err error) error {
+	switch code {
+	case "unauthorized":
+		return &syncRefusal{Status: http.StatusUnauthorized, Code: code}
+	case "permission_denied":
+		return &syncRefusal{Status: http.StatusForbidden, Code: code}
+	}
+	return fmt.Errorf("large file transfer stopped at %s (%s): %w", stage, code, err)
+}
+
+// sendPieces sends a file larger than one piece through a segmented upload
+// ticket: one request per piece, each re-sent on a fresh connection if it
+// is cut, and the server accepts the file only when the whole of it has
+// the SHA-256 sync hashed. The ticket is recorded in the state before any
+// piece moves, so a stopped run's next run sends only the pieces the
+// server lacks. A ticket that no longer describes the file and its remote
+// base is stopped first.
+func (r *syncRun) sendPieces(rel, target string, local *syncLocal, expected *int64, prior string) (string, string, error) {
+	r.tickets[rel] = true
+	f, err := os.Open(r.localPath(rel))
+	if err != nil {
+		return "", "", err
+	}
+	defer f.Close()
+	forget := func() error {
+		u, ok := r.state.Uploads[rel]
+		if !ok {
+			return nil
+		}
+		if err := r.abortUpload(u.UploadID); err != nil {
+			return err
+		}
+		delete(r.state.Uploads, rel)
+		return r.save()
+	}
+	resume := ""
+	if u, ok := r.state.Uploads[rel]; ok && u.SHA256 == local.SHA256 && u.Prior == prior {
+		resume = u.UploadID
+	} else if err = forget(); err != nil {
+		return "", "", err
+	}
+	send := func(resume string) (*accel.Result, error) {
+		o := accel.Options{Base: r.o.Base, Tenant: r.o.Tenant, Partner: r.o.Partner, Token: r.token, CAPEM: r.caPEM, File: f, Size: local.Size, SHA256: local.SHA256,
+			SegmentSize: syncPiece, MaxLanes: accel.MaxLanes, Resume: resume,
+			OnSession: func(id string) error {
+				r.state.Uploads[rel] = syncUpload{UploadID: id, SHA256: local.SHA256, Prior: prior}
+				return r.save()
+			}}
+		if resume == "" {
+			o.Path, o.ExpectedRevision = target, expected
+		}
+		return accel.Send(r.ctx, o)
+	}
+	res, err := send(resume)
+	if err != nil && resume != "" && res.Stage == "resume" && res.Refusal != "connection" && r.ctx.Err() == nil {
+		// The recorded ticket was stopped, is gone or describes other
+		// pieces: start a fresh one.
+		if err = forget(); err != nil {
+			return "", "", err
+		}
+		res, err = send("")
+	}
+	if err == nil {
+		delete(r.state.Uploads, rel)
+		return res.FileID, "", r.save()
+	}
+	if r.ctx.Err() != nil {
+		// Stopped: the ticket stays recorded for the next run.
+		return "", "", err
+	}
+	reason := uploadSkip(res.Refusal)
+	if res.Stage == "create" && res.Refusal == "invalid_upload_contract" {
+		// Sync's own request is well formed, so creating the ticket is
+		// refused only for a file larger than the server stores.
+		reason = "larger_than_server_limit"
+	}
+	if reason == "" {
+		return "", "", pieceRefusal(res.Stage, res.Refusal, err)
+	}
+	// The server refused this ticket for good: stop it.
+	if err = forget(); err != nil {
+		return "", "", err
+	}
+	return "", reason, nil
 }
 
 func (r *syncRun) ensureRemoteDir(dir string) error {
@@ -964,63 +1278,25 @@ func (r *syncRun) upload(rel string, local *syncLocal, expected *int64) error {
 	if err := r.ensureRemoteDir(path.Dir(target)); err != nil {
 		return err
 	}
-	f, err := os.Open(r.localPath(rel))
-	if err != nil {
-		return err
-	}
-	defer f.Close()
 	prior := "new"
-	headers := map[string]string{"Content-Type": "application/octet-stream", "X-File-Size": strconv.FormatInt(local.Size, 10), "X-Content-SHA256": local.SHA256}
 	if expected != nil {
 		prior = strconv.FormatInt(*expected, 10)
-		headers["If-Match-Revision"] = prior
 	}
-	// The same file over the same remote state reuses its key, so a retry
-	// after a lost response replays the original acceptance.
-	headers["Idempotency-Key"] = "sync-" + secure.Digest([]byte(r.o.Tenant + "|" + r.o.Partner + "|" + target + "|" + prior + "|" + local.SHA256))[:40]
-	req, err := http.NewRequestWithContext(r.ctx, "PUT", r.o.Base+"/v1/tenants/"+r.o.Tenant+"/partners/"+r.o.Partner+"/namespace/file?"+url.Values{"path": {target}}.Encode(), io.LimitReader(f, local.Size))
+	send := r.sendWhole
+	if local.Size > syncPiece {
+		send = r.sendPieces
+	}
+	fileID, skip, err := send(rel, target, local, expected, prior)
 	if err != nil {
 		return err
 	}
-	req.ContentLength = local.Size
-	req.Header.Set("Authorization", r.bearer)
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return err
-	}
-	var accepted struct {
-		File struct {
-			ID     string `json:"id"`
-			SHA256 string `json:"sha256"`
-		} `json:"file"`
-	}
-	err = decodeJSON(resp, 1<<20, &accepted)
-	var refused *syncRefusal
-	if errors.As(err, &refused) {
-		switch refused.Code {
-		case "path_exists", "revision_conflict":
-			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "remote_changed_during_sync"})
-			return nil
-		case "integrity_mismatch", "invalid_upload_contract":
-			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "local_changed_during_upload"})
-			return nil
-		case "permission_denied":
-			r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "permission_denied"})
-			return nil
-		}
-	}
-	if err != nil {
-		return err
-	}
-	if accepted.File.SHA256 != local.SHA256 || !store.ValidID(accepted.File.ID) {
-		return errors.New("server acceptance names different bytes")
+	if skip != "" {
+		r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: skip})
+		return nil
 	}
 	// Read back the path: its revision is the new base, and it must name the
 	// file the server just accepted.
-	resp, err = r.request("GET", "/namespace/stat", url.Values{"path": {target}}, nil, nil)
+	resp, err := r.request("GET", "/namespace/stat", url.Values{"path": {target}}, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -1028,7 +1304,7 @@ func (r *syncRun) upload(rel string, local *syncLocal, expected *int64) error {
 	if err = decodeJSON(resp, 1<<20, &entry); err != nil {
 		return err
 	}
-	if entry.FileID != accepted.File.ID {
+	if entry.FileID != fileID {
 		r.report.Skipped = append(r.report.Skipped, syncSkip{Path: rel, Reason: "remote_changed_during_sync"})
 		return nil
 	}

@@ -58,6 +58,45 @@ that suits the folder's size. `--every` does not take `--keep-local`,
 `--delete-remote` or `--delete-local`: those are a person's decisions, made
 in a single run.
 
+## Large files move in pieces
+
+A file larger than 4 MiB moves piece by piece, like a long letter posted as
+numbered pages: each 4 MiB page is its own request, a page whose connection
+is cut is sent again on a fresh one, and the letter counts only when every
+page has arrived and the SHA-256 of the whole matches. Files of 4 MiB or
+less move in one request, as before.
+
+- **Up:** sync opens a segmented [upload ticket](protocols/resumable-uploads.md)
+  for the exact size and SHA-256 it hashed, create-only or bound to the
+  agreed remote revision just like a single upload, and records the ticket
+  in the state file before any piece moves. The server accepts the file only
+  when the whole of it matches; nothing is published before that.
+- **Down:** sync reads the exact remote revision (its file ID) with ranged
+  requests into a hidden `.freightctl-part-…` file beside the destination,
+  with a journal of the pieces already on disk, and places the file only
+  after the SHA-256 of the whole matches the server's.
+
+Both use the [accelerated transfer](accelerated-upload.md) client, so on a
+long, lossy link with spare capacity a large file may use several
+connections; on a full link it stays at one.
+
+**Why it matters.** `serve` gives every request at most 90 seconds to
+arrive and 90 seconds to be answered. A file sent in one request must
+cross the link in that time: a 1 GiB file needs about 95 Mbit/s. A 4 MiB
+piece needs about 0.4 Mbit/s, so large files sync over slow links too.
+
+**A stopped run continues.** If a run is stopped, reaches its `--timeout`
+(10 minutes by default, up to 6 hours), loses the network or the computer
+restarts, the next run continues the same upload ticket and sends
+only the pieces the server does not hold, and continues the partial
+download from its journal. A ticket whose file changed meanwhile, or whose
+remote base changed, can never finish: the next run stops it (`abort`)
+instead of leaving it open on the server, and starts again. After a run with
+no error, sync also stops any ticket and removes any partial download that
+no file needs any more (a file deleted, settled as a conflict, or replaced
+remotely with a newer revision). A file larger than the server stores is
+skipped with `larger_than_server_limit` before any piece moves.
+
 ## Resolve a conflict
 
 Open both files and decide:
@@ -103,11 +142,14 @@ removal.
 By default it is `<local>/.freightctl-sync.json`, mode 0600, replaced
 atomically after every change, so a stopped run resumes from what actually
 happened. It records the tenant, partner, both folders and, per file, the
-agreed file ID, revision, SHA-256 and size, plus any open conflict. It holds
+agreed file ID, revision, SHA-256 and size, plus any open conflict, and
+under `uploads` the ticket of each large file still moving (its ID, the
+SHA-256 it carries and the remote revision it replaces, or `new`). It holds
 no credential. It belongs to one tenant, partner and pair of folders; using it
 for another pair is refused. Use `--state-file` to keep it elsewhere. Names
 beginning with `.freightctl-sync` and temporary `.freightctl-part-…` files are
-never synced.
+never synced; the `.freightctl-part-…` names are sync's own partial
+downloads, and a run with no error removes the ones no file needs.
 
 Only one sync at a time uses a state file. Each run, and a watcher for its
 whole life, holds an operating-system lock on `<state file>.lock` beside it
@@ -120,7 +162,12 @@ process ends, even after a crash, so nothing stale is left to clean up.
 ## Limits and bounds
 
 - At most 10,000 entries and 32 folder levels on each side; files up to
-  10 GiB (the server's own limit may be lower).
+  10 GiB (the server's own limit may be lower: `serve --max-file-bytes`,
+  64 MiB by default and at most 1 GiB; a larger file is skipped with
+  `larger_than_server_limit`).
+- Each piece must arrive within the server's 90-second request limit: at
+  4 MiB, about 0.4 Mbit/s. A file of 4 MiB or less is one request and needs
+  the same speed for its whole size.
 - Only regular files and folders. Symbolic links, devices and names the
   server would store differently (not Unicode NFC, a trailing dot or space,
   `:` or `\`, reserved Windows names) are skipped with a reason.
@@ -143,7 +190,9 @@ process ends, even after a crash, so nothing stale is left to clean up.
   the server accepted.
 - Retries reuse an idempotency key derived from the path, the remote revision
   it replaces and the bytes, so a lost response replays the original
-  acceptance instead of creating a second revision.
+  acceptance instead of creating a second revision. A large file's ticket
+  and its pieces carry their own keys, so a repeated piece or completion
+  changes nothing.
 
 ## Evidence and what is not done
 
@@ -174,10 +223,27 @@ different remote one not uploaded; without the clash check, one spelling
 was downloaded at random and the other reported as
 `local_appeared_during_sync` on every run.
 
+`TestSyncMovesLargeFilesInPiecesThatSurviveStops` runs sync against a real
+HTTPS server on PostgreSQL and custody whose request deadline is cut to one
+second, through a 256 KiB/s link with small socket buffers, with 64 KiB
+pieces. A 1 MiB file sent or fetched in one request is cut on that link,
+and nothing is placed; piece by piece both arrive with exact bytes, and a
+large local edit replaces exactly the agreed revision. An upload stopped
+part way is finished by the next run on the same ticket, which sent about
+610 KB of the 1 MiB file because the server held 448 KiB; a download
+stopped part way is finished from its journal (about 614 KB fetched). A
+ticket for bytes that changed while stopped is aborted; a replacement
+stopped part way and then changed remotely becomes a conflict and its
+ticket is aborted; a partial download of a revision replaced meanwhile is
+removed; and a 9 MiB file on an 8 MiB server is skipped with
+`larger_than_server_limit`. Always restarting tickets, never aborting
+unused ones, never removing unused partial downloads, never resuming a
+partial download, or sending large files in one request each fails it.
+
 Not yet done: noticing changes the moment they happen (the watcher looks at
 its interval, and every run hashes every local file), a browser view,
-removing emptied folders after an approved deletion, partial or resumable
-transfers of large files, and a side-by-side comparison with a
-licensed GoAnywhere GoDrive installation. The final "local file still holds
+removing emptied folders after an approved deletion, resuming a file of
+4 MiB or less part way (it is sent again whole), and a side-by-side
+comparison with a licensed GoAnywhere GoDrive installation. The final "local file still holds
 the agreed bytes" check before a replacement narrows, but cannot close, the
 window in which another program writes the same file.

@@ -40,8 +40,16 @@ type Options struct {
 	// Path is the destination path for a new session; Resume names an
 	// existing segmented session instead.
 	Path, Resume string
-	SegmentSize  int64
-	MaxLanes     int
+	// ExpectedRevision, for a new session, makes it replace exactly that
+	// revision of Path or nothing (the server answers revision_conflict);
+	// nil creates a new file only.
+	ExpectedRevision *int64
+	// OnSession, if set, is told the session ID once the server has created
+	// or confirmed it and before any segment moves, so a caller can record
+	// it and continue the session after a crash. An error stops the run.
+	OnSession   func(id string) error
+	SegmentSize int64
+	MaxLanes    int
 	// Tick is how often the controller judges the path (default 1s).
 	Tick time.Duration
 	// OnSample, if set, sees every tick as it happens.
@@ -143,7 +151,8 @@ func Send(ctx context.Context, o Options) (*Result, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" ||
 		!store.ValidID(o.Tenant) || !store.ValidID(o.Partner) || len(o.Token) != 64 || o.File == nil || o.Size < 0 || len(o.SHA256) != 64 ||
 		o.SegmentSize < custody.MinUploadChunk || o.SegmentSize > custody.MaxUploadChunk || o.SegmentSize%custody.MinUploadChunk != 0 || o.Size > 4096*o.SegmentSize ||
-		o.MaxLanes < 1 || o.MaxLanes > MaxLanes || (o.Path == "") == (o.Resume == "") || o.Resume != "" && !store.ValidID(o.Resume) {
+		o.MaxLanes < 1 || o.MaxLanes > MaxLanes || (o.Path == "") == (o.Resume == "") || o.Resume != "" && !store.ValidID(o.Resume) ||
+		o.ExpectedRevision != nil && (o.Resume != "" || *o.ExpectedRevision < 1) {
 		r.Stage, r.Refusal = "input", "invalid_input"
 		return r, ErrInput
 	}
@@ -183,6 +192,12 @@ func Send(ctx context.Context, o Options) (*Result, error) {
 		return r, err
 	}
 	r.UploadID = view.ID
+	if o.OnSession != nil {
+		if err = o.OnSession(view.ID); err != nil {
+			r.Stage, r.Refusal = "session", "not_recorded"
+			return r, err
+		}
+	}
 	if view.State == "open" {
 		if err = s.transfer(ctx, view); err != nil {
 			return r, err
@@ -293,7 +308,7 @@ func (s *sender) open(ctx context.Context, l *lane) (*custody.UploadView, error)
 		nonce := make([]byte, 8)
 		secure.FillRandom(nonce)
 		segment := s.o.SegmentSize
-		body, _ := json.Marshal(custody.CreateUpload{Path: s.o.Path, Size: s.o.Size, SHA256: s.o.SHA256, SegmentSize: &segment})
+		body, _ := json.Marshal(custody.CreateUpload{Path: s.o.Path, Size: s.o.Size, SHA256: s.o.SHA256, ExpectedRevision: s.o.ExpectedRevision, SegmentSize: &segment})
 		var created custody.UploadResult
 		status, code, err := s.call(ctx, l, http.MethodPost, "/uploads", map[string]string{"Content-Type": "application/json", "Idempotency-Key": fmt.Sprintf("accel-create-%x", nonce)}, bytes.NewReader(body), int64(len(body)), &created)
 		if err != nil {

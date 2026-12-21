@@ -2047,7 +2047,8 @@
       "evidence": [
         "docs/qualification/evidence/F680-folder-sync.json",
         "docs/qualification/evidence/F999-sync-approved-deletions.json",
-        "docs/qualification/evidence/F1001-sync-watcher.json"
+        "docs/qualification/evidence/F1001-sync-watcher.json",
+        "docs/qualification/evidence/F1006-sync-large-files-in-pieces.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
