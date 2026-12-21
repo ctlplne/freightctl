@@ -12,6 +12,7 @@ on:
       - "scripts/ci_resources.py"
       - "scripts/dev-db.py"
       - "scripts/artifact-exchange-browser.mjs"
+      - "scripts/audit-history-browser.mjs"
       - "scripts/activity-report-window.mjs"
       - "scripts/test-activity-report-window.mjs"
       - "scripts/artifact-exchange-network.mjs"
@@ -35,6 +36,7 @@ on:
       - "scripts/ci_resources.py"
       - "scripts/dev-db.py"
       - "scripts/artifact-exchange-browser.mjs"
+      - "scripts/audit-history-browser.mjs"
       - "scripts/activity-report-window.mjs"
       - "scripts/test-activity-report-window.mjs"
       - "scripts/artifact-exchange-network.mjs"
@@ -88,6 +90,11 @@ jobs:
       - name: Task-owned loopback PostgreSQL
         id: postgres
         run: python3 scripts/dev-db.py
+      - name: Served audit history in native browser on PostgreSQL
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.postgres.outcome == 'success' }}
+        run: |
+          sh scripts/go.sh test -p 1 -race -timeout=240s -tags=integration,historybrowser -count=1 -v \
+            -run '^TestNativeAuditHistoryBrowserPagesOnlyAuthorizedMetadata$' ./internal/api
       - name: Stock MCP agents exchange exact bytes and lose retrieval authority after notice
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         run: |

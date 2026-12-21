@@ -159,7 +159,8 @@
         "docs/qualification/evidence/F997-mail-tables-row-security-recheck.json",
         "docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json",
         "docs/qualification/evidence/F1043-audit-history-postgresql-runtime.json",
-        "docs/qualification/evidence/F1044-native-audit-history-cli.json"
+        "docs/qualification/evidence/F1044-native-audit-history-cli.json",
+        "docs/qualification/evidence/F1045-native-audit-history-browser.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -276,7 +277,8 @@
         "F997: the four link-mail tables (file_share_mails, guest_invitation_mails, file_package_mails, secure_form_mails) are now in the runtime's row-security recheck list; TestEveryTenantTableIsRecheckedForRowSecurity had caught them missing before any was pushed.",
         "F1025: freightctl inbound AS2 accepts one of two concurrently arriving valid ciphertexts under the same Message-ID, gives the other an unsigned 409, and replays only the winner's exact signed MDN. One new held file and receipt remain in PostgreSQL. Local race test passes; native CI and broader custody/recovery claims remain open.",
         "F1043: unchanged audit-history service and HTTPS journeys pass on fresh real PostgreSQL ordinarily and with race detection. Six tied events page exactly with private payloads omitted; filter/scope cursor changes, confined and revoked readers are denied; cookie/bearer agree and reads create no journal or browser commands. Native executable CLI/browser, independent operator, restore and full O-HISTORY/J06 qualification remain open.",
-        "F1044: the built native audit-history CLI pages five private-payload events exactly on fresh PostgreSQL through protected references, returns only metadata, makes no journal writes, denies an ordinary reader and another tenant, and refuses a cursor whose filter changed. Ordinary and race runs pass; a focused native Linux CI step is queued in source. Served browser/operator, independent operator, restore and whole O-HISTORY/J06 qualification remain open."
+        "F1044: the built native audit-history CLI pages five private-payload events exactly on fresh PostgreSQL through protected references, returns only metadata, makes no journal writes, denies an ordinary reader and another tenant, and refuses a cursor whose filter changed. Ordinary and race runs pass; a focused native Linux CI step is queued in source. Served browser/operator, independent operator, restore and whole O-HISTORY/J06 qualification remain open.",
+        "F1045: native Chromium signs in an ordinary reader without an Audit history tab, then a root auditor pages three exact PostgreSQL events through served HTTPS, with no automatic search or private payload disclosure. Two accessibility checks, original and race runs pass; a dedicated browser CI step is queued in source. Independent operator, restore and whole O-HISTORY/J06 qualification remain open."
       ],
       "current_item": {
         "id": "F425",

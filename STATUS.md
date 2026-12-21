@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1045](docs/qualification/evidence/F1045-native-audit-history-browser.json)
+drives the served audit-history screen in sandboxed Chromium over real
+HTTPS and PostgreSQL. An ordinary reader has no history tab; a root
+auditor explicitly searches, pages three exact events, and sees no
+private payload. Two accessibility checks and ordinary/race runs pass.
+Browser CI is added but has not run on this source. The owner then
+paused the goal, so no push followed.
+
 [F1044](docs/qualification/evidence/F1044-native-audit-history-cli.json)
 proves the built audit-history CLI on fresh PostgreSQL. It pages five
 events without duplicates or private payloads, makes no journal writes,
