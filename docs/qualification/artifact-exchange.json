@@ -112,7 +112,8 @@
         "docs/qualification/evidence/F209-runtime-credential-read-fence.json",
         "docs/qualification/evidence/F503-ftps-agent-stock-sftp.json",
         "docs/qualification/evidence/F553-authorized-received-copy-lineage.json",
-        "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json"
+        "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json",
+        "docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json"
       ]
     },
     {
@@ -231,7 +232,8 @@
         "docs/qualification/evidence/F780-agent-renewal.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
         "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
-        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json"
+        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json",
+        "docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json"
       ]
     },
     {
@@ -520,7 +522,8 @@
         "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
         "docs/qualification/evidence/F1035-native-two-agent-reply.json",
         "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json",
-        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json"
+        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json",
+        "docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json"
       ]
     },
     {

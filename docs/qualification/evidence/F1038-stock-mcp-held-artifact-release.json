@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "F1038",
+  "observed_at": "2026-12-21",
+  "source_commit": "598306d2",
+  "qualification_claim": false,
+  "scope": "Focused held-artifact boundary across stock MCP and independently authenticated HTTPS participants on real PostgreSQL and custody storage. No production handler changed.",
+  "change": "An approved CSV intake policy holds A's exact accepted revision. The stock MCP SDK refuses the original keyed offer both before checks and after a real passing CSV check; A's HTTPS read returns 409 and B's MCP incoming list remains empty. A's release with a different file digest returns 409. A release bound to the actual file digest, current policy hash, check report hash and check revision succeeds. Retrying the original MCP offer key publishes exactly that released revision for B. A second, separately accepted revision with identical bytes is still held and cannot be offered. B sees only the released offer and its independently authenticated HTTPS retrieval has the exact 13 bytes and SHA-256.",
+  "local_verification": {
+    "environment": "macOS arm64; Go 1.27.5; real PostgreSQL 16.15 through protected task DSNs; actual custody storage; verified loopback HTTPS; two independently authenticated participants using stock MCP Go SDK 1.8.0; inference off",
+    "red_boundary": "MCP refuses held offers before checks, after passing checks without release, after a wrong-digest release attempt, and for a second same-content held revision. The refusal is redacted; B sees no held offer.",
+    "green": "The exact HTTPS release receipt permits only the original revision. Stock MCP offer and B discovery succeed, and B retrieves exactly the accepted bytes through independently authenticated HTTPS. The focused ordinary real-PostgreSQL integration test passed in 4.27 seconds; the unchanged race test passed in 8.90 seconds. Affected tagged vet, pinned actionlint, gofmt and git diff --check passed.",
+    "artifact_bytes": 13,
+    "artifact_sha256": "dc12d82a042db3d2ae5c138bd3f892253ec2ce2633a9e65cca6c810ea7a9d844",
+    "protected_logs": [
+      {
+        "path": ".private/F1038-mcp-held-exchange-first.log",
+        "sha256": "4e49f9f9ecf027349b12df72b96073baf8bc5c091a4778b847afe070de418b40",
+        "bytes": 194,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1038-mcp-held-exchange-race.log",
+        "sha256": "991143135939a04a3c02858fc6dc445213936f7e8e90a40b71d8c82af07a2f8e",
+        "bytes": 195,
+        "mode": "0600"
+      },
+      {
+        "path": ".private/F1038-affected-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "mode": "0600"
+      }
+    ]
+  },
+  "native_ci": "Added the exact race integration test to the native Linux Go/PostgreSQL workflow. Final-source CI has not run.",
+  "remaining": "This focused same-host held-byte proof is not the complete AX-J01 profile. Wrong-scope and unrelated participant matrix, process/power-loss replay around held check and release, stock independent byte client for this exact held path, native final-source CI, external adoption and all other GOAL.md gates remain open."
+}

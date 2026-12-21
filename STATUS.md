@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1038](docs/qualification/evidence/F1038-stock-mcp-held-artifact-release.json)
+proves the held-byte gate with real PostgreSQL, custody storage, verified
+HTTPS and separately authenticated stock MCP agents. A CSV check alone, or a
+wrong-digest release, cannot publish A's held revision. Its exact release
+permits the original keyed offer and B's exact-byte retrieval; a second
+same-content held revision stays unavailable. The focused ordinary and race
+integration tests pass. Native CI and the complete AX-J01 profile remain due.
+
 [F1037](docs/qualification/evidence/F1037-native-agent-notice-revocation.json)
 adds a second offer to the native two-agent journey. B sees the exact
 pending revision through its stock MCP session; an operator then removes
