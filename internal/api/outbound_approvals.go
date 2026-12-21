@@ -24,6 +24,7 @@ var outboundDispatchRoutes = []struct{ pattern, action string }{
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/approve", "delivery-approve"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/cancel", "delivery-cancel"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/release", "delivery-release"},
+	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/retry", "delivery-retry"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/preview", "preview"},
 	{"GET /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", "list"},
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews", "propose"},
@@ -33,7 +34,7 @@ var outboundDispatchRoutes = []struct{ pattern, action string }{
 	{"POST /v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-reviews/{review}/withdraw", "withdraw"},
 }
 
-// deliveryChanged answers a delivery command (queuing or cancelling) with
+// deliveryChanged answers a delivery decision with
 // the delivery's state and revision after it, never its definition: the
 // stored delivery names the server's key files, which a caller has no need
 // to see.
@@ -91,7 +92,7 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 				}
 				out = dispatchAcknowledgements{Acknowledgements: acks}
 			}
-		case "delivery-approve", "delivery-cancel", "delivery-release":
+		case "delivery-approve", "delivery-cancel", "delivery-release", "delivery-retry":
 			// Queue (approve) or cancel one delivery exactly as the CLI's
 			// delivery-approve and delivery-cancel do: the same command,
 			// rules and journal. Approving queues a draft for a worker,
@@ -102,7 +103,9 @@ func (s *Server) outboundApproval(action string) http.HandlerFunc {
 			// record without undoing what the receiver may hold; one being
 			// published is refused. Releasing returns a delivery held after
 			// a restore (restore-hold) to the queue; it and cancel are the
-			// only ways out of that hold.
+			// only ways out of that hold. Retry queues only a contracted AS2
+			// replay of an uncertain synchronous send; the worker makes the
+			// exact fenced POST after rechecking the contract and cutoff.
 			var x delivery.DispatchDecision
 			if err = workflowInput(w, r, &x); err == nil {
 				var done *delivery.Result

@@ -5,6 +5,16 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1020](docs/qualification/evidence/F1020-as2-replay-across-surfaces.json)
+opens the existing contracted AS2 replay decision to HTTPS, a scoped MCP
+agent and the browser's reviewed delivery control. A stock MCP client queues
+one retry after a lost signed reply; HTTPS and CLI recover the same keyed
+receipt, and the worker makes one fenced resend of the sealed request to the
+receiver fixture, which returns its original signed receipt. An uncontracted
+reply is refused. The original 14-case AS2 journey passes locally. Native
+browser replay, stock AS2 application interoperability and CI remain due;
+the previous push's Windows job is still running, so this work is local.
+
 [F1019](docs/qualification/evidence/F1019-agent-outbound-delivery-decisions.json)
 adds agent tools to queue, cancel or release an exact outbound delivery under
 the same current authority, revision and idempotency receipt as HTTPS and CLI.

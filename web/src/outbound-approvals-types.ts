@@ -2993,16 +2993,24 @@ export function queueableDelivery(v: DispatchView): boolean {
   return v.state === "draft";
 }
 
-// The answer to POST .../outbound-deliveries/{id}/approve or /cancel: only
+// Offer the decision only for an uncertain AS2 send with a bound duplicate
+// contract. The server still checks the exact observation, cutoff, prior
+// replay, current authority and dispatch approval before queuing it.
+export function retryableAS2Delivery(v: DispatchView): boolean {
+  return v.state === "ambiguous" && v.attempts < 8 &&
+    v.effect.protocol === "as2" && !!v.effect.as2?.receiver_contract;
+}
+
+// The answer to POST .../outbound-deliveries/{id}/{approve,cancel,release,retry}: only
 // the delivery's state and revision after it, never its definition.
 export interface DeliveryChanged {
   id: string;
-  state: "queued" | "cancelled";
+  state: "queued" | "cancelled" | "retry";
   revision: number;
   replayed: boolean;
 }
 
-// Decodes a queuing or cancellation of exactly that delivery from exactly
+// Decodes one decision on exactly that delivery from exactly
 // the revision the page showed: the answer must name it in the expected
 // state at the next revision, and nothing else.
 export function asDeliveryChanged(

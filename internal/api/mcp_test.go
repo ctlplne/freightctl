@@ -83,7 +83,7 @@ func TestMCPMediaOriginAndHeaderAmbiguityRefuseBeforeDatabase(t *testing.T) {
 
 func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing.T) {
 	var tools []*mcp.Tool
-	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 64 {
+	if err := json.Unmarshal(mcpCatalog, &tools); err != nil || len(tools) != 65 {
 		t.Fatal("missing fixed tool catalog", err)
 	}
 	raw, err := os.ReadFile("../../web/tests/fixtures/artifact-exchange.json")
@@ -179,7 +179,7 @@ func TestMCPToolSchemasBindOrdinaryRequestsAndExcludeAmbientAuthority(t *testing
 			args = map[string]any{"size_bytes": 8, "sha256": fixture.Hash, "request_key": "original-upload-key"}
 		case "freightctl.collection_source":
 			args = map[string]any{"collection_id": "44444444-4444-4444-8444-444444444444", "input_id": "55555555-5555-4555-8555-555555555555"}
-		case "freightctl.approve_outbound_delivery", "freightctl.cancel_outbound_delivery", "freightctl.release_outbound_delivery":
+		case "freightctl.approve_outbound_delivery", "freightctl.cancel_outbound_delivery", "freightctl.release_outbound_delivery", "freightctl.retry_outbound_delivery":
 			args = map[string]any{"delivery_id": "55555555-5555-4555-8555-555555555555", "definition_hash": fixture.Hash, "expected_revision": 1, "request_key": "original-decision"}
 
 		case "freightctl.prepare_onward", "freightctl.start_onward":

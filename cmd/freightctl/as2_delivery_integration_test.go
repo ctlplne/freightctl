@@ -25,7 +25,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/api"
 	"github.com/ctlplne/freightctl/internal/as2"
+	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
@@ -34,6 +36,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/ctlplne/freightctl/internal/workflow"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type as2HTTPAttempt struct {
@@ -41,6 +44,22 @@ type as2HTTPAttempt struct {
 	original         *store.AS2Preparation
 	fence            int64
 	receiptURL       string
+}
+
+type as2MCPAuthTransport struct {
+	next   http.RoundTripper
+	token  *secure.Secret
+	origin string
+}
+
+func (t as2MCPAuthTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if !strings.HasPrefix(request.URL.String(), t.origin+"/") {
+		return nil, errors.New("MCP request left the test server")
+	}
+	copy := request.Clone(request.Context())
+	copy.Header = request.Header.Clone()
+	copy.Header.Set("Authorization", "Bearer "+string(t.token.Bytes))
+	return t.next.RoundTrip(copy)
 }
 
 func TestNativeAS2HTTPDelivery(t *testing.T) {
@@ -96,6 +115,8 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 	defer disk.Close()
 	cust := &custody.Service{DB: db, Disk: disk, MaxFile: 1 << 20, MaxStored: 16 << 20}
 	service := &delivery.Service{Custody: cust}
+	control := httptest.NewTLSServer(api.New(cust, &audit.Service{DB: db}))
+	defer control.Close()
 	if _, err = service.ChangeDispatchPolicy(ctx, scope, "as2-independent-policy", delivery.DispatchPolicyChange{Mode: "independent"}); err != nil {
 		t.Fatal(err)
 	}
@@ -620,6 +641,29 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 					"--expected-revision", strconv.FormatInt(worked.Revision, 10), "--idempotency-key", "uncontracted-retry"); !as2CLIError(err, store.ErrState) || posts.Load() != start+1 {
 					t.Fatal("a lost reply without a receiver contract gained resend authority", err)
 				}
+				proof, err := secure.ReadSecret(owner, 64)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, _ := json.Marshal(delivery.DispatchDecision{Hash: d.DefinitionHash, Revision: worked.Revision})
+				req, err := http.NewRequestWithContext(ctx, http.MethodPost, control.URL+"/v1/tenants/"+scope.Tenant+"/partners/"+scope.Partner+
+					"/outbound-deliveries/"+d.ID+"/retry", bytes.NewReader(body))
+				if err != nil {
+					proof.Close()
+					t.Fatal(err)
+				}
+				req.Header.Set("Authorization", "Bearer "+string(proof.Bytes))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Idempotency-Key", "uncontracted-https-retry")
+				response, err := control.Client().Do(req)
+				proof.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				response.Body.Close()
+				if response.StatusCode != http.StatusConflict || posts.Load() != start+1 {
+					t.Fatal("HTTPS gave an uncontracted ambiguous send replay authority", response.StatusCode)
+				}
 				tx, err := db.Begin(ctx, scope)
 				if err != nil {
 					t.Fatal(err)
@@ -656,7 +700,64 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 					return
 				}
 				var queued delivery.Result
-				if json.Unmarshal(cli(t, "delivery-retry", command...), &queued) != nil || queued.Delivery == nil || queued.Replayed ||
+				if kind == "contracted-replay" {
+					proof, err := secure.ReadSecret(owner, 64)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer proof.Close()
+					httpClient := *control.Client()
+					httpClient.Timeout = 15 * time.Second
+					httpClient.Transport = as2MCPAuthTransport{next: httpClient.Transport, token: proof, origin: control.URL}
+					httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+					agent := mcp.NewClient(&mcp.Implementation{Name: "freightctl-as2-recovery-test", Version: "1"}, &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}})
+					endpoint := control.URL + "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner
+					session, err := agent.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint + "/mcp", HTTPClient: &httpClient, MaxRetries: -1},
+						&mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer session.Close()
+					result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl.retry_outbound_delivery", Arguments: map[string]any{
+						"delivery_id": d.ID, "definition_hash": d.DefinitionHash, "expected_revision": worked.Revision, "request_key": kind + "-retry",
+					}})
+					if err != nil || result == nil || result.IsError {
+						t.Fatalf("stock MCP client could not queue contracted AS2 replay: %+v %v", result, err)
+					}
+					wire, _ := json.Marshal(result.StructuredContent)
+					var changed struct {
+						ID       string `json:"id"`
+						State    string `json:"state"`
+						Revision int64  `json:"revision"`
+						Replayed bool   `json:"replayed"`
+					}
+					if json.Unmarshal(wire, &changed) != nil || changed.ID != d.ID || changed.State != "retry" || changed.Revision != worked.Revision+1 || changed.Replayed ||
+						bytes.Contains(wire, []byte(dir)) || bytes.Contains(wire, []byte(`"definition"`)) || posts.Load() != start+1 {
+						t.Fatalf("MCP changed or disclosed the wrong AS2 delivery: %s", wire)
+					}
+					body, _ := json.Marshal(delivery.DispatchDecision{Hash: d.DefinitionHash, Revision: worked.Revision})
+					req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/outbound-deliveries/"+d.ID+"/retry", bytes.NewReader(body))
+					if err != nil {
+						t.Fatal(err)
+					}
+					req.Header.Set("Authorization", "Bearer "+string(proof.Bytes))
+					req.Header.Set("Content-Type", "application/json")
+					req.Header.Set("Idempotency-Key", kind+"-retry")
+					response, err := control.Client().Do(req)
+					if err != nil {
+						t.Fatal(err)
+					}
+					wire, err = io.ReadAll(io.LimitReader(response.Body, 4096))
+					response.Body.Close()
+					if err != nil || response.StatusCode != http.StatusOK || json.Unmarshal(wire, &changed) != nil || !changed.Replayed ||
+						changed.ID != d.ID || changed.Revision != worked.Revision+1 || posts.Load() != start+1 {
+						t.Fatalf("HTTPS did not recover the MCP retry command: %d %s %v", response.StatusCode, wire, err)
+					}
+					queued.Delivery, err = service.Status(ctx, scope, d.ID)
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else if json.Unmarshal(cli(t, "delivery-retry", command...), &queued) != nil || queued.Delivery == nil || queued.Replayed ||
 					queued.Delivery.ID != d.ID || queued.Delivery.DefinitionHash != d.DefinitionHash || posts.Load() != start+1 {
 					t.Fatal("replay command did not preserve the exact reviewed intent or sent before the worker lease")
 				}

@@ -5086,6 +5086,22 @@
     "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
   },
   {
+    "name": "freightctl.retry_outbound_delivery",
+    "description": "Queue one replay of the exact ambiguous AS2 synchronous send only when the receiver contract promises exact duplicate requests return its committed signed receipt. The ordinary delivery command rechecks source access, dispatch approval, the bound contract, allowed uncertainty, replay cutoff and one replay limit. This call does not send bytes; the worker rechecks before the fenced POST. Requires the current delivery ID, definition hash, revision and a stable request key. Returns only ID, state, revision and replay status.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delivery_id": {"type": "string", "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+        "definition_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "expected_revision": {"type": "integer", "minimum": 1},
+        "request_key": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$"}
+      },
+      "required": ["delivery_id", "definition_hash", "expected_revision", "request_key"]
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+  },
+  {
     "name": "freightctl.release_outbound_delivery",
     "description": "Return this exact delivery held after a restore to the ordinary queue only after the authorized caller has checked whether the receiver already has the file. A draft or ordinary block is refused. Requires current delivery management, source access, definition hash, revision and a stable request key. This call does not send bytes; the worker rechecks dispatch approval before contact. Returns only ID, state, revision and replay status.",
     "inputSchema": {

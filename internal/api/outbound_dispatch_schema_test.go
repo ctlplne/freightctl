@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -37,6 +38,9 @@ func TestDispatchContractMatchesTypesAndRoutes(t *testing.T) {
 	var registered []string
 	for _, c := range outboundDispatchRoutes {
 		registered = append(registered, c.pattern)
+	}
+	if !slices.Contains(registered, "POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/retry") {
+		t.Fatal("the contracted AS2 replay decision has no HTTPS route")
 	}
 	sort.Strings(documented)
 	sort.Strings(registered)

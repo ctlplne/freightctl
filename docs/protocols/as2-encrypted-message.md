@@ -244,6 +244,20 @@ freightctl delivery-retry --delivery-id "$delivery_id" \
   --idempotency-key "$retry_key"
 ```
 
+The same decision is available as `POST
+/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/retry`
+with `Idempotency-Key: <retry_key>` and a JSON body containing
+`definition_hash` and `expected_revision`. A scoped MCP agent calls
+`freightctl.retry_outbound_delivery` with `delivery_id`,
+`definition_hash`, `expected_revision` and `request_key`. Both return only
+the delivery ID, state `retry`, new revision and whether the original keyed
+answer was replayed. In the browser, open the ambiguous AS2 delivery in
+Outbound dispatch approvals and review the contracted replay decision. Its
+confirmation uses the same HTTPS command. These controls only queue the
+replay; they do not contact the receiver. The server refuses a missing or
+expired contract, an unsupported uncertain outcome, a second replay, stale
+revision, changed key meaning or lost authority.
+
 Supply the same tenant, partner and credential arguments as for the
 approval. Run `delivery-work` with the original delivery ID and custody
 settings. The worker verifies current authority and source release, opens

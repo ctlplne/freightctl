@@ -13,6 +13,7 @@ import {
   deliveryStates,
   cancellableDelivery,
   queueableDelivery,
+  retryableAS2Delivery,
   releasableDelivery,
   asDispatchPreview,
   asDispatchPage,
@@ -750,6 +751,7 @@ export function OutboundDispatchApprovals({
       | { kind: "cancel"; delivery: DispatchView; key: string }
       | { kind: "queue"; delivery: DispatchView; key: string }
       | { kind: "release"; delivery: DispatchView; key: string }
+      | { kind: "retry"; delivery: DispatchView; key: string }
       | null
     >(null),
     [busy, setBusy] = useState(false),
@@ -949,15 +951,18 @@ export function OutboundDispatchApprovals({
       } else if (
         pending.kind === "cancel" ||
         pending.kind === "queue" ||
-        pending.kind === "release"
+        pending.kind === "release" ||
+        pending.kind === "retry"
       ) {
         const d = pending.delivery,
-          queue = pending.kind !== "cancel",
+          nextState = pending.kind === "cancel" ? "cancelled" : pending.kind === "retry" ? "retry" : "queued",
           path =
             pending.kind === "queue"
               ? "approve"
               : pending.kind === "release"
                 ? "release"
+              : pending.kind === "retry"
+                ? "retry"
                 : "cancel";
         await approvalPost(
           api,
@@ -965,13 +970,15 @@ export function OutboundDispatchApprovals({
           { definition_hash: d.definition_hash, expected_revision: d.revision },
           pending.key,
           (v) =>
-            asDeliveryChanged(v, d.id, d.revision, queue ? "queued" : "cancelled"),
+            asDeliveryChanged(v, d.id, d.revision, nextState),
         );
         if (alive.current) {
           setNotice(
             pending.kind === "release"
               ? `Delivery ${d.id} is released and queued again. A worker sends it once its current dispatch approval checks pass.`
-              : queue
+              : pending.kind === "retry"
+                ? `Delivery ${d.id} is queued for one contracted AS2 replay. The worker rechecks authority and the cutoff before sending the same sealed request.`
+              : pending.kind === "queue"
                 ? `Delivery ${d.id} is queued. A worker sends it once its current dispatch approval checks pass.`
                 : `Delivery ${d.id} is cancelled. Nothing more will be sent for it; its source file stays in custody.`,
           );
@@ -1015,7 +1022,8 @@ export function OutboundDispatchApprovals({
         setFailure(
           pending.kind === "cancel" ||
             pending.kind === "queue" ||
-            pending.kind === "release"
+            pending.kind === "release" ||
+            pending.kind === "retry"
             ? "Not confirmed. Retry with the same key; if the delivery changed since you inspected it, inspect it again first."
             : "Dispatch decision not confirmed. Retry with the same key, or inspect current private history before starting again. Changed state, authority or policy requires fresh review.",
         );
@@ -1286,6 +1294,20 @@ export function OutboundDispatchApprovals({
                   Review queuing this delivery
                 </button>
               )}
+              {canManage && retryableAS2Delivery(view) && (
+                <button
+                  disabled={busy || !!pending}
+                  onClick={() =>
+                    setPending({
+                      kind: "retry",
+                      delivery: view,
+                      key: operationKey(),
+                    })
+                  }
+                >
+                  Review contracted AS2 replay
+                </button>
+              )}
               {canManage && cancellableDelivery(view) && (
                 <button
                   disabled={busy || !!pending}
@@ -1452,6 +1474,8 @@ export function OutboundDispatchApprovals({
                     ? "Queue outbound delivery"
                     : pending.kind === "release"
                       ? "Release held outbound delivery"
+                    : pending.kind === "retry"
+                      ? "Queue contracted AS2 replay"
                       : `Confirm dispatch ${pending.action}`
           }
           busy={busy}
@@ -1521,6 +1545,28 @@ export function OutboundDispatchApprovals({
                 back in the queue, and a worker then sends it, once its current
                 dispatch approval checks pass. If the receiver already has it,
                 cancel instead.
+              </p>
+            </>
+          ) : pending.kind === "retry" ? (
+            <>
+              <DispatchDetails
+                d={{
+                  delivery_id: pending.delivery.id,
+                  source: pending.delivery.source,
+                  effect: pending.delivery.effect,
+                }}
+              />
+              <p>
+                Queue one replay of delivery <code>{pending.delivery.id}</code>
+                at revision {pending.delivery.revision} (definition SHA-256{" "}
+                <code>{pending.delivery.definition_hash}</code>). Its last AS2
+                reply is uncertain: the receiver may already hold the file.
+                The bound receiver contract says the exact duplicate request
+                returns its original signed receipt, through{" "}
+                <code>{pending.delivery.effect.as2?.receiver_contract?.replay_until}</code>.
+                This decision sends nothing now. The server checks the contract,
+                receipt state, cutoff, current approval and authority; the worker
+                checks again before sending the same sealed request.
               </p>
             </>
           ) : pending.kind === "cancel" ? (

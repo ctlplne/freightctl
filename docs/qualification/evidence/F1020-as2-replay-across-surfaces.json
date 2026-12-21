@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "F1020",
+  "observed_at": "2026-12-21",
+  "qualification_claim": false,
+  "scope": "R004, R008, R016, AX07 and the outbound-recovery portion of J03: queue a contracted AS2 replay through the ordinary service from an MCP agent, recover the same receipt over HTTPS and CLI, and expose the reviewed decision in the browser.",
+  "first_failures": [
+    "The focused contract tests first failed because neither POST outbound-deliveries/{delivery}/retry nor freightctl.retry_outbound_delivery existed.",
+    "The isolated contracted-replay subtest passed but the parent AS2 test's estate-wide receipt count requires every case. The original full journey passed after rerunning all cases.",
+    "The first UI helper test named a fixture that did not exist. A direct-delivery view with an AS2 effect now tests the eligibility rule; all 33 affected UI contracts pass."
+  ],
+  "mechanism": "HTTPS, the closed-schema MCP tool, the browser confirmation and CLI call delivery.Service.Command with the exact delivery ID, definition hash, expected revision and stable request key. PostgreSQL checks live delivery-management and source authority and records the transition and idempotency receipt together. The existing AS2 replay guard requires a bound exact-duplicate receiver contract, an allowed uncertain synchronous outcome, current dispatch approval, source release, a live database-time cutoff, fewer than eight attempts and no previous authorized replay. The command queues state retry without contacting the receiver. The worker rechecks authority and cutoff before one fenced POST of the original sealed envelope. Tool and HTTPS answers expose only ID, state, revision and replay status.",
+  "focused_green": {
+    "environment": "macOS arm64; task-owned PostgreSQL 16.15 and custody; loopback TLS control and AS2 receiver fixture; stock Go MCP SDK v1.8.0 client; independent OpenSSL signed receipt tooling; inference off.",
+    "command": "FREIGHTCTL_TEST_ADMIN_FILE=<protected admin DSN> FREIGHTCTL_TEST_RUNTIME_FILE=<protected runtime DSN> sh scripts/go.sh test -tags=integration,cmspeer ./cmd/freightctl -run '^TestNativeAS2HTTPDelivery$' -count=1 -v",
+    "observed": "The AS2 receiver kept its first committed signed receipt but dropped the HTTP success reply. A stock MCP client queued one retry without a second POST. HTTPS and CLI recovered that same keyed result. The worker then made exactly one new fenced POST with the original sealed request and settled on the saved positive signed receipt. HTTPS refused a lost reply without a receiver contract. Expired contract and second lost reply cases still refused another replay. The complete 14-case journey passed; the estate export filed five delivery receipts and nine signed AS2 MDNs, including four without successful delivery receipts.",
+    "regressions": "Five affected real-PostgreSQL HTTPS/MCP and schema tests passed. The browser's 33 outbound-approval contracts and TypeScript typecheck passed; tracked browser assets were rebuilt and checked byte-for-byte. Go vet for cmd/freightctl, internal/api and internal/delivery, JSON contract decoding and git diff --check passed.",
+    "protected_logs": [
+      {"path": ".private/F1020-as2-full-journey.log", "sha256": "2fbd092cdfc0bbd8f29e5634fad5ebcaaf5165aa6433450e9368f0508e19299d", "bytes": 2642, "mode": "0600"},
+      {"path": ".private/F1020-api-regressions.log", "sha256": "ed8f7a31480d457ab4f019ac3604d8f90cc0ede1dd96988c7f532b1163fdcd15", "bytes": 971, "mode": "0600"}
+    ]
+  },
+  "native_ci": "The existing native Linux AS2 integration job runs the original TestNativeAS2HTTPDelivery with race detection. No new source push or CI result exists: the previous push's required Windows/macOS run is still in progress.",
+  "remaining": "The browser control has type and contract proof but no native browser AS2 replay walk. The receiver fixture and OpenSSL signed MDN do not establish retry interoperability with a stock AS2 application. Native CI, independent operator adoption, complete J03/AX07, all 83 whole parity rows, twelve full journeys, AX01-AX08 and release gates remain open."
+}

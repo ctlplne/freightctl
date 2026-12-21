@@ -16,6 +16,7 @@ const result = await build({
 const {
   cancellableDelivery: cancellableDeliveryOf,
   queueableDelivery: queueableDeliveryOf,
+  retryableAS2Delivery: retryableAS2DeliveryOf,
   releasableDelivery: releasableDeliveryOf,
   asDeliveryChanged: asDeliveryChangedOf,
   asDeliveryPage,
@@ -1887,6 +1888,19 @@ test("only a draft is queued, and the answer must say queued", () => {
   const id = "11111111-1111-4111-8111-111111111111";
   assert.equal(asDeliveryChangedOf({ id, state: "queued", revision: 2, replayed: false }, id, 1, "queued").state, "queued");
   assert.throws(() => asDeliveryChangedOf({ id, state: "cancelled", revision: 2, replayed: false }, id, 1, "queued"));
+});
+
+test("only an uncertain AS2 delivery with a receiver replay contract offers the retry decision", () => {
+  const view = structuredClone(fresh("direct").view);
+  view.state = "ambiguous";
+  view.attempts = 1;
+  assert.equal(retryableAS2DeliveryOf(view), false);
+  view.effect = { protocol: "as2", as2: { receiver_contract: { schema_version: 1, document_sha256: "a".repeat(64), duplicates: "exact-request-replays-committed-mdn", replay_until: "2030-01-01T00:00:00Z" } } };
+  assert.equal(retryableAS2DeliveryOf(view), true);
+  assert.equal(asDeliveryChangedOf({ id: view.id, state: "retry", revision: view.revision + 1, replayed: false }, view.id, view.revision, "retry").state, "retry");
+  for (const change of [{ state: "succeeded" }, { attempts: 8 }, { effect: { ...view.effect, as2: { ...view.effect.as2, receiver_contract: undefined } } }])
+    assert.equal(retryableAS2DeliveryOf({ ...view, ...change }), false);
+  assert.equal(retryableAS2DeliveryOf({ ...view, effect: { protocol: "sftp" } }), false);
 });
 
 test("the delivery list decodes the caller's own rows in ID order and refuses anything else", () => {

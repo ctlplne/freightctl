@@ -215,7 +215,7 @@ func (s *Server) callMCPTool(ctx context.Context, scope store.Scope, name string
 			return (&delivery.Service{Custody: s.Service}).DeliveriesInState(ctx, scope, args.After, args.State, limit)
 		}
 		return (&workflow.Service{Custody: s.Service, Processor: s.Checks}).RunsInState(ctx, scope, args.After, args.State, limit)
-	case "freightctl.approve_outbound_delivery", "freightctl.cancel_outbound_delivery", "freightctl.release_outbound_delivery":
+	case "freightctl.approve_outbound_delivery", "freightctl.cancel_outbound_delivery", "freightctl.release_outbound_delivery", "freightctl.retry_outbound_delivery":
 		// Agent decisions enter the same keyed delivery journal as HTTPS and
 		// CLI. The worker and any separate dispatch review keep their own
 		// current authority checks before external contact.
@@ -223,6 +223,7 @@ func (s *Server) callMCPTool(ctx context.Context, scope store.Scope, name string
 			"freightctl.approve_outbound_delivery": "approve",
 			"freightctl.cancel_outbound_delivery":  "cancel",
 			"freightctl.release_outbound_delivery": "release",
+			"freightctl.retry_outbound_delivery":   "retry",
 		}[name]
 		done, err := (&delivery.Service{Custody: s.Service}).Command(ctx, scope, args.Delivery, args.Key, action, args.DefinitionHash, args.ExpectedRevision)
 		if err != nil {
