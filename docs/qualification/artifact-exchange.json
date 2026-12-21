@@ -50,7 +50,8 @@
         "docs/qualification/evidence/F503-ftps-agent-stock-sftp.json",
         "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json",
         "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
-        "docs/qualification/evidence/F1035-native-two-agent-reply.json"
+        "docs/qualification/evidence/F1035-native-two-agent-reply.json",
+        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json"
       ]
     },
     {
@@ -229,7 +230,8 @@
         "docs/qualification/evidence/F510-supervised-stock-ftps-producer.json",
         "docs/qualification/evidence/F780-agent-renewal.json",
         "docs/qualification/evidence/F782-person-sign-in-renewal.json",
-        "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json"
+        "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
+        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json"
       ]
     },
     {
@@ -283,7 +285,8 @@
         "docs/qualification/evidence/F554-portable-copy-evidence.json",
         "docs/qualification/evidence/F833-provider-agent-loss-and-revocation.json",
         "docs/qualification/evidence/F1024-mcp-recipient-revoked-after-notice.json",
-        "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json"
+        "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
+        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json"
       ]
     },
     {
@@ -516,7 +519,8 @@
         "docs/qualification/evidence/F1027-native-cli-exchange-process-recovery.json",
         "docs/qualification/evidence/F1033-native-mcp-exchange-process-recovery.json",
         "docs/qualification/evidence/F1035-native-two-agent-reply.json",
-        "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json"
+        "docs/qualification/evidence/F1036-native-interrupted-agent-upload.json",
+        "docs/qualification/evidence/F1037-native-agent-notice-revocation.json"
       ]
     },
     {

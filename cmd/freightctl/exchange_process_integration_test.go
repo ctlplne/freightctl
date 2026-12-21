@@ -525,6 +525,78 @@ func qualifyExchangeProcessRecovery(t *testing.T, ctx context.Context, f exchang
 		countIntents() != intentsBefore {
 		t.Fatal("HTTPS did not recover B's original MCP reply receipt")
 	}
+	lateEndpointCommand := store.ExchangeEndpointCommand{Operation: "create", ID: secure.NewID(), Definition: &store.ExchangeEndpointDefinition{
+		Schema: 1, Profile: "custody-https-poll-v1", Recipient: actorB, Senders: []store.ExchangeParticipant{actorA},
+	}}
+	var lateEndpoint store.ExchangeEndpointResult
+	if json.Unmarshal(control("POST", "/exchange-endpoints/commands", "process-late-endpoint", owner,
+		encode(lateEndpointCommand), 200), &lateEndpoint) != nil || lateEndpoint.Endpoint.ID != lateEndpointCommand.ID {
+		t.Fatal("operator did not register the pre-revocation receive endpoint")
+	}
+	lateRequest := request
+	lateRequest.Endpoint = store.ExchangeEndpointReference{ID: lateEndpoint.Endpoint.ID, Revision: lateEndpoint.Endpoint.Revision, Hash: lateEndpoint.Endpoint.Hash}
+	lateRequest.ExpiresAt = time.Now().UTC().Add(10 * time.Minute).Truncate(time.Microsecond)
+	_, lateHash, err := store.CanonicalExchangeRequest(lateRequest, limits)
+	if err != nil {
+		t.Fatal("pre-revocation offer is not canonical", err)
+	}
+	stockSender = connectStockMCP(sender)
+	var lateOffer store.ArtifactExchangeResult
+	callStockMCP(stockSender, "offer_exchange", map[string]any{"request": lateRequest, "request_hash": lateHash,
+		"request_key": "process-offer-before-read-revocation"}, &lateOffer)
+	_ = stockSender.Close()
+	if lateOffer.Replayed || lateOffer.Exchange.Recipient != f.Recipient || lateOffer.Exchange.Request.Artifact != request.Artifact {
+		t.Fatal("pre-revocation offer changed recipient or immutable bytes")
+	}
+	stockRecipient = connectStockMCP(receiver)
+	callStockMCP(stockRecipient, "incoming_exchanges", map[string]any{"endpoint_id": lateEndpoint.Endpoint.ID}, &mcpIncoming)
+	if len(mcpIncoming.Exchanges) != 1 || mcpIncoming.Exchanges[0].ID != lateOffer.Exchange.ID {
+		t.Fatal("B did not see the pending offer before read authority was removed")
+	}
+	var lateDescriptor struct {
+		Path     string                 `json:"relative_download_path"`
+		Artifact store.ExchangeArtifact `json:"artifact"`
+	}
+	callStockMCP(stockRecipient, "retrieval_descriptor", map[string]any{"exchange_id": lateOffer.Exchange.ID}, &lateDescriptor)
+	if lateDescriptor.Path != prefix+"/exchanges/"+lateOffer.Exchange.ID+"/file" || lateDescriptor.Artifact != lateRequest.Artifact {
+		t.Fatal("B's notice changed the exact bytes or download route")
+	}
+	account, err = f.DB.Account(ctx, f.Administrator, f.Recipient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy = account.AccountPolicy
+	policy.Permissions = []string{"list"}
+	control("POST", "/accounts/commands", "process-revoke-before-retrieval", owner,
+		encode(store.AccountCommand{Operation: "update", ID: f.Recipient, ExpectedRevision: account.Revision, Policy: &policy}), 200)
+	for _, tool := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"retrieval_descriptor", map[string]any{"exchange_id": lateOffer.Exchange.ID}},
+		{"incoming_exchanges", map[string]any{"endpoint_id": lateEndpoint.Endpoint.ID}},
+	} {
+		result, callErr := stockRecipient.CallTool(ctx, &mcp.CallToolParams{Name: "freightctl." + tool.name, Arguments: tool.args})
+		if callErr == nil && (result == nil || !result.IsError) {
+			t.Fatal("revoked B reused its live stock MCP session", tool.name)
+		}
+		wire, _ := json.Marshal(result)
+		if callErr != nil {
+			wire = append(wire, callErr.Error()...)
+		}
+		if bytes.Contains(wire, f.Payload) || bytes.Contains(wire, receiver.Bytes) || bytes.Contains(wire, []byte(lateOffer.Exchange.ID)) {
+			t.Fatal("revoked MCP response disclosed artifact or exchange metadata", tool.name)
+		}
+	}
+	_ = stockRecipient.Close()
+	control("GET", "/exchanges/"+lateOffer.Exchange.ID+"/file", "", receiver, nil, 403)
+	stockSender = connectStockMCP(sender)
+	var lateReceipt store.OutgoingExchange
+	callStockMCP(stockSender, "exchange_receipt", map[string]any{"exchange_id": lateOffer.Exchange.ID}, &lateReceipt)
+	_ = stockSender.Close()
+	if lateReceipt.State != "unavailable" || lateReceipt.Retrieval != "unknown" || lateReceipt.ReceiverPersistence != "unknown" {
+		t.Fatal("A's receipt upgraded a revoked pending notice into a retrieval or durable receiver claim")
+	}
 	countFiles := func() int {
 		t.Helper()
 		tx, err := f.DB.Begin(ctx, f.Administrator)
@@ -585,6 +657,7 @@ func qualifyExchangeProcessRecovery(t *testing.T, ctx context.Context, f exchang
 	evidence["reply_artifact_sha256"] = replyFile.File.SHA256
 	evidence["partial_upload_published"] = false
 	evidence["same_key_full_upload_accepted_after_kill"] = true
+	evidence["notice_then_read_revocation_refused"] = true
 	evidence["source_commit"] = sourceCommit
 	encoded, _ := json.Marshal(evidence)
 	t.Log(string(encoded))

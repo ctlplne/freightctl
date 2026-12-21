@@ -5,6 +5,15 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1037](docs/qualification/evidence/F1037-native-agent-notice-revocation.json)
+adds a second offer to the native two-agent journey. B sees the exact
+pending revision through its stock MCP session; an operator then removes
+B's read authority before byte retrieval. That same session and HTTPS
+refuse access, while A's receipt reports unavailable with retrieval still
+unknown. The full CLI and estate journey passed ordinarily and on an
+unchanged race replay. One earlier race run reached the parent test's
+existing deadline in a later CLI check; native CI remains due.
+
 [F1036](docs/qualification/evidence/F1036-native-interrupted-agent-upload.json)
 adds a real incomplete upload to the two-agent process journey. A pinned
 TLS client sends half the promised body; the daemon remains pending and is
