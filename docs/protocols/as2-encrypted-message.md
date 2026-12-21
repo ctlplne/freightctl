@@ -480,6 +480,17 @@ Prepare an owner-only JSON request for the listener with these fields.
   omitted profile requires the existing GCM AuthEnvelopedData format. Keep
   separate listener configurations for partners using different formats.
 
+A copied OpenAS2 4.16.0 sender partnership with `encrypt=aes256` and
+`sign=SHA-256` emitted AES-256-CBC EnvelopedData, but its recipient key
+transport was `rsaEncryption` (RSA PKCS#1 v1.5). The pinned freightctl
+CBC route refused that captured wire before returning plaintext because
+it requires RSA-OAEP with SHA-256. Stock OpenSSL independently decrypted
+the wire and verified the signed file. Check the sender's actual CMS key
+transport before choosing this route; the tested OpenAS2 setting does not
+establish a compatible inbound exchange. This one wire capture did not
+exercise the full TLS receive journey.
+[F1030 capture and checks](../qualification/evidence/F1030-stock-openas2-sender-key-transport.json)
+
 ```sh
 freightctl serve-as2 --listen 127.0.0.1:28454 \
   --tenant "$tenant_id" --partner "$partner_id" \
