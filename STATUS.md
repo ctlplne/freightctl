@@ -5,6 +5,14 @@ from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1026](docs/qualification/evidence/F1026-as2-slow-sender-admission.json)
+proves the native AS2 listener's two-slot admission limit with real TLS and
+PostgreSQL. Two senders leave bodies incomplete; a stock OpenSSL client gets
+an unsigned busy response within 26 ms. Closing those connections leaves no
+receipt and restores an exact signed retry. The full receiver journey passes
+locally with Go race detection; native Linux replay and the wider AS2 bounds
+remain due.
+
 [F1025](docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json)
 extends the native AS2 receiver journey with two valid encrypted requests
 that race under one Message-ID but have different ciphertext. One gets the

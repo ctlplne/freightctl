@@ -6,6 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -247,6 +249,75 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	data.Close()
 	if err != nil || !bytes.Equal(exact, payload) {
 		t.Fatal("ordinary custody returned bytes other than the signed payload", err)
+	}
+	// Two slow TLS senders can occupy the bounded receive slots without
+	// completing a body. A third sender must get an immediate, unsigned busy
+	// response; closing the slow connections must restore ordinary service.
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(read("server.pem")) {
+		t.Fatal("native AS2 listener certificate is not a PEM certificate")
+	}
+	var slow []net.Conn
+	for range 2 {
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", server,
+			&tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13})
+		if err != nil {
+			t.Fatal("slow sender could not authenticate the AS2 listener", err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		slow = append(slow, conn)
+		request := new(bytes.Buffer)
+		fmt.Fprintf(request, "POST /as2 HTTP/1.1\r\nHost: %s\r\n", server)
+		if err := headersFor("<slow@stock.example>", len(envelope)).Write(request); err != nil {
+			t.Fatal(err)
+		}
+		request.WriteString("\r\n")
+		request.WriteByte(envelope[0])
+		if err := conn.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(conn, request); err != nil {
+			t.Fatal("slow sender could not write its incomplete request", err)
+		}
+	}
+	busy := false
+	probeCtx, finishProbe := context.WithTimeout(ctx, 3*time.Second)
+	defer finishProbe()
+	probeStart := time.Now()
+	probes := 0
+	deadline := time.Now().Add(3 * time.Second)
+	for !busy && time.Now().Before(deadline) {
+		probes++
+		probe, body, err := as2OpenSSLTLS(probeCtx, server, path("server.pem"), "/as2", headersFor("<busy-probe@stock.example>", 1), []byte{0})
+		if err != nil {
+			t.Fatal("stock TLS client did not receive an admission result", err)
+		}
+		busy = probe.StatusCode == http.StatusServiceUnavailable && string(bytes.TrimSpace(body)) == "AS2 receiver busy"
+		if probe.Header.Get("Message-ID") != "" || strings.Contains(probe.Header.Get("Content-Type"), "multipart/signed") {
+			t.Fatal("an invalid admission probe obtained a signed receipt")
+		}
+	}
+	if !busy || lookup("<busy-probe@stock.example>") != nil {
+		t.Fatal("two slow senders did not bound admission without creating an inbound receipt")
+	}
+	t.Logf("stock TLS client saw AS2 busy after %d probe(s) in %s", probes, time.Since(probeStart))
+	for _, conn := range slow {
+		conn.Close()
+	}
+	if lookup("<slow@stock.example>") != nil {
+		t.Fatal("an incomplete slow request created an inbound receipt")
+	}
+	var resumed *http.Response
+	var resumedBody []byte
+	for deadline = time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+		resumed, resumedBody = send(id, envelope, nil)
+		if resumed.StatusCode != http.StatusServiceUnavailable || string(bytes.TrimSpace(resumedBody)) != "AS2 receiver busy" {
+			break
+		}
+	}
+	if resumed == nil || resumed.StatusCode != http.StatusOK || !bytes.Equal(resumedBody, firstBody) ||
+		resumed.Header.Get("Message-ID") != first.Header.Get("Message-ID") {
+		t.Fatal("AS2 listener did not restore exact committed retry after slow senders left")
 	}
 	rejectedID := "<unsupported@stock.example>"
 	rejectedEnvelope := read("unsupported.der")
