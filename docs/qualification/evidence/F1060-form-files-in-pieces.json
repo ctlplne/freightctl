@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "F1060",
+  "observed_at": "2026-12-23",
+  "base_candidate": "2bd56809",
+  "qualification_claim": false,
+  "scope": "A file sent through a public form link had to arrive in one request within an hour. A broken line cost the whole file.",
+  "first_failures": [
+    "Before this slice there was no way to continue: the only route took the whole file.",
+    "The page's first retry rule never gave up when questions got through but pieces did not; the test for exactly that ran for ever. Now a line that comes back earns at most three more chances per piece that arrived.",
+    "A form ticket among its owner's uploads would have counted toward the owner's 128 and appeared in their list; it does neither."
+  ],
+  "contract": "GET, PATCH and POST …/submissions/{submission}/file say how far a file came, take the next piece and end it. The form link's secret and the submission are the authority, as for the whole file. The ticket belongs to the form's owner and is bound by PostgreSQL to one waiting submission, its declared size and SHA-256, with never two open ones (migration 196). Pieces hold 64 KiB to 8 MiB, each with its own SHA-256; the whole file must still be the declared one, and is accepted in one transaction with its submission. A submission waits 24 hours for its file, whichever way it comes, and may begin five times. The page sends files over 4 MiB in pieces, adapts their size, goes on by itself after an interruption, and can continue after it was closed; for that the browser keeps a digest and a random key for a day.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; stock curl 8.23; Chromium-family browser 159 with Playwright. No inference.",
+    "browser": "TestFormUploadNativeBrowser: 24 MiB arrive although the line is cut and the page closed in the middle; nothing that had arrived was sent twice; the browser's storage names no file, form or link; accessibility checked while it waits.",
+    "stock_client": "TestFormFileInPiecesWithStockCurl: a wrong secret, a damaged, misplaced or too small piece and an end that comes too early are each refused with their reason; repeats change nothing.",
+    "service": "TestAFormFileContinuesWhereItStopped, TestAFormFileInPiecesMustBeTheDeclaredOne, TestAFormWaitsADayForItsFile, TestPostgreSQLRefusesForgedFormTickets.",
+    "page": "web/tests/form-upload.test.mjs: nine tests against a pretend line.",
+    "red": "Twelve break checks, all noticed, none editing the shared tree. Two more rules of migration 196 hold twice (row security and the exact event), so that breaking one copy changes nothing.",
+    "suites": "The form, upload, tus and crowd tests of the API with the browser journeys, the form tests of the check suite, the upload tests of custody and store, 459 web tests. Failures: stock lftp 4.9.2 and the stock XLSX sources are missing here, and TestFinishedUploadsGiveBackTheirPieces found an error of F1059 (D228, F1061).",
+    "logs": {
+      "suites": {
+        "sha256": "80bb29898337ce9de49f8ec12164dab282bc486d5f4d4f044bb712263d250330",
+        "bytes": 25814
+      },
+      "reds": {
+        "sha256": "0ac49ff580a5564031346bef6765f574e8baf04197dd2fffc6231b3fb27a446f",
+        "bytes": 1878
+      }
+    }
+  },
+  "limits": "A page left open but frozen by a phone's operating system goes on only when it is shown again. The browser sends at most 1 GiB per file; stock clients up to the server's limit. Not measured on a real mobile network."
+}

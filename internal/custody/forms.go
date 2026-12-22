@@ -115,6 +115,10 @@ func (s *Service) AcceptFormSubmission(ctx context.Context, scope store.Scope, f
 			return nil, err
 		}
 	} else {
+		ticket, _, err := t.SubmissionUploads(ctx, id)
+		if err != nil {
+			return nil, err
+		}
 		t.Tx.Rollback(ctx)
 		if size != sub.FileSize {
 			return nil, store.ErrFormFile
@@ -129,6 +133,11 @@ func (s *Service) AcceptFormSubmission(ctx context.Context, scope store.Scope, f
 				return t.AcceptSubmission(ctx, formID, id, file.ID, path)
 			}}); err != nil {
 			return nil, err
+		}
+		if ticket != "" {
+			// It came whole after all, so the pieces sent before are useless.
+			// If this fails, the ticket ends by itself.
+			_, _ = s.AbortUpload(ctx, scope, ticket, "submission-whole-"+ticket)
 		}
 	}
 	if t, err = s.formTransaction(ctx, scope); err != nil {

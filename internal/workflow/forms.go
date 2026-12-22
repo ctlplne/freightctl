@@ -34,6 +34,16 @@ type FormSubmissionResult struct {
 // trying again helps there.
 func (s *Service) CompleteFormSubmission(ctx context.Context, scope store.Scope, formID, id string, size int64, body io.Reader) (*FormSubmissionResult, error) {
 	sub, err := s.Custody.AcceptFormSubmission(ctx, scope, formID, id, size, body)
+	return s.startAccepted(ctx, scope, formID, id, sub, err)
+}
+
+// CompleteFormUpload does the same for a file that came in pieces.
+func (s *Service) CompleteFormUpload(ctx context.Context, scope store.Scope, formID, id string) (*FormSubmissionResult, error) {
+	sub, err := s.Custody.CompleteSubmission(ctx, scope, formID, id)
+	return s.startAccepted(ctx, scope, formID, id, sub, err)
+}
+
+func (s *Service) startAccepted(ctx context.Context, scope store.Scope, formID, id string, sub *store.Submission, err error) (*FormSubmissionResult, error) {
 	if err != nil {
 		return nil, err
 	}

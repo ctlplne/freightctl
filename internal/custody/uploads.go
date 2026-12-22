@@ -282,14 +282,17 @@ func replayUpload(ctx context.Context, t *store.Transaction, key, meaning, stora
 	return result, nil
 }
 func (s *Service) CreateUpload(ctx context.Context, scope store.Scope, key string, input CreateUpload) (*UploadResult, error) {
-	result, err := s.createUpload(ctx, scope, key, input)
+	result, err := s.createUpload(ctx, scope, key, input, "")
 	if err == nil && !result.Replayed {
 		s.tidyUploads(ctx, scope)
 	}
 	return result, err
 }
 
-func (s *Service) createUpload(ctx context.Context, scope store.Scope, key string, input CreateUpload) (*UploadResult, error) {
+// createUpload opens a ticket. One for a form submission is that
+// submission's business: it neither counts toward its owner's open tickets
+// nor appears among them.
+func (s *Service) createUpload(ctx context.Context, scope store.Scope, key string, input CreateUpload, submission string) (*UploadResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if s.Disk == nil {
@@ -339,12 +342,14 @@ func (s *Service) createUpload(ctx context.Context, scope store.Scope, key strin
 	if err != nil {
 		return nil, err
 	}
-	var count int
-	if err = t.Tx.QueryRow(ctx, `SELECT count(*) FROM upload_sessions WHERE actor_id=$1 AND state='open'`, t.Actor).Scan(&count); err != nil {
-		return nil, err
-	}
-	if count >= 128 {
-		return nil, store.ErrLimit
+	if submission == "" {
+		var count int
+		if err = t.Tx.QueryRow(ctx, `SELECT count(*) FROM upload_sessions WHERE actor_id=$1 AND state='open' AND submission_id IS NULL`, t.Actor).Scan(&count); err != nil {
+			return nil, err
+		}
+		if count >= 128 {
+			return nil, store.ErrLimit
+		}
 	}
 	encoded, err := json.Marshal(uploadTarget{UploadTarget: target, ParentID: parent.ID, ParentRevision: parent.Revision})
 	if err != nil {
@@ -361,8 +366,11 @@ func (s *Service) createUpload(ctx context.Context, scope store.Scope, key strin
 	if expiry < MinUploadExpiry || expiry > MaxUploadExpiry {
 		return nil, ErrInput
 	}
+	if submission != "" {
+		expiry = store.SubmissionPatience // the submission itself waits no longer
+	}
 	expires := now.Add(expiry).UTC().Truncate(time.Microsecond)
-	u := &store.UploadSession{ID: secure.NewID(), StorageID: s.Disk.Identity(), Actor: t.Actor, Root: t.Root, Authority: t.AuthorityRevision, Target: encoded, ExpectedSize: input.Size, ExpectedSHA: input.SHA256, State: "open", Revision: 1, ExpiresAt: &expires}
+	u := &store.UploadSession{ID: secure.NewID(), StorageID: s.Disk.Identity(), Actor: t.Actor, Root: t.Root, Authority: t.AuthorityRevision, Target: encoded, ExpectedSize: input.Size, ExpectedSHA: input.SHA256, State: "open", Revision: 1, ExpiresAt: &expires, Submission: submission}
 	if input.SegmentSize != nil {
 		u.SegmentSize = *input.SegmentSize
 	}
@@ -614,14 +622,20 @@ func (s *Service) abortUpload(ctx context.Context, scope store.Scope, id, key st
 // finished, so its pieces are removed once that is committed, except when a
 // stored piece was damaged on the disk: then they stay as evidence.
 func (s *Service) CompleteUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
-	result, err := s.completeUpload(ctx, scope, id, key)
+	return s.completeUploadWith(ctx, scope, id, key, nil)
+}
+
+// completeUploadWith also does what bind says in the transaction that accepts
+// the file.
+func (s *Service) completeUploadWith(ctx context.Context, scope store.Scope, id, key string, bind func(context.Context, *store.Transaction, *store.File) error) (*UploadResult, error) {
+	result, err := s.completeUpload(ctx, scope, id, key, bind)
 	if err == nil || errors.Is(err, ErrIntegrity) {
 		_ = s.reclaimPieces(ctx, scope, id)
 	}
 	return result, s.endIfExpired(ctx, scope, id, err)
 }
 
-func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
+func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key string, bind func(context.Context, *store.Transaction, *store.File) error) (*UploadResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	meaning := store.UploadMeaning(struct{ Operation, ID string }{"complete", id})
@@ -703,6 +717,11 @@ func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key
 	}
 	if !held {
 		if _, err = t.ApplyPathCommand(ctx, acceptedKey, command, s.NamespaceMaxEntries); err != nil {
+			return nil, err
+		}
+	}
+	if bind != nil {
+		if err = bind(ctx, t, file); err != nil {
 			return nil, err
 		}
 	}

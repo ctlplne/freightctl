@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -55,6 +56,7 @@ func TestFormContractMatchesTypesAndRoutes(t *testing.T) {
 		"FormViewRequest":      func() (*jsonschema.Schema, error) { return contractFor[formViewRequest](nil) },
 		"FormSubmitRequest":    func() (*jsonschema.Schema, error) { return contractFor[formSubmitRequest](nil) },
 		"SubmissionReceipt":    func() (*jsonschema.Schema, error) { return contractFor[store.SubmissionReceipt](nil) },
+		"SubmissionUpload":     func() (*jsonschema.Schema, error) { return contractFor[custody.SubmissionUpload](nil) },
 		"FormSubmissionResult": func() (*jsonschema.Schema, error) { return contractFor[workflow.FormSubmissionResult](nil) },
 	} {
 		schema, err := build()
@@ -78,7 +80,7 @@ func TestFormContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 13 {
+		if len(schemas) != 14 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

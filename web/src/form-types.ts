@@ -464,6 +464,28 @@ export function asFormSubmissionResult(value: unknown, receipt: SubmissionReceip
   if (r.id !== receipt.id || r.ordinal !== receipt.ordinal || r.file_sha256 !== receipt.file_sha256 || r.file_size !== receipt.file_size) bad();
   return r;
 }
+// How far a file sent in pieces has come.
+export interface FormFileProgress {
+  state: "received" | "accepted" | "started";
+  committed_offset: number;
+  min_piece_bytes: number;
+  max_piece_bytes: number;
+  expires_at: string;
+}
+export function asFormFileProgress(value: unknown, receipt: SubmissionReceipt): FormFileProgress {
+  const o = exact(value, ["id", "state", "file_size", "file_sha256", "committed_offset", "min_piece_bytes", "max_piece_bytes", "expires_at"]);
+  const p: FormFileProgress = {
+    state: oneOf(o.state, ["received", "accepted", "started"] as const),
+    committed_offset: size(o.committed_offset),
+    min_piece_bytes: size(o.min_piece_bytes),
+    max_piece_bytes: size(o.max_piece_bytes),
+    expires_at: when(o.expires_at),
+  };
+  if (id(o.id) !== receipt.id || size(o.file_size) !== receipt.file_size || shaValue(o.file_sha256) !== receipt.file_sha256) bad();
+  if (p.committed_offset > receipt.file_size || (p.state !== "received" && p.committed_offset !== receipt.file_size)) bad();
+  if (p.min_piece_bytes < 1 || p.max_piece_bytes < p.min_piece_bytes || p.max_piece_bytes > 64 * 1024 * 1024) bad();
+  return p;
+}
 // The approved workflow version a form starts, read back from the server so
 // the owner never types a hash.
 export function asFormWorkflowChoice(value: unknown, wanted: { id: string; version: number }): FormWorkflowChoice {

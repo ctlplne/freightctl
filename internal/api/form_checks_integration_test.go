@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -160,4 +162,94 @@ func TestFormFilesPassIntakeChecksOverHTTPS(t *testing.T) {
 		t.Fatal(s)
 	}
 	t.Log("stock curl sent two files through a form: the good one started its workflow on release, the broken one was refused by its checks and started nothing")
+}
+
+// TestFormFileInPiecesWithStockCurl: the same without a browser. Stock curl
+// sends a file in pieces through a form link, and every misplaced or damaged
+// piece is refused with a reason.
+func TestFormFileInPiecesWithStockCurl(t *testing.T) {
+	service, scope, _, server := browserAPI(t, time.Minute)
+	ctx := t.Context()
+	if _, err := service.PathCommand(ctx, scope, "inbox", store.PathCommand{Operation: "mkdir", Path: "/forms"}); err != nil {
+		t.Fatal(err)
+	}
+	flows := &workflow.Service{Custody: service}
+	draft, err := flows.Draft(ctx, scope, "workflow", workflow.DraftRequest{Definition: workflow.Definition{Schema: 2, Name: "Review payroll", Steps: []workflow.Step{},
+		Program: &workflow.Program{Nodes: []workflow.ProgramNode{{Kind: "keep_local", Reason: "local_review_required"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w store.Configuration
+	if err = json.Unmarshal(draft.Resource, &w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = flows.Decide(ctx, scope, w.ID, w.Version, "approve", "approve", workflow.Decision{Hash: w.Hash, Revision: w.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	issue, err := service.DB.PublishForm(ctx, scope, "publish", store.FormInput{Title: "Payroll files", Fields: []store.FormField{}, Inbox: "/forms", MaxBytes: 1 << 20, Extensions: []string{".csv"},
+		Workflow: store.FormWorkflow{ID: w.ID, Version: w.Version, Hash: w.Hash}, MaxSubmissions: 5, ExpiresInSeconds: 86400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name string, content []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, content, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ca := write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+	secret, wrong := write("secret.txt", []byte(formSecretHeader+": "+issue.Secret)), write("wrong.txt", []byte(formSecretHeader+": "+strings.Repeat("0", len(issue.Secret))))
+	curl := func(want, says string, args ...string) []byte {
+		t.Helper()
+		out, err := exec.CommandContext(ctx, "curl", append([]string{"--silent", "--show-error", "--cacert", ca, "--max-time", "20", "--write-out", "\n%{http_code}"}, args...)...).Output()
+		if err != nil {
+			t.Fatal("curl", err)
+		}
+		body, code := out[:max(0, len(out)-4)], string(out[max(0, len(out)-3):])
+		if code != want || !strings.Contains(string(body), says) {
+			t.Fatalf("curl was answered %s %s, want %s %s", code, body, want, says)
+		}
+		return body
+	}
+	content := bytes.Repeat([]byte("0001,1200.00\n"), 20_000) // 260 kB
+	request, _ := json.Marshal(formSubmitRequest{Secret: issue.Secret, Key: "pieces", Answers: json.RawMessage(`{}`), FileName: "large.csv", FileSize: int64(len(content)), FileSHA256: secure.Digest(content)})
+	submissions := server.URL + "/v1/shared/" + scope.Tenant + "/" + scope.Partner + "/forms/" + issue.Form.ID + "/submissions"
+	var receipt store.SubmissionReceipt
+	if json.Unmarshal(curl("201", "", "-H", "Content-Type: application/json", "--data-binary", "@"+write("request.json", request), submissions), &receipt) != nil {
+		t.Fatal("no receipt")
+	}
+	file := submissions + "/" + receipt.ID + "/file"
+	piece := func(want, says, secret string, from, to, offset int, digest string) {
+		t.Helper()
+		curl(want, says, "-X", "PATCH", "-H", "@"+secret, "-H", "Upload-Offset: "+strconv.Itoa(offset), "-H", "X-Content-SHA256: "+digest, "-H", "Content-Type: application/octet-stream", "--data-binary", "@"+write("piece", content[from:to]), file)
+	}
+	const first = 100 << 10
+	curl("200", `"committed_offset":0,"min_piece_bytes":65536`, "-H", "@"+secret, file)
+	curl("404", "form_not_found", "-H", "@"+wrong, file)
+	piece("404", "form_not_found", wrong, 0, first, 0, secure.Digest(content[:first]))
+	piece("422", "integrity_mismatch", secret, 0, first, 0, secure.Digest([]byte("other")))
+	piece("409", "revision_conflict", secret, first, 2*first, first, secure.Digest(content[first:2*first]))
+	piece("400", "form_file_invalid", secret, 0, 1000, 0, secure.Digest(content[:1000]))
+	piece("200", `"committed_offset":102400`, secret, 0, first, 0, secure.Digest(content[:first]))
+	piece("200", `"committed_offset":102400`, secret, 0, first, 0, secure.Digest(content[:first]))
+	curl("409", "", "-X", "POST", "-H", "@"+secret, file+"/complete")
+	piece("200", `"committed_offset":260000`, secret, first, len(content), first, secure.Digest(content[first:]))
+	curl("400", "invalid_form_command", "-H", "@"+secret, "--data-binary", "something", file+"/complete")
+	curl("200", `"state":"started"`, "-X", "POST", "-H", "@"+secret, file+"/complete")
+	curl("200", `"state":"started"`, "-X", "POST", "-H", "@"+secret, file+"/complete")
+	curl("200", `"committed_offset":260000`, "-H", "@"+secret, file)
+	_, list, err := service.DB.FormSubmissions(ctx, scope, issue.Form.ID, 0, 10)
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	_, stored, err := service.Download(ctx, scope, list[0].FileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stored.Close()
+	if got, _ := io.ReadAll(stored); !bytes.Equal(got, content) {
+		t.Fatal("the stored file differs")
+	}
 }

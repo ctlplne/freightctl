@@ -515,6 +515,108 @@
       }
     },
     "/v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file": {
+      "get": {
+        "description": "How far a secure form file has come. The form link secret header is the authority; it shows sizes and a byte count of this one submission, no content.",
+        "operationId": "getSharedFormsFormSubmissionsSubmissionFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "GET /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file"
+      },
+      "patch": {
+        "description": "One piece of a secure form file. The form link secret header is the authority; it can only extend this one submission's declared file.",
+        "operationId": "patchSharedFormsFormSubmissionsSubmissionFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "PATCH /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file"
+      },
       "put": {
         "description": "Secure form file bytes. The form link secret header is the authority; it accepts only the exact declared bytes of this one submission.",
         "operationId": "putSharedFormsFormSubmissionsSubmissionFile",
@@ -565,6 +667,59 @@
           "forms.openapi.json"
         ],
         "x-freightctl-pattern": "PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file/complete": {
+      "post": {
+        "description": "End of a secure form file sent in pieces. The form link secret header is the authority; it accepts only the exact declared bytes of this one submission.",
+        "operationId": "postSharedFormsFormSubmissionsSubmissionFileComplete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "submission",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [],
+        "tags": [
+          "forms"
+        ],
+        "x-freightctl-contract": [
+          "forms.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file/complete"
       }
     },
     "/v1/shared/{tenant}/{partner}/forms/{form}/view": {
@@ -18715,6 +18870,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 399,
-  "x-freightctl-schema-routes": 399
+  "x-freightctl-route-count": 402,
+  "x-freightctl-schema-routes": 402
 }

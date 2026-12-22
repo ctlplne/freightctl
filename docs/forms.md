@@ -125,7 +125,8 @@ open it later.
    with the same answers and file returns the same receipt, and with anything
    else it is refused (`form_submission_conflict`).
 2. **Accepted.** The submitter sends the raw bytes with `Content-Length`
-   equal to the declared size, within one hour. They are stored durably and
+   equal to the declared size, or [in pieces](#large-files-and-unsteady-lines),
+   within 24 hours. They are stored durably and
    placed in the inbox only if their SHA-256 matches the declaration;
    otherwise nothing is stored (`integrity_mismatch`). The file, its place in
    the inbox and the acceptance are written in one database transaction, so
@@ -141,6 +142,40 @@ the bytes are stored the submitter is done: if the workflow cannot start,
 for example because it was revoked, they still get their receipt, and the
 owner sees "File stored, workflow not yet started" and, on **Start
 workflow**, the reason.
+
+## Large files and unsteady lines
+
+A file of 300 MB over hotel Wi-Fi rarely arrives in one go. So the page sends
+any file larger than 4 MiB in pieces. Think of moving house with a small van
+instead of one huge truck: if the van breaks down, only its load has to go
+again, and everything already carried in stays there.
+
+- **It goes on by itself.** When the connection breaks, the page says so,
+  keeps asking, and goes on from the last piece that arrived. After ten
+  minutes without a single piece it stops and says what to do. Pieces grow on
+  a quick line and shrink on a slow one.
+- **Closing the page loses nothing.** Within a day, open the link again,
+  choose the same file, give the same answers and press **Send**. The file
+  goes on where it stopped, as the same submission. For this the browser keeps
+  a digest and a random key for a day: no answer, no file name and no link.
+- **Nothing is taken on trust.** Each piece carries its own SHA-256, and the
+  whole file still has to match what the submitter declared. If it does not,
+  the pieces are dropped and the file can be sent again, up to five times.
+
+Without a browser, over HTTPS:
+
+1. `PATCH …/submissions/{submission}/file` with the piece as the body, its
+   place in `Upload-Offset` and its SHA-256 in `X-Content-SHA256`. A piece
+   holds 64 KiB to 8 MiB; the last one may be smaller. The answer's
+   `committed_offset` is where the next piece begins.
+2. After a broken line, `GET …/file` says how far it came. Sending a piece
+   again that did arrive changes nothing.
+3. `POST …/file/complete` puts the pieces together and gives the receipt.
+
+The pieces count toward the server's storage quota from the moment they
+arrive, and are removed once the file is complete, was sent whole instead, or
+its day is over. They do not count toward the form owner's 128 open uploads
+and do not appear among them.
 
 ## Where new files are held for checks
 
@@ -227,6 +262,7 @@ marks each answer that needs attention, and shows a receipt.
 | `POST /v1/shared/{tenant}/{partner}/forms/{form}/view` | the submitter, with `{"secret"}` |
 | `POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions` | the submitter, with `{"secret","key","answers","file_name","file_size","file_sha256"}` |
 | `PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file` | the submitter, with the secret in `X-Freightctl-Form-Secret` and the raw bytes |
+| `GET …/file`, `PATCH …/file`, `POST …/file/complete` | the submitter, with the same header: [the file in pieces](#large-files-and-unsteady-lines) |
 
 The submitter routes ignore any session cookie. A submission request is at
 most 32 KiB. Submitters get at most 6 of the server's 8
@@ -275,7 +311,7 @@ the download was cut short.
 | `form_submission_not_found` | 404 | check the submission ID |
 | `form_workflow_not_approved` | 409 | approve that workflow version first; it must be yours |
 | `form_submission_conflict` | 409 | that key was used for other answers or another file; start a new submission |
-| `form_submission_state` | 409 | the step does not fit: bytes after the one-hour window, or a start before the bytes arrived |
+| `form_submission_state` | 409 | the step does not fit: bytes after the 24-hour window, or a start before the bytes arrived |
 | `form_submission_held` | 409 | intake checks still hold the file: run them and release it, and the workflow starts by itself |
 | `form_not_ready` | 409 | freightctl has not yet confirmed the form's email was sent; try again in a minute |
 | `form_mail_unavailable` | 409 | this server does not email links; leave the address empty and send the link yourself |
@@ -284,6 +320,8 @@ the download was cut short.
 | `form_closed` | 410 | closed or expired; ask the owner for a new link |
 | `form_full` | 410 | every submission is used; ask the owner |
 | `form_unavailable` | 410 | the owner's credential or access changed; ask the owner |
+| `revision_conflict` | 409 | a piece does not begin where the file ends so far; ask with `GET …/file` and go on from there |
+| `upload_lanes_busy` | 503 | eight pieces of this file are on their way already; wait a second |
 | `integrity_mismatch` | 422 | the bytes do not match the declared fingerprint; choose the file again |
 | `form_capacity_busy` | 503 | wait 5 seconds and retry |
 
@@ -306,13 +344,19 @@ in the same transaction:
   workflow version is approved and the owner's. A submission is inserted only
   with the form's `submit` change that counts it.
 - `SecureFormSubmissionAccepted` only for a stored file with exactly the
-  declared SHA-256 and size, within one hour of receipt, while the form is
+  declared SHA-256 and size, within 24 hours of receipt, while the form is
   open. The file is at a path inside the inbox, or (migration 193) an
   unreleased intake check of the owner holds it with exactly that path
   reserved.
 - `SecureFormSubmissionStarted` only for a workflow run of the form's owner,
   workflow version and hash on that exact file, and never while a check
   still holds it.
+
+A file in pieces uses an ordinary [resumable upload](protocols/resumable-uploads.md)
+of the form's owner. Migration 196 ties it to its submission: PostgreSQL takes
+such a ticket only for a submission of that owner that still waits, for
+exactly the declared size and SHA-256, and never two open ones for the same
+submission.
 
 Deletes are refused. A submitter can read a form only through the link
 fingerprint, and only as the owner whose live credential it names.
@@ -372,6 +416,19 @@ under the owner's own credential.
   - `TestFormFilesPassIntakeChecksOverHTTPS` has stock `curl` send the files,
     and `TestFormChecksNativeBrowser` (`sharebrowser`) shows both people's
     screens in a real browser, from the receipt to the start.
+- Files in pieces, all on real PostgreSQL and storage:
+  - `TestAFormFileContinuesWhereItStopped`: two first pieces at once, a lost
+    answer, a piece too far ahead, too large or too small, and an end that
+    comes too early; then the exact file and one run, with no piece left over.
+  - `TestAFormFileInPiecesMustBeTheDeclaredOne`: wrong bytes four times, then
+    the whole file at once; five beginnings are the end.
+  - `TestAFormWaitsADayForItsFile`: 23 hours are fine and 24 are over,
+    whichever way the file comes, also where new files are held for checks.
+  - `TestPostgreSQLRefusesForgedFormTickets` writes tickets by hand.
+  - `TestFormFileInPiecesWithStockCurl` uses stock `curl` over HTTPS.
+  - `TestFormUploadNativeBrowser` (`sharebrowser`) sends 24 MiB in a real
+    browser, cuts the line, closes the page in the middle, opens the link
+    again and finishes. Nothing that had arrived is sent twice.
 - `TestFormLimitsFollowTheServersLargestFile` (server limit 8 MiB): publishing
   16 MiB is refused, a 16 MiB form written through the store shows 8 MiB on its
   page, and a declared 8 MiB + 1 byte file is refused with 413 before it is

@@ -25,7 +25,7 @@ import {
 import { asAttention } from "./attention-types";
 import { asMFAEnrollment, asMFAResult, asMFAStatus, validMFACode, type MFAEnrollment, type MFAResult, type MFAStatus } from "./mfa-types";
 import { asPasskeyCeremony, asPasskeyList, asPasskeyResult, validPasskeyLabel, type Passkey, type PasskeyCeremony, type PasskeyResult } from "./passkey-types";
-import { asForm, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFragment, type FormInput, type FormIssue, type FormListAnswer, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
+import { asForm, asFormFileProgress, asFormIssue, asFormList, asFormResult, asFormSubmissionPage, asFormSubmissionResult, asFormWorkflowChoice, asPublicForm, asSubmission, asSubmissionReceipt, maxBrowserFormBytes, validFormFileName, validFormInput, type Form, type FormFileProgress, type FormFragment, type FormInput, type FormIssue, type FormListAnswer, type FormResult, type FormSubmissionPage, type FormSubmissionResult, type FormWorkflowChoice, type PublicForm, type Submission, type SubmissionReceipt } from "./form-types";
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import type { PathCommandInput } from "./file-manager-plan";
 import { asLoginNamePage, validLoginName } from "./sftp-alias-types";
@@ -634,6 +634,35 @@ export class Api {
       body: file,
       ...(signal ? { signal } : {}),
     }, (v) => asFormSubmissionResult(v, receipt), Math.min(3600000, 120000 + Math.ceil(file.size / 1000)));
+  }
+  // The same file in pieces: how far it came, one more piece, and the end.
+  private formFilePath = (f: FormFragment, receipt: SubmissionReceipt) => `/v1/shared/${f.tenant}/${f.partner}/forms/${f.form}/submissions/${receipt.id}/file`;
+  formFileProgress(f: FormFragment, receipt: SubmissionReceipt, signal?: AbortSignal): Promise<FormFileProgress> {
+    return this.request(this.formFilePath(f, receipt), {
+      method: "GET",
+      headers: { "X-Freightctl-Form-Secret": f.secret },
+      ...(signal ? { signal } : {}),
+    }, (v) => asFormFileProgress(v, receipt));
+  }
+  appendFormFile(f: FormFragment, receipt: SubmissionReceipt, offset: number, data: Uint8Array, signal?: AbortSignal): Promise<FormFileProgress> {
+    return this.request(this.formFilePath(f, receipt), {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Freightctl-Form-Secret": f.secret,
+        "Upload-Offset": String(offset),
+        "X-Content-SHA256": digestBytes(data),
+      },
+      body: data as BodyInit,
+      ...(signal ? { signal } : {}),
+    }, (v) => asFormFileProgress(v, receipt), 120000);
+  }
+  completeFormFile(f: FormFragment, receipt: SubmissionReceipt, signal?: AbortSignal): Promise<FormSubmissionResult> {
+    return this.request(this.formFilePath(f, receipt) + "/complete", {
+      method: "POST",
+      headers: { "X-Freightctl-Form-Secret": f.secret },
+      ...(signal ? { signal } : {}),
+    }, (v) => asFormSubmissionResult(v, receipt), 120000);
   }
   private retentionKey(kind: string, meaning: unknown[]): string {
     if (!this.session) throw new ApiError("unauthorized", 401);

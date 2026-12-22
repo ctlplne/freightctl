@@ -32,7 +32,9 @@ type UploadSession struct {
 	// that finished before tickets expired. Expired says an open ticket's
 	// time is up, by the database's clock. EndedByExpiry says it already
 	// ended that way.
-	ExpiresAt              *time.Time
+	ExpiresAt *time.Time
+	// Submission is the form submission whose file this ticket brings.
+	Submission             string
 	Expired, EndedByExpiry bool
 	// DamagedPiece, set only on a rejection, is the offset of a stored
 	// piece that no longer matched its recorded SHA-256. The rejection's
@@ -51,7 +53,7 @@ func (t *Transaction) OwnedUploadIDs(ctx context.Context, after string, limit in
 	if err := t.Require("write"); err != nil {
 		return nil, false, err
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT upload_id::text FROM upload_sessions WHERE actor_id=$1 AND authority_revision=$2 AND namespace_root=$3 AND ($4::uuid IS NULL OR upload_id>$4::uuid) ORDER BY upload_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit)
+	rows, err := t.Tx.Query(ctx, `SELECT upload_id::text FROM upload_sessions WHERE actor_id=$1 AND authority_revision=$2 AND namespace_root=$3 AND submission_id IS NULL AND ($4::uuid IS NULL OR upload_id>$4::uuid) ORDER BY upload_id LIMIT $5`, t.Actor, t.AuthorityRevision, t.Root, nullableID(after), limit)
 	if err != nil {
 		return nil, false, err
 	}
@@ -69,7 +71,7 @@ func (t *Transaction) OwnedUploadIDs(ctx context.Context, after string, limit in
 		return nil, false, err
 	}
 	var blocked bool
-	err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM upload_sessions WHERE actor_id=$1 AND state='open' AND (authority_revision<>$2 OR namespace_root<>$3))`, t.Actor, t.AuthorityRevision, t.Root).Scan(&blocked)
+	err = t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM upload_sessions WHERE actor_id=$1 AND state='open' AND submission_id IS NULL AND (authority_revision<>$2 OR namespace_root<>$3))`, t.Actor, t.AuthorityRevision, t.Root).Scan(&blocked)
 	return ids, blocked, err
 }
 
@@ -108,9 +110,9 @@ func (t *Transaction) uploadRow(ctx context.Context, id string) (*UploadSession,
 	}
 	u := &UploadSession{}
 	err := t.Tx.QueryRow(ctx, `SELECT u.upload_id::text,u.actor_id::text,u.namespace_root,u.storage_id,u.authority_revision,u.target,u.expected_size,u.expected_sha256,u.committed_offset,u.chunk_count,coalesce(u.segment_size,0),u.state,coalesce(u.file_id::text,''),u.revision,u.changed_event_id::text,e.happened_at,
-		u.expires_at,coalesce(u.state='open' AND u.expires_at<=clock_timestamp(),false),e.kind='UploadExpired'
+		u.expires_at,coalesce(u.state='open' AND u.expires_at<=clock_timestamp(),false),e.kind='UploadExpired',coalesce(u.submission_id::text,'')
 		FROM upload_sessions u JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(u.tenant_id,u.partner_id,u.changed_event_id) WHERE u.upload_id=$1 AND u.actor_id=$2`, id, t.Actor).
-		Scan(&u.ID, &u.Actor, &u.Root, &u.StorageID, &u.Authority, &u.Target, &u.ExpectedSize, &u.ExpectedSHA, &u.Offset, &u.Chunks, &u.SegmentSize, &u.State, &u.FileID, &u.Revision, &u.EventID, &u.Modified, &u.ExpiresAt, &u.Expired, &u.EndedByExpiry)
+		Scan(&u.ID, &u.Actor, &u.Root, &u.StorageID, &u.Authority, &u.Target, &u.ExpectedSize, &u.ExpectedSHA, &u.Offset, &u.Chunks, &u.SegmentSize, &u.State, &u.FileID, &u.Revision, &u.EventID, &u.Modified, &u.ExpiresAt, &u.Expired, &u.EndedByExpiry, &u.Submission)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -147,6 +149,13 @@ func (t *Transaction) ExpireUpload(ctx context.Context, id string) (bool, error)
 	return true, t.SaveUpload(ctx, u, &next, "UploadExpired", nil)
 }
 
+// SubmissionUploads finds the open ticket of a form submission, if it has
+// one, and says how many it has had in all.
+func (t *Transaction) SubmissionUploads(ctx context.Context, submission string) (open string, all int, err error) {
+	err = t.Tx.QueryRow(ctx, `SELECT coalesce(max(upload_id::text) FILTER (WHERE state='open'),''),count(*) FROM upload_sessions WHERE submission_id=$1 AND actor_id=$2`, submission, t.Actor).Scan(&open, &all)
+	return open, all, err
+}
+
 func (t *Transaction) SaveUpload(ctx context.Context, old, u *UploadSession, kind string, chunk *UploadChunk) error {
 	p := map[string]any{"namespace_root": u.Root, "storage_id": u.StorageID, "authority_revision": u.Authority, "target": u.Target, "expected_size": u.ExpectedSize, "expected_sha256": u.ExpectedSHA, "committed_offset": u.Offset, "chunk_count": u.Chunks, "state": u.State, "file_id": u.FileID, "revision": u.Revision, "protocol_session_id": t.Scope.SessionID}
 	if u.SegmentSize > 0 {
@@ -157,6 +166,9 @@ func (t *Transaction) SaveUpload(ctx context.Context, old, u *UploadSession, kin
 	}
 	if u.ExpiresAt != nil {
 		p["expires_at_us"] = u.ExpiresAt.UnixMicro()
+	}
+	if u.Submission != "" {
+		p["submission_id"] = u.Submission
 	}
 	if chunk != nil {
 		p["chunk_object_id"] = chunk.ObjectID
@@ -170,7 +182,7 @@ func (t *Transaction) SaveUpload(ctx context.Context, old, u *UploadSession, kin
 	}
 	u.EventID = event
 	if old == nil {
-		_, err = t.Tx.Exec(ctx, `INSERT INTO upload_sessions(tenant_id,partner_id,upload_id,actor_id,namespace_root,authority_revision,target,expected_size,expected_sha256,committed_offset,chunk_count,state,file_id,revision,changed_event_id,storage_id,segment_size,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,nullif($13,'')::uuid,$14,$15,$16,nullif($17::bigint,0),$18)`, t.Scope.Tenant, t.Scope.Partner, u.ID, u.Actor, u.Root, u.Authority, u.Target, u.ExpectedSize, u.ExpectedSHA, u.Offset, u.Chunks, u.State, u.FileID, u.Revision, event, u.StorageID, u.SegmentSize, u.ExpiresAt)
+		_, err = t.Tx.Exec(ctx, `INSERT INTO upload_sessions(tenant_id,partner_id,upload_id,actor_id,namespace_root,authority_revision,target,expected_size,expected_sha256,committed_offset,chunk_count,state,file_id,revision,changed_event_id,storage_id,segment_size,expires_at,submission_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,nullif($13,'')::uuid,$14,$15,$16,nullif($17::bigint,0),$18,nullif($19,'')::uuid)`, t.Scope.Tenant, t.Scope.Partner, u.ID, u.Actor, u.Root, u.Authority, u.Target, u.ExpectedSize, u.ExpectedSHA, u.Offset, u.Chunks, u.State, u.FileID, u.Revision, event, u.StorageID, u.SegmentSize, u.ExpiresAt, u.Submission)
 	} else {
 		var tag pgconn.CommandTag
 		tag, err = t.Tx.Exec(ctx, `UPDATE upload_sessions SET committed_offset=$1,chunk_count=$2,state=$3,file_id=nullif($4,'')::uuid,revision=$5,changed_event_id=$6 WHERE upload_id=$7 AND actor_id=$8 AND revision=$9`, u.Offset, u.Chunks, u.State, u.FileID, u.Revision, event, u.ID, t.Actor, old.Revision)

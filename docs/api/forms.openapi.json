@@ -1821,6 +1821,46 @@
           "replayed"
         ],
         "type": "object"
+      },
+      "SubmissionUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "committed_offset": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "file_sha256": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "max_piece_bytes": {
+            "type": "integer"
+          },
+          "min_piece_bytes": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "file_size",
+          "file_sha256",
+          "committed_offset",
+          "min_piece_bytes",
+          "max_piece_bytes",
+          "expires_at"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1892,6 +1932,111 @@
       }
     },
     "/v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file": {
+      "get": {
+        "operationId": "formFileProgress",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/submission"
+          },
+          {
+            "$ref": "#/components/parameters/secret"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionUpload"
+                }
+              }
+            },
+            "description": "Where to go on, and until when"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Submitter: how many bytes of the file sent in pieces the server holds. Go on from committed_offset; Upload-Offset carries the same number. It is 0 before the first piece, and the whole size once the file is stored"
+      },
+      "patch": {
+        "operationId": "appendFormFile",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/submission"
+          },
+          {
+            "$ref": "#/components/parameters/secret"
+          },
+          {
+            "description": "Where this piece begins: the committed_offset the server last answered",
+            "in": "header",
+            "name": "Upload-Offset",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "SHA-256 of this piece's bytes, 64 lowercase hex digits",
+            "in": "header",
+            "name": "X-Content-SHA256",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionUpload"
+                }
+              }
+            },
+            "description": "The piece is stored; go on from committed_offset"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Submitter: send the next piece of the file as the raw body, with Content-Length, up to max_piece_bytes; every piece but the last holds at least min_piece_bytes. After a broken line ask with GET how far it came and go on from there; sending a piece again that did arrive changes nothing. A submission waits 24 hours for its file"
+      },
       "put": {
         "operationId": "uploadFormFile",
         "parameters": [
@@ -1938,7 +2083,46 @@
           }
         },
         "security": [],
-        "summary": "Submitter: send the exact declared bytes as the raw body with Content-Length equal to the declared size. They are stored in the form's inbox only if their SHA-256 matches, and the form's approved workflow starts on them. A retry returns the same result without a second copy"
+        "summary": "Submitter: send the exact declared bytes as the raw body with Content-Length equal to the declared size. They are stored in the form's inbox only if their SHA-256 matches, and the form's approved workflow starts on them. A retry returns the same result without a second copy. For a large file or an unsteady line, send it in pieces with PATCH instead"
+      }
+    },
+    "/v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file/complete": {
+      "post": {
+        "operationId": "completeFormFile",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/form"
+          },
+          {
+            "$ref": "#/components/parameters/submission"
+          },
+          {
+            "$ref": "#/components/parameters/secret"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormSubmissionResult"
+                }
+              }
+            },
+            "description": "Stored: 'started' when the form's workflow runs already, 'accepted' when it does not yet (intake checks hold the file until its owner releases it, or the workflow could not start). Either way the submitter is done"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [],
+        "summary": "Submitter: end a file sent in pieces, with an empty body. The pieces are put together and stored in the form's inbox only if their size and SHA-256 are the declared ones, and the form's approved workflow starts. A retry returns the same result. If they do not match, the pieces are dropped and the file can be sent again, up to 5 times in all"
       }
     },
     "/v1/shared/{tenant}/{partner}/forms/{form}/view": {

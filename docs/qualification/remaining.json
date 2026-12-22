@@ -1002,7 +1002,8 @@
         "docs/qualification/evidence/F1016-pending-guest-reinvitation.json",
         "docs/qualification/evidence/F1017-browser-reinvite-mail-retry.json",
         "docs/qualification/evidence/F1018-j04-share-download-resume.json",
-        "docs/qualification/evidence/F1054-forms-with-held-files.json"
+        "docs/qualification/evidence/F1054-forms-with-held-files.json",
+        "docs/qualification/evidence/F1060-form-files-in-pieces.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1151,6 +1152,7 @@
         "F992: an approved sign-up's passcode can be emailed to the address the person gave (only the passcode; the person holds the link), gated like an emailed invitation; a failed email revokes the new guest.",
         "F993: file requests, a secure form with no questions whose page sends several chosen files, each as its own submission, with safe resend after a partial failure.",
         "F1054 (migration 193): secure forms work where new files are held for checks, a release starts the promised run, and a form's file and submission are recorded together. Open: files larger than one 90-second request, which need uploads in pieces.",
+        "F1060 (migration 196): a file sent through a form link can go in pieces, continue after a broken line or a closed page, and has 24 hours instead of one.",
         "F994: files can be dropped onto a file request's page; dropped and chosen files replay alike. The proof dispatches the drop in the page rather than dragging from the operating system.",
         "F999: freightctl sync carries out a reported deletion only when a person names it with --delete-remote or --delete-local, checked against the run's view and guarded by the exact remote revision and file or the agreed local bytes. A watcher, a browser view and resumable large transfers remain.",
         "F1001: freightctl sync --every keeps a folder in step until stopped, one report line per run, and every sync holds an operating-system lock on its state file. Event-driven watching, a browser view and resumable large transfers remain; the Windows lock is compiled, not yet run.",

@@ -346,6 +346,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc(formPublicRoutes[0], s.viewForm)
 	m.HandleFunc(formPublicRoutes[1], s.submitForm)
 	m.HandleFunc(formPublicRoutes[2], s.uploadFormFile)
+	for _, route := range formPublicRoutes[3:] {
+		m.HandleFunc(route, s.submissionFile)
+	}
 	for _, pattern := range mfaRoutes {
 		m.HandleFunc(pattern, s.mfa)
 	}

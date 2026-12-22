@@ -1109,6 +1109,13 @@ func (t *Transaction) AcceptedSubmission(ctx context.Context, file string) (form
 	return form, id, err
 }
 
+// SubmissionPatience is how long a submission waits for its file (migration
+// 196 enforces it too).
+const SubmissionPatience = 24 * time.Hour
+
+// FileDue is when the submission stops waiting for its file.
+func (s *Submission) FileDue() time.Time { return s.ReceivedAt.Add(SubmissionPatience) }
+
 // SubmissionAcceptable says whether a submission may still get its file: it
 // has none yet, its form is open and its time to send it is not over.
 func (t *Transaction) SubmissionAcceptable(ctx context.Context, f *Form, sub *Submission) error {
@@ -1119,7 +1126,7 @@ func (t *Transaction) SubmissionAcceptable(ctx context.Context, f *Form, sub *Su
 		return ErrFormClosed
 	}
 	var late bool
-	if err := t.Tx.QueryRow(ctx, `SELECT $1::timestamptz+interval '1 hour'<=clock_timestamp()`, sub.ReceivedAt).Scan(&late); err != nil {
+	if err := t.Tx.QueryRow(ctx, `SELECT $1::timestamptz<=clock_timestamp()`, sub.FileDue()).Scan(&late); err != nil {
 		return err
 	}
 	if late {

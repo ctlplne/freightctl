@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -31,6 +32,9 @@ var formPublicRoutes = []string{
 	"POST /v1/shared/{tenant}/{partner}/forms/{form}/view",
 	"POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions",
 	"PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file",
+	"GET /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file",
+	"PATCH /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file",
+	"POST /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file/complete",
 }
 
 const formSecretHeader = "X-Freightctl-Form-Secret"
@@ -289,6 +293,92 @@ func (s *Server) uploadFormFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, 200, result)
+}
+
+// submissionFile is a submission's file sent in pieces: where to go on, one
+// more piece, and the end. As with the whole file, the form link's secret and
+// the submission's ID together are the sender's authority.
+func (s *Server) submissionFile(w http.ResponseWriter, r *http.Request) {
+	if !smallTurn(w, r, s.formTurns, "form_capacity_busy") {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	scope, err := s.Service.FormScope(r.Context(), r.PathValue("tenant"), r.PathValue("partner"), r.PathValue("form"), r.Header.Get(formSecretHeader))
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	form, submission := r.PathValue("form"), r.PathValue("submission")
+	var progress *custody.SubmissionUpload
+	switch r.Pattern {
+	case formPublicRoutes[3]:
+		progress, err = s.Service.SubmissionProgress(r.Context(), scope, form, submission)
+	case formPublicRoutes[4]:
+		progress, err = s.submissionPiece(w, r, scope, form, submission)
+		if err == nil && progress == nil {
+			return // answered already
+		}
+	case formPublicRoutes[5]:
+		if !noBrowserBody(w, r) {
+			failure(w, store.ErrFormInput)
+			return
+		}
+		if err = s.long(r.Context()); err == nil {
+			var result *workflow.FormSubmissionResult
+			service := &workflow.Service{Custody: s.Service, Processor: s.Checks}
+			if result, err = service.CompleteFormUpload(r.Context(), scope, form, submission); err == nil {
+				respond(w, 200, result)
+				return
+			}
+		}
+	}
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	w.Header().Set("Upload-Offset", strconv.FormatInt(progress.Offset, 10))
+	respond(w, 200, progress)
+}
+
+// submissionPiece takes one piece. Its place is checked before a byte of it
+// is read, and it is received with no lock held, as an account's pieces are.
+func (s *Server) submissionPiece(w http.ResponseWriter, r *http.Request, scope store.Scope, form, submission string) (*custody.SubmissionUpload, error) {
+	offset, ok := headerInt(r, "Upload-Offset")
+	if !ok || r.ContentLength < 1 || r.ContentLength > custody.MaxUploadChunk {
+		return nil, store.ErrFormFile
+	}
+	// The lanes are the submission's own. The form's owner has theirs, and one
+	// sender cannot take another's.
+	release, ok := s.takeLane("submission|" + submission)
+	if !ok {
+		w.Header().Set("Retry-After", "1")
+		fail(w, http.StatusServiceUnavailable, "upload_lanes_busy")
+		return nil, nil
+	}
+	defer release()
+	progress, err := s.Service.SubmissionProgress(r.Context(), scope, form, submission)
+	if err != nil || progress.State != "received" {
+		return progress, err
+	}
+	if offset > progress.Offset {
+		return nil, store.ErrRevision
+	}
+	if offset+r.ContentLength > progress.FileSize || r.ContentLength < progress.MinPiece && offset+r.ContentLength != progress.FileSize {
+		return nil, store.ErrFormFile
+	}
+	body := &sentBody{Reader: http.MaxBytesReader(w, r.Body, r.ContentLength)}
+	piece, err := s.Service.ReceivePiece(r.Context(), scope, r.ContentLength, body)
+	defer piece.Discard()
+	if body.err != nil || err == nil && piece.Size != r.ContentLength {
+		return nil, store.ErrFormFile
+	}
+	if err != nil {
+		return nil, err
+	}
+	if piece.SHA256 != r.Header.Get("X-Content-SHA256") {
+		return nil, custody.ErrIntegrity
+	}
+	return s.Service.AppendSubmission(r.Context(), scope, form, submission, offset, piece)
 }
 
 // mailForm emails a freshly published form's link through the configured

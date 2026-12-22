@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1060](docs/qualification/evidence/F1060-form-files-in-pieces.json)
+lets a large file sent through a form link go in pieces and continue after a
+broken line or a closed page. Its sender has a day instead of an hour.
+
 [F1059](docs/qualification/evidence/F1059-held-files-of-all-accounts.json)
 lets whoever manages intake check and release every account's held files, by
 hand or with `check-worker`, and stops refused files from closing an account

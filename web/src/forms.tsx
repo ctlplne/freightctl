@@ -4,6 +4,7 @@ import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { auditHistorySessionStamp } from "./audit-history-types";
 import { digestFile, operationKey } from "./crypto";
+import { browserStorage, forgetSending, sendInPieces, sendingKey, wholeFormFileBytes } from "./form-upload";
 import { FolderPicker } from "./folder-picker";
 import { asSchedulableWorkflows, type SchedulableWorkflow } from "./schedules-types";
 import { mailDomain, validMailAddress } from "./share-types";
@@ -43,10 +44,11 @@ export const formMessages: Record<string, string> = {
   form_max_bytes_over_server_limit: "A form cannot promise a larger file than this server stores. Choose a smaller largest file, or ask your operator to raise --max-file-bytes.",
   form_workflow_not_approved: "That workflow version is not approved, or it is not yours. Approve it in Workflows first, then check it again here.",
   form_submission_not_found: "That submission does not exist.",
-  form_submission_state: "That step does not fit the submission's state. If its file never arrived within one hour, the submitter must send the form again.",
+  form_submission_state: "That step does not fit the submission's state. If its file never arrived within a day, the submitter must send the form again.",
   form_submission_held: "This file is still held by intake checks. Run its checks and release it in Intake checks; its workflow then starts by itself.",
   form_submission_conflict: "This submission was already sent with different answers or a different file. Start a new submission.",
   form_unavailable: "This form no longer works because its owner's access changed. Ask the person who sent it.",
+  form_line_lost: "The connection has been gone for ten minutes, so sending stopped. What arrived is kept for a day: when you are online again, press Send with the same file and it goes on from there.",
   form_capacity_busy: "The server is busy with other uploads. Wait a few seconds and try again.",
   integrity_mismatch: "The file changed while it was being sent. Choose it again and resend.",
   form_passcode_rejected: "That passcode was not accepted. Check it with the person who sent the link (it was sent separately) and type it again; five wrong passcodes in a row lock the form for 15 minutes.",
@@ -363,6 +365,22 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
   );
 }
 
+// pause waits, or ends at once when the page is left.
+function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const left = () => {
+      clearTimeout(timer);
+      reject(new DOMException("left", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", left);
+      resolve();
+    }, milliseconds);
+    if (signal.aborted) left();
+    else signal.addEventListener("abort", left, { once: true });
+  });
+}
+
 // The submitter's page. It reads the form link from the URL fragment,
 // removes it from the address bar and history, shows the questions, and
 // sends the answers and then the file's exact bytes.
@@ -374,6 +392,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
     [problems, setProblems] = useState<string[]>([]),
     [phase, setPhase] = useState<"" | "hashing" | "sending" | "uploading">(""),
     [hashed, setHashed] = useState(0),
+    [arriving, setArriving] = useState<{ bytes: number; waiting: boolean } | null>(null),
     [current, setCurrent] = useState(0),
     [over, setOver] = useState(false),
     [arrived, setArrived] = useState<FormSubmissionResult[]>([]),
@@ -383,7 +402,8 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
   // One key per exact set of answers and file, so a retry after a lost reply
   // (or after a later file failed) returns the same receipt instead of a
   // second submission.
-  const intents = useRef(new Map<string, string>());
+  // The browser keeps that key for a day, so closing the page does not lose it.
+  const storage = useRef(browserStorage()).current;
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
     history.replaceState(null, "", "/");
@@ -421,7 +441,8 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
     }
     const c = new AbortController();
     active.current = c;
-    const sent: FormSubmissionResult[] = [];
+    const sent: FormSubmissionResult[] = [],
+      meanings: string[] = [];
     setArrived([]);
     try {
       for (const [n, file] of files.entries()) {
@@ -430,18 +451,32 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
         setHashed(0);
         const digest = await digestFile(file, setHashed, c.signal);
         const declared = { file_name: file.name, file_size: file.size, file_sha256: digest };
-        const meaning = JSON.stringify([collected.answers, declared]);
-        let key = intents.current.get(meaning);
-        if (key === undefined) {
-          key = operationKey();
-          intents.current.set(meaning, key);
-        }
+        const meaning = JSON.stringify([fragment.tenant, fragment.partner, fragment.form, collected.answers, declared]);
+        meanings.push(meaning);
+        const key = sendingKey(meaning, storage, Date.now());
         setPhase("sending");
         const receipt: SubmissionReceipt = await api.submitForm(fragment, key, collected.answers, declared, form.extensions, form.passcode_required ? passcode.trim() : undefined);
         setPhase("uploading");
-        sent.push(await api.uploadFormFile(fragment, receipt, file, c.signal));
+        setArriving(null);
+        sent.push(
+          file.size <= wholeFormFileBytes
+            ? await api.uploadFormFile(fragment, receipt, file, c.signal)
+            : await sendInPieces(
+                {
+                  progress: () => api.formFileProgress(fragment, receipt, c.signal),
+                  piece: (offset, data) => api.appendFormFile(fragment, receipt, offset, data, c.signal),
+                  complete: () => api.completeFormFile(fragment, receipt, c.signal),
+                  now: () => Date.now(),
+                  wait: (milliseconds) => pause(milliseconds, c.signal),
+                },
+                file,
+                (sentBytes, waiting) => setArriving({ bytes: sentBytes, waiting }),
+              ),
+        );
         setArrived([...sent]);
       }
+      // Each is stored now; sending the same file another time is a new submission.
+      for (const m of meanings) forgetSending(m, storage, Date.now());
       setDone(sent);
     } catch (e) {
       if (!c.signal.aborted) explain(e);
@@ -571,7 +606,13 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
             )}
             {phase === "hashing" && files[current] && <p role="status">{files.length > 1 ? `File ${current + 1} of ${files.length}, ${files[current]!.name}: checking` : "Checking your file"}: {bytes(hashed)} of {bytes(files[current]!.size)}.</p>}
             {phase === "sending" && <p role="status">{files.length > 1 ? `File ${current + 1} of ${files.length}: sending its details.` : "Sending your answers."}</p>}
-            {phase === "uploading" && <p role="status">{files.length > 1 ? `File ${current + 1} of ${files.length}: sending it.` : "Sending your file."}</p>}
+            {phase === "uploading" && (
+              <p role="status">
+                {files.length > 1 ? `File ${current + 1} of ${files.length}: sending it.` : "Sending your file."}
+                {arriving && files[current] && ` ${bytes(arriving.bytes)} of ${bytes(files[current]!.size)} arrived.`}
+                {arriving?.waiting && " The connection is interrupted. What arrived is safe, and it goes on by itself once you are online again."}
+              </p>
+            )}
             {phase === "" && error && arrived.length > 0 && arrived.length < files.length && (
               <p role="status">{arrived.length} of {files.length} files arrived: {arrived.map((r) => r.file_name).join(", ")}. Send again with the same files: those already sent are recognized and not stored twice.</p>
             )}
