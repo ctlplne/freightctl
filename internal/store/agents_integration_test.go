@@ -94,7 +94,14 @@ func TestAgentEnrollmentClaimHeartbeatRotateRevoke(t *testing.T) {
 		t.Fatal("proposed the current credential", err)
 	}
 	next := secure.Digest([]byte("synthetic-agent-credential-two"))
-	for i := 1; i <= 2; i++ {
+	// The host's clock may run ahead of the database's.
+	ahead := agentReport(next)
+	ahead.StartedAt = time.Now().Add(time.Hour)
+	early, err := f.db.AgentHeartbeat(f.ctx, agent, ahead)
+	if err != nil || early.Presence.StartedAt.After(time.Now().Add(time.Minute)) || early.Presence.StartedAt.After(early.Presence.ReportedAt) {
+		t.Fatal("an agent whose clock is ahead", early, err)
+	}
+	for i := 2; i <= 3; i++ {
 		seen, err := f.db.AgentHeartbeat(f.ctx, agent, agentReport(next))
 		if err != nil {
 			t.Fatal(err)

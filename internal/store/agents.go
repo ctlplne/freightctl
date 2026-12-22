@@ -540,8 +540,10 @@ func (s *Store) AgentHeartbeat(ctx context.Context, scope Scope, report AgentRep
 	if r.NextCredentialHash != "" {
 		next = &r.NextCredentialHash
 	}
+	// An agent that says it began in the future runs on a host whose clock is
+	// ahead. That is no reason to call it absent, so the database's time stands.
 	if _, err = t.Tx.Exec(ctx, `INSERT INTO agent_presence AS p(tenant_id,partner_id,agent_id,sequence,version,platform,interval_seconds,running_jobs,next_credential_hash,last_error,started_at,reported_at)
-VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,clock_timestamp())
+VALUES($1,$2,$3,1,$4,$5,$6,$7,$8,$9,LEAST($10::timestamptz,clock_timestamp()),clock_timestamp())
 ON CONFLICT(tenant_id,partner_id,agent_id) DO UPDATE SET sequence=p.sequence+1,version=EXCLUDED.version,platform=EXCLUDED.platform,interval_seconds=EXCLUDED.interval_seconds,
 running_jobs=EXCLUDED.running_jobs,next_credential_hash=EXCLUDED.next_credential_hash,last_error=EXCLUDED.last_error,started_at=EXCLUDED.started_at,reported_at=clock_timestamp()`,
 		t.Scope.Tenant, t.Scope.Partner, t.Actor, r.Version, r.Platform, r.IntervalSeconds, r.RunningJobs, next, r.LastError, r.StartedAt); err != nil {

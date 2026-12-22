@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1062](docs/qualification/evidence/F1062-agent-clock-and-linux-tests.json)
+lets an agent check in although its host's clock is ahead (D229), and repairs
+three tests for GitHub's Linux hosts.
+
 [F1061](docs/qualification/evidence/F1061-retention-sees-every-check.json)
 repairs retention, which F1059 had broken before it was pushed (D228).
 

@@ -312,7 +312,9 @@ func TestFTPSWaitsWithAClientForABusyFolder(t *testing.T) {
 	}
 	time.AfterFunc(5*time.Second, func() { _ = other.Tx.Rollback(f.f.ctx) })
 	began := time.Now()
-	f.curl(t, "--upload-file", input, f.url+"/patience.txt")
+	// Some builds of curl count the data connection's TLS handshake, which
+	// waits for the folders too, against their patience to connect.
+	f.curl(t, "--connect-timeout", "12", "--upload-file", input, f.url+"/patience.txt")
 	if took := time.Since(began); took < 4*time.Second {
 		t.Fatal("the upload did not wait for the folders", took)
 	}

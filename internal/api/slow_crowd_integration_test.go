@@ -19,6 +19,19 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
+// narrowListener gives each connection a small buffer to send from. Linux
+// lets it grow to megabytes otherwise, so that a whole page fits in and the
+// server never notices that nobody reads it.
+type narrowListener struct{ net.Listener }
+
+func (l narrowListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		err = c.(*net.TCPConn).SetWriteBuffer(16 << 10)
+	}
+	return c, err
+}
+
 // crowdServer is the ordinary server with its own limit, plus a client whose
 // connections take in very little at a time, so an answer nobody reads soon
 // stops the server's writing.
@@ -26,7 +39,9 @@ func crowdServer(t *testing.T, service *custody.Service, o Options) (*Server, *h
 	t.Helper()
 	o.BrowserSessionLifetime = time.Minute
 	s, handler := newServer(service, nil, o)
-	server := httptest.NewTLSServer(handler)
+	server := httptest.NewUnstartedServer(handler)
+	server.Listener = narrowListener{server.Listener}
+	server.StartTLS()
 	t.Cleanup(server.Close)
 	narrow := server.Client().Transport.(*http.Transport).Clone()
 	narrow.DisableKeepAlives = true

@@ -3669,6 +3669,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1061-retention-sees-every-check.json"
       ]
+    },
+    {
+      "id": "D229",
+      "severity": "Availability of a remote agent whose host's clock is ahead",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "86ec662b",
+      "journey": "TestAgentEnrollmentClaimHeartbeatRotateRevoke",
+      "title": "An agent with a fast clock could not check in",
+      "first_failure": "Its reports were refused until as much time had passed as its clock was ahead.",
+      "cause": "The start time an agent reports was compared with the database's clock.",
+      "resolution": "The earlier of both is recorded.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1062-agent-clock-and-linux-tests.json"
+      ]
     }
   ]
 }

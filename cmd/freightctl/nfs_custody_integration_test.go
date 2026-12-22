@@ -139,6 +139,18 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	if deleg, _ := docker("exec", client, "cat", "/sys/module/nfsv4/parameters/directory_delegations"); deleg == "Y" {
 		version = "4.0"
 		t.Log("client kernel requests directory delegations, which NFS-Ganesha 6.5 rejects as an illegal operation; using NFSv4.0")
+	} else {
+		// Not every such kernel has that setting, so the mount itself is asked:
+		// a few looks at one directory are enough to see the error.
+		mount("/mnt/probe", "vers=4.2,soft,proto=tcp,timeo=50,retrans=2")
+		out, err := docker("exec", "-u", "10001:10001", client, "sh", "-c", "for i in 1 2 3 4 5 6 7 8; do stat /mnt/probe && ls -la /mnt/probe || exit 1; done")
+		if err != nil && strings.Contains(strings.ToLower(out), "remote i/o error") {
+			version = "4.0"
+			t.Log("NFSv4.2 between this kernel and NFS-Ganesha 6.5 answers lookups with", out, "; using NFSv4.0")
+		} else if err != nil {
+			t.Fatal("look at the NFSv4.2 mount", err, out)
+		}
+		must("exec", client, "umount", "/mnt/probe")
 	}
 	if os.Getenv("FREIGHTCTL_NFS_VERSION") == "3" {
 		// NFSv3: the export path itself, the mount service found through
