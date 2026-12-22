@@ -159,12 +159,15 @@ room with your desk written on it. Work on it begins when it is let out.
   the CLI: `held`, `running`, `passed`, `rejected` or `failed`.
 - The form's owner runs the checks and releases the file, in **Intake
   checks**, with `check-run` and `check-release`, or over HTTPS. Their account
-  needs `check_run` and `check_release` for that. The release puts the file
-  in the inbox and starts the form's workflow by itself, once.
+  needs `check_run` and `check_release` for that. An account that manages
+  intake can do it for them, and so can a
+  [worker that does it by itself](intake.md#files-of-other-accounts-and-checks-that-run-by-themselves).
+  The release puts the file in the inbox and starts the form's workflow by
+  itself, once, whoever released it.
 - **Start workflow** and `form-start` refuse a file that is still held
   (`form_submission_held`). A file its checks refused never starts.
-- Held and refused files count toward the owner's 128 unreleased checks, as
-  any others do.
+- Files that wait for their check or release count toward the owner's 10,000
+  (`--max-waiting-checks`), as any others do. Refused ones do not.
 
 ## File requests: a form with no questions
 

@@ -134,7 +134,17 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
-		result, err = s.Checks.List(r.Context(), scope, r.URL.Query().Get("after"), limit)
+		list := s.Checks.List
+		switch r.URL.Query().Get("accounts") {
+		case "":
+		case "all":
+			list = s.Checks.ListAll
+		default:
+			err = checks.ErrInput
+		}
+		if err == nil {
+			result, err = list(r.Context(), scope, r.URL.Query().Get("after"), limit)
+		}
 	case "GET /v1/tenants/{tenant}/partners/{partner}/intake-policy":
 		result, err = s.Checks.Policy(r.Context(), scope)
 	case "POST /v1/tenants/{tenant}/partners/{partner}/intake-policy":

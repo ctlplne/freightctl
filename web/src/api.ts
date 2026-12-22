@@ -1313,9 +1313,9 @@ export class Api {
       asUploadResult,
     );
   }
-  checks(after = "", signal?: AbortSignal) {
+  checks(after = "", all = false, signal?: AbortSignal) {
     return this.request(
-      `${this.prefix}/checks?${new URLSearchParams({ limit: "50", after })}`,
+      `${this.prefix}/checks?${new URLSearchParams({ limit: "50", after, ...(all ? { accounts: "all" } : {}) })}`,
       signal ? { signal } : {},
       asCheckPage,
     );

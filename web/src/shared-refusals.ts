@@ -55,6 +55,8 @@ export const sharedRefusalMessages: Record<string, string> = {
     "The server’s disk is full. Nothing past the last confirmed position was kept. Ask an administrator to free space or add storage, then resume.",
   database_storage_full:
     "The server’s database is full, so nothing was saved. Ask an administrator to free space or add storage, then try again.",
+  storage_check_too_long:
+    "This storage holds too much to be checked within one web request. An administrator can run the reconcile command on the server, which may take as long as it needs.",
   storage_quota_reached:
     "The server’s storage quota is full. Saved progress remains; an administrator must restore capacity.",
 };

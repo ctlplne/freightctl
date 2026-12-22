@@ -309,6 +309,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     [uploadAfter, setUploadAfter] = useState("");
   const [checks, setChecks] = useState<CheckPage>({ checks: [] }),
     [checkAfter, setCheckAfter] = useState(""),
+    [allChecks, setAllChecks] = useState(false),
     [view, setView] = useState<CheckView | null>(null);
   const [releaseError, setReleaseError] = useState(""),
     [releaseBlocked, setReleaseBlocked] = useState(false);
@@ -373,6 +374,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     setFileAfter("");
     setUploadAfter("");
     setCheckAfter("");
+    setAllChecks(false);
   };
   const reportError = (e: unknown) => {
     if (aborted(e)) return;
@@ -478,7 +480,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
       (allowed("write") || allowed("check_run") || allowed("check_release"))
     )
       api
-        .checks(checkAfter, c.signal)
+        .checks(checkAfter, allChecks, c.signal)
         .then((v) => {
           if (!c.signal.aborted && generation === epoch.current) setChecks(v);
         })
@@ -498,6 +500,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
     fileAfter,
     uploadAfter,
     checkAfter,
+    allChecks,
     refresh,
     view?.check.file_id,
   ]);
@@ -2431,7 +2434,24 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 <section className="panel">
                   <div className="panel-heading">
                     <h2>Held revisions and results</h2>
-                    <span className="help">Private to this account</span>
+                    {allowed("intake_manage") &&
+                    session.identity.root_policy_digest ===
+                      digestBytes(new TextEncoder().encode("/")) ? (
+                      <label className="check-scope">
+                        <input
+                          type="checkbox"
+                          checked={allChecks}
+                          onChange={(e) => {
+                            setAllChecks(e.target.checked);
+                            setCheckAfter("");
+                          }}
+                          disabled={acting}
+                        />{" "}
+                        Files of all accounts
+                      </label>
+                    ) : (
+                      <span className="help">Private to this account</span>
+                    )}
                   </div>
                   <div className="table-scroll">
                     <table>
@@ -2439,6 +2459,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                       <thead>
                         <tr>
                           <th scope="col">File</th>
+                          {allChecks && <th scope="col">Account</th>}
                           <th scope="col">State</th>
                           <th scope="col">Result</th>
                           <th scope="col">Action</th>
@@ -2448,6 +2469,15 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                         {checks.checks.map((c) => (
                           <tr key={c.file_id}>
                             <td>{c.path || <code>{c.file_id}</code>}</td>
+                            {allChecks && (
+                              <td>
+                                {c.account_id === session.identity.actor_id ? (
+                                  "This account"
+                                ) : (
+                                  <code>{c.account_id}</code>
+                                )}
+                              </td>
+                            )}
                             <td>
                               <Badge state={c.state} />
                             </td>
@@ -2468,8 +2498,9 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                   </div>
                   {checks.checks.length === 0 && (
                     <p className="empty">
-                      No controlled intake revisions are visible to this
-                      account.
+                      {allChecks
+                        ? "No account of this workspace has a held file."
+                        : "No controlled intake revisions are visible to this account."}
                     </p>
                   )}
                   <Pagination
@@ -2501,11 +2532,25 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                         this revision before further action.
                       </p>
                     )}
+                    {view.accountID && (
+                      <p className="help">
+                        This file belongs to another account. What you do here
+                        is recorded under both names, and the file stays theirs.
+                      </p>
+                    )}
                     <dl className="facts">
                       <dt>File revision</dt>
                       <dd>
                         <code>{view.check.file_id}</code>
                       </dd>
+                      {view.accountID && (
+                        <>
+                          <dt>Received by account</dt>
+                          <dd>
+                            <code>{view.accountID}</code>
+                          </dd>
+                        </>
+                      )}
                       <dt>Source SHA-256</dt>
                       <dd>
                         <code>{view.check.source_sha256}</code>
@@ -2549,6 +2594,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                           </p>
                         ) : (
                           view.current &&
+                          !view.accountID &&
                           view.check.state === "held" &&
                           view.check.attempts === 0 &&
                           allowed("write") && (

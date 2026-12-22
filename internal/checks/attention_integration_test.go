@@ -3,7 +3,7 @@
 package checks
 
 import (
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +14,7 @@ import (
 
 // Held and rejected intake files are real check rows here, produced by the
 // same policy, custody and check runner as production, not inserted rows.
-func TestAttentionListsHeldAndRejectedIntakeFilesForTheirOwnerOnly(t *testing.T) {
+func TestAttentionListsHeldAndRejectedIntakeFiles(t *testing.T) {
 	f := setup(t)
 	s, _, held := policyAndFile(t, f, goodCSV, true)
 	accept := func(key, text string) *store.File {
@@ -68,28 +68,31 @@ func TestAttentionListsHeldAndRejectedIntakeFilesForTheirOwnerOnly(t *testing.T)
 	}
 
 	// Another account in the same partner sees its own (empty) list, never
-	// this account's held files.
-	token := filepath.Join(t.TempDir(), "other.token")
-	if err = secure.WriteToken(token); err != nil {
-		t.Fatal(err)
-	}
-	if err = store.Provision(f.ctx, f.adminPath, f.scope.Tenant, f.scope.Partner, token); err != nil {
-		t.Fatal(err)
-	}
-	secret, err := secure.ReadSecret(token, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := f.scope
-	other.TokenHash = secure.Digest(secret.Bytes)
-	secret.Close()
-	b, err := f.wf.Custody.DB.Attention(f.ctx, other, 24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range b.Sections {
-		if s.Kind == "held_files" && (!s.Visible || len(s.Items) != 0) {
-			t.Fatalf("other account saw held files: %+v", s)
+	// this account's held files. One that manages intake sees what still
+	// waits for a check, and not what this account's checks refused.
+	for who, test := range map[string]struct {
+		scope store.Scope
+		want  []string
+	}{
+		"a checker":             {colleague(t, f, "/", "read", "write", "check_run", "check_release"), nil},
+		"a manager in a folder": {colleague(t, f, "/other", "read", "write", "intake_manage", "check_run"), nil},
+		"who manages intake":    {colleague(t, f, "/", "read", "intake_manage", "check_run"), []string{held.ID}},
+	} {
+		b, err := f.wf.Custody.DB.Attention(f.ctx, test.scope, 24*time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range b.Sections {
+			if s.Kind != "held_files" {
+				continue
+			}
+			var got []string
+			for _, item := range s.Items {
+				got = append(got, item.ResourceID)
+			}
+			if !s.Visible || !slices.Equal(got, test.want) {
+				t.Errorf("%s was shown %+v, want %v", who, s, test.want)
+			}
 		}
 	}
 }

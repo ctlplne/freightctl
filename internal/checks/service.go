@@ -25,6 +25,8 @@ type View struct {
 	Current      bool                 `json:"current"`
 	Signature    *store.FileSignature `json:"signature,omitempty"`
 	Requirements *Requirements        `json:"requirements,omitempty"`
+	// AccountID is whose file it is, when that is not the caller's own.
+	AccountID string `json:"account_id,omitempty"`
 }
 
 type Requirements struct {
@@ -38,6 +40,8 @@ type Summary struct {
 	Revision int64  `json:"revision"`
 	Code     string `json:"code"`
 	Path     string `json:"path,omitempty"`
+	// AccountID is whose file it is, in a list of all accounts.
+	AccountID string `json:"account_id,omitempty"`
 }
 type Page struct {
 	Checks []Summary `json:"checks"`
@@ -45,6 +49,15 @@ type Page struct {
 }
 
 func (s *Service) List(ctx context.Context, scope store.Scope, after string, limit int) (*Page, error) {
+	return s.list(ctx, scope, after, limit, false)
+}
+
+// ListAll lists the held files of every account, for one that manages intake.
+func (s *Service) ListAll(ctx context.Context, scope store.Scope, after string, limit int) (*Page, error) {
+	return s.list(ctx, scope, after, limit, true)
+}
+
+func (s *Service) list(ctx context.Context, scope store.Scope, after string, limit int, all bool) (*Page, error) {
 	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 {
 		return nil, ErrInput
 	}
@@ -56,14 +69,17 @@ func (s *Service) List(ctx context.Context, scope store.Scope, after string, lim
 	if !t.Has("write") && !t.Has("check_run") && !t.Has("check_release") {
 		return nil, store.ErrForbidden
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT file_id::text,state,revision,code,CASE WHEN binding->>'authority_revision'=$1 THEN coalesce(binding->'target'->>'path','') ELSE '' END FROM file_checks WHERE actor_id=$2 AND binding->>'namespace_root'=$3 AND ($4='' OR file_id>nullif($4,'')::uuid) ORDER BY file_id LIMIT $5`, fmt.Sprint(t.AuthorityRevision), t.Actor, t.Root, after, limit+1)
+	if all && !t.ActsOnChecks() {
+		return nil, store.ErrForbidden
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT file_id::text,state,revision,code,CASE WHEN $6 OR binding->>'authority_revision'=$1 THEN coalesce(binding->'target'->>'path','') ELSE '' END,CASE WHEN $6 THEN actor_id::text ELSE '' END FROM file_checks WHERE ($6 OR actor_id=$2 AND binding->>'namespace_root'=$3) AND ($4='' OR file_id>nullif($4,'')::uuid) ORDER BY file_id LIMIT $5`, fmt.Sprint(t.AuthorityRevision), t.Actor, t.Root, after, limit+1, all)
 	if err != nil {
 		return nil, err
 	}
 	page := &Page{Checks: make([]Summary, 0)}
 	for rows.Next() {
 		var item Summary
-		if err = rows.Scan(&item.FileID, &item.State, &item.Revision, &item.Code, &item.Path); err != nil {
+		if err = rows.Scan(&item.FileID, &item.State, &item.Revision, &item.Code, &item.Path, &item.AccountID); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -296,6 +312,16 @@ func (s *Service) current(ctx context.Context, t *store.Transaction, c *store.Fi
 	return b, p, nil
 }
 func (s *Service) Get(ctx context.Context, scope store.Scope, id string) (*View, error) {
+	view, err := s.get(ctx, scope, id)
+	if forOwner, _, ok := s.operate(ctx, scope, id, "", err); ok {
+		if view, err = s.get(ctx, forOwner, id); err == nil {
+			view.AccountID = forOwner.CheckOwner
+		}
+	}
+	return view, err
+}
+
+func (s *Service) get(ctx context.Context, scope store.Scope, id string) (*View, error) {
 	t, err := s.begin(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -448,7 +474,15 @@ func (s *Service) check(ctx context.Context, scope store.Scope, a *Attempt) erro
 // Run's durable response selects an attempt, not a clean verdict. Get reports
 // its current state. Replaying a key returns that same attempt without parsing.
 func (s *Service) Run(ctx context.Context, scope store.Scope, id, key string) (*Result, error) {
-	return s.run(ctx, scope, id, key, nil)
+	return s.runFor(ctx, scope, id, key, nil)
+}
+
+func (s *Service) runFor(ctx context.Context, scope store.Scope, id, key string, recovery *RecoveryDecision) (*Result, error) {
+	result, err := s.run(ctx, scope, id, key, recovery)
+	if forOwner, ownKey, ok := s.operate(ctx, scope, id, key, err); ok {
+		return s.run(ctx, forOwner, id, ownKey, recovery)
+	}
+	return result, err
 }
 func (s *Service) run(ctx context.Context, scope store.Scope, id, key string, recovery *RecoveryDecision) (*Result, error) {
 	if !keyPattern.MatchString(key) || !store.ValidID(id) {
@@ -623,6 +657,10 @@ func (s *Service) run(ctx context.Context, scope store.Scope, id, key string, re
 // the form's owner sees a submission that did not start and may start it.
 func (s *Service) Release(ctx context.Context, scope store.Scope, id, key string, d ReleaseDecision) (*Result, error) {
 	result, err := s.release(ctx, scope, id, key, d)
+	if forOwner, ownKey, ok := s.operate(ctx, scope, id, key, err); ok {
+		scope = forOwner
+		result, err = s.release(ctx, scope, id, ownKey, d)
+	}
 	if err == nil {
 		_ = (&workflow.Service{Custody: s.Custody, Processor: s}).StartReleasedSubmission(ctx, scope, id)
 	}

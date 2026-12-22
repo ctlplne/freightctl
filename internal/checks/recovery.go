@@ -65,5 +65,5 @@ func (s *Service) Recover(ctx context.Context, scope store.Scope, id, key string
 	if err != nil {
 		return nil, err
 	}
-	return s.run(ctx, scope, id, key, &d)
+	return s.runFor(ctx, scope, id, key, &d)
 }

@@ -4,7 +4,8 @@
 // profiles: somebody with only the form link sends two files, one of them
 // broken, and is told they arrived; the form's owner sees both held, runs
 // their checks and releases the good one, whose workflow then starts by
-// itself, while the broken one says why it never will.
+// itself, while the broken one says why it never will. Then somebody who
+// manages intake, and does not own the form, does the same for a third file.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -19,7 +20,7 @@ const origin = new URL(config.origin);
 assert.equal(origin.origin, config.origin);
 assert.equal(origin.protocol, "https:");
 assert.equal(origin.hostname, "127.0.0.1");
-for (const file of [config.owner_credential, config.link_file]) {
+for (const file of [config.owner_credential, config.keeper_credential, config.link_file]) {
   const info = await lstat(file);
   assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 && file.startsWith(config.private + "/"));
 }
@@ -78,14 +79,18 @@ try {
   await accessible(submitter, "receipts for held files");
 
   summary.phase = "owner-sees-held";
-  const owner = await (await isolated(browser)).newPage();
-  await owner.goto(origin.origin + "/");
-  const login = owner.locator("form");
-  await login.getByLabel("Tenant ID").fill(config.tenant);
-  await login.getByLabel("Partner ID").fill(config.partner);
-  await login.getByLabel("Account credential file").setInputFiles(config.owner_credential);
-  await login.getByRole("button", { name: "Connect" }).click();
-  await owner.getByRole("heading", { name: "Files", exact: true }).waitFor();
+  async function signIn(credential) {
+    const page = await (await isolated(browser)).newPage();
+    await page.goto(origin.origin + "/");
+    const login = page.locator("form");
+    await login.getByLabel("Tenant ID").fill(config.tenant);
+    await login.getByLabel("Partner ID").fill(config.partner);
+    await login.getByLabel("Account credential file").setInputFiles(credential);
+    await login.getByRole("button", { name: "Connect" }).click();
+    await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+    return page;
+  }
+  const owner = await signIn(config.owner_credential);
   const panel = owner.getByRole("region", { name: "Secure forms" });
   const rows = panel.getByRole("table", { name: "Form submissions" });
   // The status the owner reads for one submission, found by its file name.
@@ -140,6 +145,33 @@ try {
   summary.started_by_release = true;
   await row("broken.csv").getByText("Its workflow will not start.", { exact: false }).waitFor();
   await accessible(owner, "owner after the release");
+
+  summary.phase = "keeper-sees-everybody";
+  await submitter.goto("about:blank");
+  await submitter.goto(link);
+  await fill.getByLabel(/^Files \(/).setInputFiles([config.later]);
+  await fill.getByRole("button", { name: "Send" }).click();
+  await submitter.getByRole("region", { name: "Your submission receipt" }).getByText("Its review has not started yet", { exact: false }).waitFor();
+  const keeper = await signIn(config.keeper_credential);
+  await keeper.getByRole("button", { name: "Intake checks", exact: true }).click();
+  await keeper.getByText("No controlled intake revisions are visible to this account.").waitFor();
+  await keeper.getByLabel("Files of all accounts").check();
+  const theirs = keeper.getByRole("row").filter({ hasText: "later.csv" });
+  await theirs.getByText(config.owner_id, { exact: true }).waitFor();
+  await theirs.getByRole("button", { name: "Inspect check", exact: true }).click();
+  await keeper.getByText("This file belongs to another account.", { exact: false }).waitFor();
+  await keeper.getByRole("button", { name: "Run required checks", exact: true }).click();
+  await keeper.getByText("Validation passed. These bytes remain held until you approve release.", { exact: true }).waitFor();
+  await accessible(keeper, "checks of all accounts");
+  await keeper.getByRole("button", { name: "Review release", exact: true }).click();
+  const [done] = await Promise.all([
+    keeper.waitForResponse((r) => r.url().endsWith("/release") && r.request().method() === "POST"),
+    keeper.getByRole("dialog").getByRole("button", { name: "Release file", exact: true }).click(),
+  ]);
+  assert.equal(done.status(), 200);
+  await openSubmissions();
+  await row("later.csv").getByText("Workflow started", { exact: true }).waitFor();
+  summary.told.push("keeper:released");
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

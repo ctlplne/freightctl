@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/vpath"
@@ -95,16 +96,39 @@ func (t *Transaction) ConfigureIntakeFile(ctx context.Context, f *File) error {
 	return t.configurePolicyFile(ctx, f, p)
 }
 
+// DefaultWaitingChecks is how many files of one account may wait for their
+// check or release at once, unless the operator says otherwise.
+const (
+	DefaultWaitingChecks = 10_000
+	MaxWaitingChecks     = 1_000_000
+)
+
+var waitingChecks = DefaultWaitingChecks
+
+// SetWaitingChecks chooses that ceiling for this process. It is called once,
+// before any store is opened.
+func SetWaitingChecks(n int) error {
+	if n < 1 || n > MaxWaitingChecks {
+		return fmt.Errorf("the ceiling for waiting checks must be between 1 and %d", MaxWaitingChecks)
+	}
+	waitingChecks = n
+	return nil
+}
+
 func (t *Transaction) configurePolicyFile(ctx context.Context, f *File, p *Configuration) error {
 	var err error
 	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, t.Scope.Tenant+":"+t.Scope.Partner+":"+t.Actor+":check-admission"); err != nil {
 		return err
 	}
-	var count int
-	if err = t.Tx.QueryRow(ctx, `SELECT count(*) FROM file_checks WHERE actor_id=$1 AND state<>'released'`, t.Actor).Scan(&count); err != nil {
+	// Rejected files and files whose attempts are used up wait for nobody,
+	// and neither does one whose policy was replaced, since it can never be
+	// released. Counting them would close the account for good in the end.
+	var waiting int
+	if err = t.Tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM file_checks c WHERE c.actor_id=$1 AND (c.state IN ('held','running','passed') OR c.state='failed' AND c.attempts<3)
+		AND EXISTS(SELECT 1 FROM intake_policies p WHERE (p.tenant_id,p.partner_id,p.policy_id,p.version)=(c.tenant_id,c.partner_id,c.policy_id,c.policy_version) AND p.state IN ('active','output_active')) LIMIT $2) w`, t.Actor, waitingChecks).Scan(&waiting); err != nil {
 		return err
 	}
-	if count >= 128 {
+	if waiting >= waitingChecks {
 		return ErrLimit
 	}
 	f.Policy, err = IntakeFilePolicy(p)

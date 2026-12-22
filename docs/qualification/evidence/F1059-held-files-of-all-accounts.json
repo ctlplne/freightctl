@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "F1059",
+  "observed_at": "2026-12-23",
+  "base_candidate": "bf325ac9",
+  "qualification_claim": false,
+  "scope": "D227 and the open point found with F1054: held files needed the receiving account itself, by hand, each time, and an account stopped accepting files for good after 128 that were never released.",
+  "first_failures": [
+    "File 129 of an account was refused although nothing was waiting: rejected files counted for ever.",
+    "An account that may only upload could never get a file through a workspace that checks files, because only the receiving account could see, run or release its check.",
+    "A form's run was created but its submission was not marked as started when an operator released the file: the guard of migration 193 wants an event's exact keys. Migration 195 restates it and allows operated_by beside them.",
+    "Two older tests failed as they should: they say that not even an account with every grant sees another account's checks. That rule changed on purpose for intake_manage at the root folder; both now say it for every account without that grant.",
+    "The browser had no words for storage_check_too_long (F1055); the web test in CI found it."
+  ],
+  "contract": "An account with intake_manage and the whole workspace as its folder sees the held files of every account, and with check_run or check_release works on them. It signs in as itself and then takes the owner's place, so everything that guards an owner's check guards this too, and a file whose owner is revoked, expired or changed cannot be released. Events keep the owner as actor and name the other as operated_by. PostgreSQL lets an operator read those rows and still lets nobody but the owner's place change them (migration 195). check-worker does it without a person, and releases only with --release-passed. At most 10,000 files of an account may wait (--max-waiting-checks); refused ones do not count.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; Chromium-family browser 159 with Playwright. No inference, no scanner.",
+    "tests": "TestWhoManagesIntakeChecksEverybodysFiles, TestPostgreSQLKeepsChecksWithTheirOwner, TestAWorkerChecksWhatWaits, TestOnlyWaitingFilesCountAgainstTheCeiling, TestAnOperatorsReleaseStartsTheFormsRun, TestAttentionListsHeldAndRejectedIntakeFiles.",
+    "native_process": "TestCheckWorkerProcessGetsAnUploadersFilesThrough: the built program checks and releases in the background for an account that may only upload; a broken file never appears; it ends with an error once its account is revoked.",
+    "browser": "TestFormChecksNativeBrowser: somebody who manages intake switches on Files of all accounts, sees whose file it is, checks and releases it, and the form's workflow starts; four accessibility checks.",
+    "red": "Twelve break checks, all noticed, none editing the shared tree; one needed a direct test of the owner's place first.",
+    "suites": "The check suite, the form, attention and browser journeys over HTTPS, the worker as a process, and the migration tests of the store. Failures: the stock XLSX sources and a GitHub Linux host are missing here.",
+    "logs": {
+      "suites": {
+        "sha256": "3121a90ca2a4bdbfb6261f7f7b4173b78689853728d1b6079b2aa2f4fd747138",
+        "bytes": 24974
+      },
+      "reds": {
+        "sha256": "35e54934e012a371855c9e13c0ded697b5efbd01012cbbcc58d2d640fe818e34",
+        "bytes": 2004
+      }
+    }
+  },
+  "authority_change": "Accounts that already hold intake_manage with the whole workspace as their folder gain this with the upgrade. docs/intake.md asks administrators to review who holds it.",
+  "limits": "Attaching a detached signature stays with the owner. The browser shows the other account by its ID, because labels are private to whoever manages accounts. Rejected files stay in storage until retention removes them. A real malware scanner was not run."
+}

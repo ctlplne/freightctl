@@ -81,17 +81,40 @@ A `passed` file remains unavailable. Review it and run `check-release --file-id 
 
 Use the actual hashes and current revision from `check-status`. Release needs `read`, `write` and `check_release`. It rechecks authority, target/parent revisions, current policy, storage identity and the actual bytes. The release transition, minimal release proof, optional namespace publication and original command receipt commit in one transaction. A failed receipt rolls the entire release back. It creates no delivery or external acknowledgment, and no workflow run except the one a [secure form](forms.md#where-new-files-are-held-for-checks) promised for a file that came through it; that run starts right after the release, which stands even if the run cannot start. Ordinary workflow review/approval and delivery still follow for every other file.
 
-Check bindings and reports are actor private. A released path can be read by another normally authorized partner identity; the shared release proof contains only the minimum file/policy/result identifiers needed for that gate. It exposes no private intake target, authority snapshot or cell data. Changing or revoking the selected policy makes its controlled revisions unavailable, including through an open SFTP/HTTP reader's next bounded read. It cannot retract bytes a recipient already received. Plan policy transitions with current transfers and retained held revisions in view; automated policy rebind and delegated review remain open.
+Check bindings and reports are private to the account that received the file and to [whoever manages intake](#files-of-other-accounts-and-checks-that-run-by-themselves). A released path can be read by another normally authorized partner identity; the shared release proof contains only the minimum file/policy/result identifiers needed for that gate. It exposes no private intake target, authority snapshot or cell data. Changing or revoking the selected policy makes its controlled revisions unavailable, including through an open SFTP/HTTP reader's next bounded read. It cannot retract bytes a recipient already received. Plan policy transitions with current transfers and retained held revisions in view; automated policy rebind and delegated review remain open.
+
+## Files of other accounts, and checks that run by themselves
+
+Think of the goods-in desk of a warehouse. Whoever writes the inspection rules may also inspect any parcel, whoever's name is on it. An account with `intake_manage` and the whole workspace (`/`) as its folder may do that here for every account of the workspace:
+
+- `check-list --all-accounts` (HTTPS `GET .../checks?accounts=all`, in the browser **Files of all accounts**) lists every held file with the `account_id` that received it.
+- `check-status`, `check-run`, `check-recover` and `check-release` work on those files too, with the grants they always need: `read` and `check_run`, or `read`, `write` and `check_release`.
+
+So a partner's account needs no more than `write` to send files in. It needs none of the checking grants.
+
+A check stays with the account that received the file. When somebody else runs or releases it, freightctl acts in the owner's place, like a deputy who signs "for" somebody. The file appears in the owner's name, and a [form](forms.md#where-new-files-are-held-for-checks) keeps its promise to start its workflow. Each event names the owner as `actor_id` and the one who did it as `operated_by`. If the owner's account was revoked, expired or changed since the file arrived, nobody can release the file; send it again. Attaching a detached signature stays with the owner.
+
+`check-worker` does the checking without a person:
+
+```sh
+freightctl check-worker --tenant TENANT --partner PARTNER --token-file .private/checker.token --storage /var/lib/freightctl/custody
+```
+
+It goes through all held files, the longest waiting first, runs their required checks and looks again every five seconds (`--poll`). `--once` makes one pass and prints what it did. A check that could not finish is tried again after five minutes, then after ten; three attempts are the end. A file that still needs something, such as a signature, is left alone for ten minutes and holds up no other. Several workers may run side by side. The database lets only one of them have a file, and no more than two checks run at once.
+
+A passed file still waits for a person. If a clean check is all your workspace asks for, say so with `--release-passed`. The worker's account then also needs `write` and `check_release`. Releasing remains an explicit decision: yours, made once, when you start the worker.
+
+Give the worker an account of its own with only `read`, `intake_manage` and `check_run`, plus `write` and `check_release` if it releases. Run it beside the server on a host that reaches the same custody storage. When its account loses its rights, the worker stops with an error instead of skipping files silently.
 
 ## Persistence and bounds
 
 Migration 10 adds `intake_policies`, `file_checks`, `file_releases` and `check_receipts`, with forced tenant/partner row security; checks and command receipts also enforce actor restriction. Migration 11 adds two signature/key relations, migration 12 one ciphertext relation, and migration 13 one scanner profile relation; all thirty-one domain relations are checked live. Exact event guards bind policy/check transitions and release proofs. Deferred SQL checks require a new controlled acceptance and its bound check in the same transaction, and reject new unchecked acceptance after policy configuration. SQL publication/delivery guards also refuse held bytes. An optional required [scanner profile](scanners.md) runs before CSV parsing and adds expiring proof to release; real malware detection remains unqualified.
 
-The grants `intake_manage`, `check_run` and `check_release` are explicit. Existing accounts keep their old grants. Newly bootstrapped development administrators receive twenty grants, including separate `pgp_manage` and `scanner_manage` grants. The current workflow is actor owned; an upload-only sender and a separate delegated reviewer need further identity/lifecycle work.
+The grants `intake_manage`, `check_run` and `check_release` are explicit. Existing accounts keep their old grants. Newly bootstrapped development administrators receive twenty grants, including separate `pgp_manage` and `scanner_manage` grants. An upload-only sender and a separate reviewer are [described above](#files-of-other-accounts-and-checks-that-run-by-themselves). Migration 195 lets an account that manages intake read the checks of all accounts; PostgreSQL still lets nobody but the owner's place change one. **When you upgrade past it, review who holds `intake_manage` with `/` as their folder:** they now see every account's held files, with paths and reports but no contents, and can check or release them if they also hold the grants for that.
 
 | Bound | Current behavior |
 | --- | --- |
-| Admission | At most 128 unreleased checks per actor; retained rejected/failed checks count. |
+| Admission | At most 10,000 files of one account may wait for their check or release (`--max-waiting-checks`, 1 to 1,000,000, on every command that receives files). Rejected files, files without an attempt left and files whose policy was replaced do not count. |
 | Parsing workers | Two independent PostgreSQL slots across processes; no waiting parse queue. |
 | Attempts | Three per check; 70-second database lease, worker identity and revision fencing. |
 | Deadline | Configured 1–60 seconds; bounded final recording after cancellation. |
@@ -102,7 +125,7 @@ The grants `intake_manage`, `check_run` and `check_release` are explicit. Existi
 | Record | 64 bytes–1 MiB; a reader budget bounds parser allocation before an unterminated record can grow with the file. Exact offsets enforce the selected record limit. |
 | HTTP/SFTP reads | Current authority and release gate checked before each bounded descriptor read; HTTP ranges use the same verified descriptor. |
 
-Processing slots are separate from outbound transfer and disabled inference slots. Cancellation is checked between bounded filesystem reads; the client cannot cancel a kernel/filesystem operation that never returns. Late workers cannot publish over a newer result. Protected retention, cleanup, rejected-file handling, configurable fairness/queues, automatic workers and distributed-storage outage qualification remain required. Retained bytes and raw evidence stay out of Git.
+Processing slots are separate from outbound transfer and disabled inference slots. Cancellation is checked between bounded filesystem reads; the client cannot cancel a kernel/filesystem operation that never returns. Late workers cannot publish over a newer result. Protected retention, cleanup, rejected-file handling, configurable fairness/queues and distributed-storage outage qualification remain required. Retained bytes and raw evidence stay out of Git.
 
 ## Native verification
 

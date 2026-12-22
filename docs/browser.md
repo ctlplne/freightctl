@@ -56,7 +56,7 @@ The selected browser/FTPS journey passes on actual native Linux x86 Chrome in [F
 
 ## Inspect and release held revisions
 
-**Intake checks** shows this account's held revisions and current result. A required detached signature can be attached as a bounded public sidecar (at most 32 KiB). Private signing keys remain with their owner. The existing signature parser rejects unsupported/private/mixed packets and binds the artifact to the exact source, policy and check revision. Fresh positive independent signature qualification for the current candidate remains open because the offline peer cannot start; the UI does not relax the age policy.
+**Intake checks** shows this account's held revisions and current result. An account that manages intake for the whole workspace can switch on **Files of all accounts** to see, check and release what others received. A required detached signature can be attached as a bounded public sidecar (at most 32 KiB). Private signing keys remain with their owner. The existing signature parser rejects unsupported/private/mixed packets and binds the artifact to the exact source, policy and check revision. Fresh positive independent signature qualification for the current candidate remains open because the offline peer cannot start; the UI does not relax the age policy.
 
 **Run required checks** invokes the ordinary bounded check service. Signature, selected scanner and CSV rules execute in their required order. A missing/unverified scanner fails the check; rejected or failed bytes remain held. The UI cannot override the scanner, choose another signer, force a clean result or bypass an attempt limit. Operational scanner enrollment remains a separate administrator CLI operation using protected local references.
 

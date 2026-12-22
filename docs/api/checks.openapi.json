@@ -275,6 +275,9 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "account_id": {
+                  "type": "string"
+                },
                 "code": {
                   "type": "string"
                 },
@@ -2816,6 +2819,9 @@
       "View": {
         "additionalProperties": false,
         "properties": {
+          "account_id": {
+            "type": "string"
+          },
           "check": {
             "additionalProperties": false,
             "properties": {
@@ -3051,6 +3057,18 @@
           },
           {
             "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "all: the held files of every account, for one that manages intake with the whole workspace as its folder. Without it, the caller's own.",
+            "in": "query",
+            "name": "accounts",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all"
+              ],
+              "type": "string"
+            }
           },
           {
             "description": "The last ID of the previous page (its next)",

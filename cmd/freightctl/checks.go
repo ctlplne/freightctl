@@ -14,7 +14,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
-func runChecks(ctx context.Context, command, dsn, token, tenant, partner, storage, input, key, fileID, after string, limit, maxEntries int) error {
+func runChecks(ctx context.Context, command, dsn, token, tenant, partner, storage, input, key, fileID, after string, limit, maxEntries int, all bool) error {
 	secret, err := secure.ReadSecret(token, 64)
 	if err != nil {
 		return err
@@ -55,7 +55,11 @@ func runChecks(ctx context.Context, command, dsn, token, tenant, partner, storag
 	var result any
 	switch command {
 	case "check-list":
-		result, err = service.List(ctx, scope, after, limit)
+		if all {
+			result, err = service.ListAll(ctx, scope, after, limit)
+		} else {
+			result, err = service.List(ctx, scope, after, limit)
+		}
 	case "check-processing-contracts":
 		if input == "" {
 			result, err = service.DescribeProcessing(ctx, scope, fileID)

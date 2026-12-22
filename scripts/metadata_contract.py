@@ -1,7 +1,7 @@
 """Explicit fresh-CI and retained metadata profiles; no database lifecycle."""
 import hashlib
 
-CURRENT_PROFILE = {"schema": 194, "metadata_tables": 156, "forced_rls_tables": 155}
+CURRENT_PROFILE = {"schema": 195, "metadata_tables": 156, "forced_rls_tables": 155}
 UPLOAD_EXPIRY_192_PROFILE = {"schema": 192, "metadata_tables": 156, "forced_rls_tables": 155}
 UPLOAD_RECLAIM_191_PROFILE = {"schema": 191, "metadata_tables": 156, "forced_rls_tables": 155}
 PACKAGE_RESUME_190_PROFILE = {"schema": 190, "metadata_tables": 155, "forced_rls_tables": 154}

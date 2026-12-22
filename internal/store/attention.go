@@ -115,12 +115,13 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		return nil, err
 	}
 	// Files held, rejected or failed by intake checks under the caller's root,
-	// matching the check list's visibility.
+	// matching the check list's visibility. Who manages intake also sees what
+	// waits for a check in other accounts, but not what those were refused.
 	if err = read("held_files", t.Has("write") || t.Has("check_run") || t.Has("check_release"),
 		`SELECT c.file_id::text,'',e.happened_at,c.state||':'||c.code
 		 FROM file_checks c JOIN events e ON e.tenant_id=c.tenant_id AND e.partner_id=c.partner_id AND e.event_id=c.changed_event_id
-		 WHERE c.actor_id=$1 AND c.binding->>'namespace_root'=$2 AND c.state IN ('held','rejected','failed')
-		 ORDER BY e.happened_at,c.file_id LIMIT $3`, t.Actor, t.Root); err != nil {
+		 WHERE (c.actor_id=$1 AND c.binding->>'namespace_root'=$2 AND c.state IN ('held','rejected','failed') OR $3 AND c.actor_id<>$1 AND c.state IN ('held','failed'))
+		 ORDER BY e.happened_at,c.file_id LIMIT $4`, t.Actor, t.Root, t.ActsOnChecks()); err != nil {
 		return nil, err
 	}
 	// Expected partner files that have not arrived. An open collection past

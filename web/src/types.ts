@@ -162,6 +162,8 @@ export interface CheckSummary {
   revision: number;
   code: string;
   path: string;
+  /** Whose file it is, in a list of all accounts. */
+  account_id: string;
 }
 export interface CheckPage {
   checks: CheckSummary[];
@@ -209,6 +211,8 @@ export interface CheckView {
   } | null;
   current: boolean;
   signatureAttached: boolean;
+  /** Whose file it is, when it is not the caller's own. */
+  accountID: string;
   requirements: { signature: boolean; scanner: boolean } | null;
   check: {
     file_id: string;
@@ -470,6 +474,7 @@ export function asCheckPage(value: unknown): CheckPage {
         revision: number(c, "revision", Number.MAX_SAFE_INTEGER),
         code: text(c, "code", 128),
         path: c.path === undefined ? "" : text(c, "path"),
+        account_id: c.account_id === undefined ? "" : id(c, "account_id"),
       };
     }),
   };
@@ -728,6 +733,7 @@ export function asCheckView(value: unknown): CheckView {
     validation,
     current: bool(o, "current"),
     signatureAttached: attached !== null,
+    accountID: o.account_id === undefined ? "" : id(o, "account_id"),
     requirements: req
       ? {
           signature: bool(req, "signature_required"),

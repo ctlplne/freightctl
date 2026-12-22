@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -285,7 +286,10 @@ func TestRejectedCSVAndPrivateCheckRowsDoNotBecomeAvailable(t *testing.T) {
 	if err := secure.WriteToken(token); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Provision(f.ctx, f.adminPath, f.scope.Tenant, f.scope.Partner, token); err != nil {
+	// Every grant but the one that manages intake for all accounts
+	// (TestWhoManagesIntakeChecksEverybodysFiles).
+	others := slices.DeleteFunc(slices.Clone(store.DefaultPermissions), func(grant string) bool { return grant == "intake_manage" })
+	if err := store.ProvisionPolicy(f.ctx, f.adminPath, f.scope.Tenant, f.scope.Partner, token, others, "/"); err != nil {
 		t.Fatal(err)
 	}
 	secret, err := secure.ReadSecret(token, 64)

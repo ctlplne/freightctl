@@ -92,7 +92,10 @@ test checks that every one exists.
   (`-max-stored-bytes` and `-max-stored-objects`) and each namespace;
   refusals name the bound that was reached. How full the store is costs the
   same to ask with ten files as with a million
-  ([how](development.md)). `/metrics` shows both totals beside
+  ([how](development.md)). Where new files are held for checks,
+  `-max-waiting-checks` bounds how many of one account's files may wait, and
+  [`check-worker`](intake.md#files-of-other-accounts-and-checks-that-run-by-themselves)
+  works through them without a person. `/metrics` shows both totals beside
   their limits, so an alarm can warn long before one is reached.
 
 ## Uninstall

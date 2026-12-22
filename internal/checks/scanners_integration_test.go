@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -341,7 +342,8 @@ func TestScannerAuthorityIsolationAndReceiptRollback(t *testing.T) {
 	if _, err := s.RegisterScanner(f.ctx, other, "no-scan-grant", ScannerRequest{Definition: definition}); !errors.Is(err, store.ErrForbidden) {
 		t.Fatal("implicit scanner grant", err)
 	}
-	if _, err := s.Get(f.ctx, other, file.ID); !errors.Is(err, store.ErrNotFound) {
+	private := makeScope(f.scope.Tenant, slices.DeleteFunc(old, func(grant string) bool { return grant == "intake_manage" }))
+	if _, err := s.Get(f.ctx, private, file.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("private check disclosed", err)
 	}
 	foreign := makeScope(secure.NewID(), store.DefaultPermissions)
