@@ -111,6 +111,9 @@ type clientHandler struct {
 	reader              *bufio.Reader   // Reader on the TCP connection
 	ctxRest             int64           // Restart point
 	transferMu          sync.Mutex      // this mutex will protect the transfer parameters
+	working             bool            // a transfer related command has not been answered yet
+	answered            time.Time       // when the last such command was answered
+	writeMu             sync.Mutex      // one reply at a time: ABOR and STAT answer beside a transfer
 	id                  uint32          // ID of the client
 	selectedHashAlgo    HASHAlgo        // algorithm used when we receive the HASH command
 	currentTransferType TransferType    // current transfer type
@@ -627,14 +630,28 @@ func (c *clientHandler) handleCommand(line string) {
 		c.isTransferAborted = false
 
 		c.transferWg.Add(1)
+		c.setWorking(true)
 
 		go func(cmd, param string) {
 			defer c.transferWg.Done()
+			defer c.setWorking(false)
 
 			c.executeCommandFn(cmdDesc, cmd, param)
 		}(command, param)
 	} else {
 		c.executeCommandFn(cmdDesc, command, param)
+	}
+}
+
+// setWorking notes that a transfer related command begins, or that its last
+// reply is out. The idle time of the client counts from then.
+func (c *clientHandler) setWorking(working bool) {
+	c.transferMu.Lock()
+	defer c.transferMu.Unlock()
+
+	c.working = working
+	if !working {
+		c.answered = time.Now()
 	}
 }
 
@@ -679,6 +696,9 @@ func (c *clientHandler) writeLine(line string) {
 }
 
 func (c *clientHandler) writeMessage(code int, message string) {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+
 	lines := getMessageLines(message)
 
 	for idx, line := range lines {
@@ -950,9 +970,12 @@ func redactParam(command, param string) string {
 }
 
 func (c *clientHandler) multilineAnswer(code int, message string) func() {
+	c.writeMu.Lock()
 	c.writeLine(fmt.Sprintf("%d-%s", code, message))
 
 	return func() {
+		defer c.writeMu.Unlock()
+
 		c.writeLine(fmt.Sprintf("%d End", code))
 	}
 }
@@ -1028,22 +1051,20 @@ func newDeflateTransfer(conn io.ReadWriter, level int) (*deflateReadWriter, erro
 
 // handleTimeout handles a read timeout: it returns true if the client should be disconnected.
 func (c *clientHandler) handleTimeout(err error) bool {
-	// Check if there's an active data transfer before closing the control connection
+	// A client that waits for the reply to its transfer is not idle, whether the
+	// data connection is not open yet, open, or closed already. Once it has the
+	// reply, it has the whole idle time to send the next command.
 	c.transferMu.Lock()
-	hasActiveTransfer := c.isTransferOpen
+	idle := time.Duration(c.server.settings.IdleTimeout) * time.Second
+	busy := c.working || c.isTransferOpen || time.Since(c.answered) < idle
 	c.transferMu.Unlock()
 
-	if hasActiveTransfer {
-		// If there's an active data transfer, extend the deadline and continue
-		if errSet := c.conn.SetDeadline(c.idleDeadline()); errSet != nil {
-			c.logger.Error("Could not extend read deadline during active transfer", "err", errSet)
-		}
-
+	if busy {
+		// readCommand arms a new deadline before it reads again.
 		if c.debug {
-			c.logger.Debug("Idle timeout occurred during active transfer, extending deadline")
+			c.logger.Debug("Idle timeout occurred while a transfer was being answered, extending deadline")
 		}
 
-		// Don't disconnect - the transfer is still active
 		return false
 	}
 

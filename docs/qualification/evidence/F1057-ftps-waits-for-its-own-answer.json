@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "F1057",
+  "observed_at": "2026-12-22",
+  "base_candidate": "70dda395",
+  "qualification_claim": false,
+  "scope": "D225: the FTPS server could end a session with 421 while it was still working on the client's transfer, or right after a long one.",
+  "first_failures": [
+    "The race detector reported two writers on one control connection in TestFTPSNativeTLSClientIntakeReleaseAndRevocation: the idle timer's 421 and the answer of a RETR.",
+    "Stock curl uploads into a folder that somebody else keeps busy for five seconds, with an idle time of three: 421 command timeout, exit status 28, nothing stored.",
+    "After a transfer, the client had only what the transfer left of the idle time: a NOOP two seconds after a finished upload got 421."
+  ],
+  "contract": "The idle time counts from the last answer. A client whose transfer is not answered yet is never idle, whether its data connection is not open yet, open or closed already. One answer is written at a time, because ABOR and STAT answer beside a transfer. A client that says nothing for the whole idle time is still told to go, and the session limit is unchanged.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load average 40 to 100; Go 1.27.5 with the race detector; PostgreSQL 16.15; stock curl. No inference.",
+    "tests": "TestFTPSWaitsWithAClientForABusyFolder (stock curl, real custody), TestIdleTimeCountsFromTheReply and TestAClientThatWaitsForItsReplyIsNotIdle in the pinned library.",
+    "red": "All three fail with the old rule. In two alternating rounds of four native client journeys, the old library gave 421 command timeout in each round, in a different journey; the new one in none.",
+    "suites": "The library's own suite with the race detector passes. The FTPS suites show no race. Failures there: stock lftp 4.9.2 is not installed here; the test client's own read limit expired once under load, as it does with the old library; TestRegisteredFTPSWorkflowRequiresExactIntakeReleaseAndCurrentPolicy ran out of its own time under load and is owed by CI.",
+    "logs": {
+      "library": {
+        "sha256": "843fb17cc9f11f9e0a0ae5d0faf3fba143697931054e4c36eba569c6e4567eaa",
+        "bytes": 25351
+      },
+      "suites": {
+        "sha256": "743c05068457271d37cb0415e6f7068444cd61de2fa86fffdb7aeffb4372465e",
+        "bytes": 16072
+      }
+    }
+  },
+  "limits": "Whether this explains red FTPS runs on GitHub is for the next run to show."
+}

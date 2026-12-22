@@ -3609,6 +3609,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1056-files-stored-side-by-side.json"
       ]
+    },
+    {
+      "id": "D225",
+      "severity": "Reliability: an FTPS transfer could be reported as failed, or its session ended, although nothing was wrong",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "70dda395",
+      "journey": "TestFTPSWaitsWithAClientForABusyFolder",
+      "title": "The FTPS idle timer ran while the server was working",
+      "first_failure": "421 command timeout (3 seconds): closing control connection, during an upload that waited for the partner's folders.",
+      "cause": "The vendored FTP library counted idle time from the last command it read, and looked only at whether a data connection was open.",
+      "resolution": "Idle time counts from the last answer; a transfer being answered is not idle; one answer is written at a time.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1057-ftps-waits-for-its-own-answer.json"
+      ]
     }
   ]
 }

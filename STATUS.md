@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1057](docs/qualification/evidence/F1057-ftps-waits-for-its-own-answer.json)
+stops the FTPS server from ending a session while it is still working on that
+client's transfer (D225).
+
 [F1056](docs/qualification/evidence/F1056-files-stored-side-by-side.json)
 removes the lock that made all tenants store one file at a time (D224), and
 with it a case where an AS2 receipt that had arrived was not kept. The storage

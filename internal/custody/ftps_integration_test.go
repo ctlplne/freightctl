@@ -292,3 +292,31 @@ func TestFTPSStockLFTPCustody(t *testing.T) {
 		})
 	}
 }
+
+// TestFTPSWaitsWithAClientForABusyFolder: the server's idle time here is
+// three seconds, and somebody else keeps the partner's folders for five. An
+// upload that waits for them is not idle and must not lose its session.
+func TestFTPSWaitsWithAClientForABusyFolder(t *testing.T) {
+	f := startFTPS(t, false)
+	input := filepath.Join(t.TempDir(), "input")
+	if err := os.WriteFile(input, []byte("patience"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.f.db.Begin(f.f.ctx, f.f.a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Tx.Rollback(f.f.ctx)
+	if err = other.NamespaceLock(f.f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(5*time.Second, func() { _ = other.Tx.Rollback(f.f.ctx) })
+	began := time.Now()
+	f.curl(t, "--upload-file", input, f.url+"/patience.txt")
+	if took := time.Since(began); took < 4*time.Second {
+		t.Fatal("the upload did not wait for the folders", took)
+	}
+	if entry, err := f.f.service.StatPath(f.f.ctx, f.f.a, "/patience.txt"); err != nil || entry.Size != 8 {
+		t.Fatal("the upload was not stored", err)
+	}
+}
