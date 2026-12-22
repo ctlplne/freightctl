@@ -55,11 +55,6 @@ func (s *Service) prepareOFTP2Envelope(ctx context.Context, scope store.Scope, d
 		if cerr != nil {
 			return nil, nil, cerr
 		}
-		_, release, err := s.Custody.DB.CustodyGenerationSlot(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
-		defer release()
 		inner, innerSize := io.Reader(io.NewSectionReader(source, 0, spec.Source.Size)), spec.Source.Size
 		if trust.envelope != nil {
 			envelope := trust.envelope(inner)
@@ -67,14 +62,11 @@ func (s *Service) prepareOFTP2Envelope(ctx context.Context, scope store.Scope, d
 			inner, innerSize = envelope, trust.envelopeSize
 		}
 		maximum := innerSize + oftp2EnvelopeOverhead
-		if err = s.Custody.Disk.Capacity(maximum, s.Custody.MaxStored); err != nil {
-			return nil, nil, err
-		}
 		prepared = &store.OFTP2PreparedFile{DeliveryID: d.ID, ObjectID: secure.NewID(), StorageID: spec.StorageID, SourceID: spec.Source.ID,
 			SourceSHA256: spec.Source.SHA256, DefinitionHash: d.DefinitionHash, RecipientPin: o.ReceiverContract.EncryptedTo, Fence: d.Fence, Owner: d.LeaseOwner}
 		processing, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
-		prepared.Size, prepared.SHA256, err = s.Custody.Disk.StageGenerated(processing, custody.Name(scope.Tenant, scope.Partner, prepared.ObjectID), maximum,
+		prepared.Size, prepared.SHA256, err = s.Custody.ReceiveObject(processing, custody.Name(scope.Tenant, scope.Partner, prepared.ObjectID), maximum,
 			func(out io.Writer) error {
 				_, err := secure.SealCMSEnveloped(out, encryptionReader{ctx: processing, source: inner, check: check}, innerSize, o.CipherSuite, certificate, o.ReceiverContract.EncryptedTo, time.Now())
 				return err

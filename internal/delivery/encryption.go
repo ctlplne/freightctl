@@ -73,15 +73,7 @@ func (s *Service) prepareCiphertext(ctx context.Context, scope store.Scope, d *s
 		return nil, nil, err
 	}
 	if artifact == nil {
-		_, release, err := s.Custody.DB.CustodyGenerationSlot(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
-		defer release()
 		maximum := secure.PGPCiphertextLimit(spec.Source.Size)
-		if err = s.Custody.Disk.Capacity(maximum, s.Custody.MaxStored); err != nil {
-			return nil, nil, err
-		}
 		_, source, err := s.Custody.Download(ctx, scope, d.FileID)
 		if err != nil {
 			return nil, nil, err
@@ -90,7 +82,7 @@ func (s *Service) prepareCiphertext(ctx context.Context, scope store.Scope, d *s
 		artifact = &store.DeliveryCiphertext{DeliveryID: d.ID, ObjectID: secure.NewID(), StorageID: spec.StorageID, SourceID: spec.Source.ID, SourceSHA256: spec.Source.SHA256, DefinitionHash: d.DefinitionHash, Policy: *spec.Encryption, Fence: d.Fence, Owner: d.LeaseOwner}
 		processing, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
-		artifact.Size, artifact.SHA256, err = s.Custody.Disk.StageGenerated(processing, custody.Name(scope.Tenant, scope.Partner, artifact.ObjectID), maximum, func(output io.Writer) error {
+		artifact.Size, artifact.SHA256, err = s.Custody.ReceiveObject(processing, custody.Name(scope.Tenant, scope.Partner, artifact.ObjectID), maximum, func(output io.Writer) error {
 			proof, err := secure.EncryptPGP(processing, *key, spec.Encryption.Profile, encryptionReader{ctx: processing, source: source, check: check}, spec.Source.Size, spec.Source.SHA256, output, now)
 			if err == nil {
 				artifact.Proof = *proof

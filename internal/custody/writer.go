@@ -11,7 +11,6 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
-	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -23,23 +22,41 @@ type WriteOptions struct {
 }
 type span struct{ start, end int64 }
 
-// RevisionWriter stages a separate object. Only an explicit successful Close
-// may seal and publish it. A transport must call TransferError before cleanup
-// Close when a client disconnects with the handle open.
+// writerRoom is what a protocol upload reserves of the quota when it opens,
+// before anyone knows how long the file will be. A longer file reserves
+// more as it grows.
+const writerRoom int64 = 16 << 20
+
+// writerRecheck is how old a writer's last look at its account may be. Its
+// bytes only reach a private file until Close checks everything again, so
+// between two looks a revoked account gains nothing.
+const writerRecheck = time.Second
+
+// RevisionWriter receives one file over a protocol that names no length in
+// advance. Like every incoming object, its bytes arrive with no lock and no
+// transaction held, at the client's pace. Only an explicit successful Close
+// may seal and publish it, after checking the account and the destination
+// again. A transport must call TransferError before cleanup Close when a
+// client disconnects with the handle open.
 type RevisionWriter struct {
-	mu                         sync.Mutex
-	service                    *Service
-	tx                         *store.Transaction
-	ctx                        context.Context
-	data                       *os.File
-	name, key, path            string
-	target                     UploadTarget
-	file                       store.File
-	old                        *store.PathEntry
-	end                        int64
-	coverage                   []span
-	appendOnly, closed, sealed bool
-	failure                    error
+	mu                 sync.Mutex
+	service            *Service
+	ctx                context.Context
+	scope              store.Scope
+	actor              string
+	authorityRevision  int64
+	admin              bool
+	checked            time.Time
+	in                 *incoming
+	key, path          string
+	options            WriteOptions
+	target             UploadTarget
+	file               store.File
+	old                *store.PathEntry
+	end                int64
+	coverage           []span
+	appendOnly, closed bool
+	failure            error
 }
 
 func (s *Service) OpenRevisionWriter(ctx context.Context, scope store.Scope, virtual string, options WriteOptions) (*RevisionWriter, error) {
@@ -56,106 +73,109 @@ func (s *Service) OpenRevisionWriter(ctx context.Context, scope store.Scope, vir
 	if err != nil {
 		return nil, err
 	}
-	ok := false
-	defer func() {
-		if !ok {
-			_ = t.Tx.Rollback(context.Background())
-		}
-	}()
-	if err = t.Require("write"); err != nil {
+	defer t.Tx.Rollback(context.WithoutCancel(ctx))
+	w := &RevisionWriter{service: s, ctx: ctx, scope: scope, actor: t.Actor, authorityRevision: t.AuthorityRevision, admin: t.Has("admin"), checked: time.Now(),
+		path: canonical, options: options, target: UploadTarget{Path: canonical, Mode: options.Mode, Modified: options.Modified}, appendOnly: options.Append}
+	if w.old, err = w.destination(admission, t); err != nil {
 		return nil, err
 	}
-	if err = t.NamespaceLock(admission); err != nil {
-		return nil, err
-	}
-	actual, err := vpath.Resolve(t.Root, canonical)
-	if err != nil {
-		return nil, err
-	}
-	if err = t.ParentWritable(admission, actual); err != nil {
-		return nil, err
-	}
-	old, err := t.Entry(admission, actual)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-	target := UploadTarget{Path: canonical, Mode: options.Mode, Modified: options.Modified}
-	if old != nil {
-		if old.Kind != "file" {
-			return nil, store.ErrState
-		}
-		if options.Exclusive {
-			return nil, store.ErrExists
-		}
-		if err = t.EntryMode(old, 2); err != nil {
+	room := min(writerRoom, s.MaxFile)
+	var previous *store.File
+	var original *os.File
+	if w.old != nil && !options.Truncate {
+		if err = t.FileAvailable(admission, w.old.FileID); err != nil {
 			return nil, err
 		}
-		if options.Mode != nil && old.Owner != t.Actor && !t.Has("admin") {
-			return nil, store.ErrForbidden
-		}
-		revision := old.Revision
-		target.ExpectedRevision = &revision
-	} else if !options.Create {
-		return nil, store.ErrNotFound
-	}
-	if _, err = t.Tx.Exec(admission, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
-		return nil, err
-	}
-	// The initial serialized profile reserves one complete maximum revision.
-	if err = s.Disk.Capacity(s.MaxFile, s.MaxStored); err != nil {
-		return nil, err
-	}
-	if err = t.Reauthorize(admission); err != nil {
-		return nil, err
-	}
-	id := secure.NewID()
-	name := Name(scope.Tenant, scope.Partner, id)
-	data, err := protectedfs.CreateAt(s.Disk.root(), name)
-	if err != nil {
-		return nil, err
-	}
-	w := &RevisionWriter{service: s, tx: t, ctx: ctx, data: data, name: name, key: "sftp-" + id, path: canonical, target: target, old: old, file: store.File{ID: id, Policy: "integrity-only-v1"}, appendOnly: options.Append}
-	defer func() {
-		if !ok {
-			_ = data.Close()
-			_ = s.Disk.root().Remove(name)
-			_ = s.Disk.sync()
-		}
-	}()
-	if err = t.ConfigureIntakeFile(admission, &w.file); err != nil {
-		return nil, err
-	}
-	if old != nil && !options.Truncate {
-		if err = t.FileAvailable(admission, old.FileID); err != nil {
-			return nil, err
-		}
-		previous, err := t.File(admission, old.FileID)
-		if err != nil {
+		if previous, err = t.File(admission, w.old.FileID); err != nil {
 			return nil, err
 		}
 		if previous.Size > s.MaxFile {
 			return nil, ErrCapacity
 		}
-		original, err := s.Disk.VerifiedContext(admission, Name(scope.Tenant, scope.Partner, previous.ID), previous.Size, previous.SHA256)
-		if err != nil {
+		if original, err = s.Disk.VerifiedContext(admission, Name(scope.Tenant, scope.Partner, previous.ID), previous.Size, previous.SHA256); err != nil {
 			return nil, err
 		}
-		n, copyErr := io.CopyBuffer(data, contextReader{ctx: admission, reader: original}, make([]byte, 32<<10))
-		original.Close()
-		if copyErr != nil {
-			return nil, copyErr
+		defer original.Close()
+		room = max(room, previous.Size)
+	}
+	if err = t.Reauthorize(admission); err != nil {
+		return nil, err
+	}
+	id := secure.NewID()
+	w.file, w.key = store.File{ID: id, Policy: "integrity-only-v1"}, "sftp-"+id
+	if _, err = t.Tx.Exec(admission, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+		return nil, err
+	}
+	w.in, err = s.Disk.reserve(Name(scope.Tenant, scope.Partner, id), room, s.MaxStored)
+	// The room is taken; the locks can go.
+	_ = t.Tx.Rollback(context.WithoutCancel(ctx))
+	if err != nil {
+		return nil, err
+	}
+	if original != nil {
+		n, err := io.CopyBuffer(w.in.data, contextReader{ctx: ctx, reader: original}, make([]byte, 32<<10))
+		if err == nil && n != previous.Size {
+			err = ErrIntegrity
 		}
-		if n != previous.Size {
-			return nil, ErrIntegrity
+		if err != nil {
+			w.in.discard()
+			return nil, storageFull(err)
 		}
 		w.end = n
 		if n > 0 {
 			w.coverage = []span{{0, n}}
 		}
 	}
-	ok = true
 	return w, nil
 }
+
+// destination checks, when a writer opens and again when it closes, that the
+// account may put this file where it asked. It takes the folder lock of t.
+func (w *RevisionWriter) destination(ctx context.Context, t *store.Transaction) (*store.PathEntry, error) {
+	if t.Actor != w.actor || t.AuthorityRevision != w.authorityRevision {
+		return nil, store.ErrUnauthorized
+	}
+	if err := t.Require("write"); err != nil {
+		return nil, err
+	}
+	if err := t.NamespaceLock(ctx); err != nil {
+		return nil, err
+	}
+	actual, err := vpath.Resolve(t.Root, w.path)
+	if err != nil {
+		return nil, err
+	}
+	if err = t.ParentWritable(ctx, actual); err != nil {
+		return nil, err
+	}
+	old, err := t.Entry(ctx, actual)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	if old == nil {
+		if !w.options.Create {
+			return nil, store.ErrNotFound
+		}
+		w.target.ExpectedRevision = nil
+		return nil, nil
+	}
+	if old.Kind != "file" {
+		return nil, store.ErrState
+	}
+	if w.options.Exclusive {
+		return nil, store.ErrExists
+	}
+	if err = t.EntryMode(old, 2); err != nil {
+		return nil, err
+	}
+	if w.target.Mode != nil && old.Owner != t.Actor && !t.Has("admin") {
+		return nil, store.ErrForbidden
+	}
+	revision := old.Revision
+	w.target.ExpectedRevision = &revision
+	return old, nil
+}
+
 func (w *RevisionWriter) fail(err error) error {
 	err = storageFull(err)
 	if w.failure == nil {
@@ -163,14 +183,59 @@ func (w *RevisionWriter) fail(err error) error {
 	}
 	return err
 }
-func (w *RevisionWriter) authority() error {
+
+// current opens a short transaction proving the account is still the one
+// that opened the writer, unchanged, and may still write.
+func (w *RevisionWriter) current() (*store.Transaction, error) {
 	if err := w.ctx.Err(); err != nil {
+		return nil, err
+	}
+	t, err := w.service.DB.Begin(w.ctx, w.scope)
+	if err != nil {
+		return nil, err
+	}
+	if t.Actor != w.actor || t.AuthorityRevision != w.authorityRevision {
+		err = store.ErrUnauthorized
+	} else {
+		err = t.Require("write")
+	}
+	if err != nil {
+		t.Tx.Rollback(context.WithoutCancel(w.ctx))
+		return nil, err
+	}
+	w.checked = time.Now()
+	return t, nil
+}
+
+func (w *RevisionWriter) authority() error {
+	if err := w.ctx.Err(); err != nil || time.Since(w.checked) < writerRecheck {
 		return err
 	}
-	if err := w.tx.Reauthorize(w.ctx); err != nil {
+	t, err := w.current()
+	if err != nil {
 		return err
 	}
-	return w.tx.Require("write")
+	return t.Tx.Rollback(w.ctx)
+}
+
+// room makes sure the quota holds a place for the file up to end.
+func (w *RevisionWriter) room(end int64) error {
+	if end <= w.in.bound {
+		return nil
+	}
+	unlock, err := w.service.DB.CustodyLock(w.ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// Double it, so a long file asks only a few times; near a full quota
+	// take a little, and in the end only what this write needs.
+	for _, want := range []int64{2 * w.in.bound, end + 1<<20, end} {
+		if err = w.in.grow(min(w.service.MaxFile, max(end, want)), w.service.MaxStored); !errors.Is(err, ErrCapacity) {
+			break
+		}
+	}
+	return err
 }
 func (w *RevisionWriter) WriteAt(p []byte, offset int64) (int, error) {
 	w.mu.Lock()
@@ -208,7 +273,10 @@ func (w *RevisionWriter) WriteAt(p []byte, offset int64) (int, error) {
 	if len(merged) > 1024 {
 		return 0, w.fail(store.ErrLimit)
 	}
-	n, err := w.data.WriteAt(p, offset)
+	if err := w.room(offset + int64(len(p))); err != nil {
+		return 0, w.fail(err)
+	}
+	n, err := w.in.data.WriteAt(p, offset)
 	if err != nil {
 		return n, w.fail(err)
 	}
@@ -240,13 +308,16 @@ func (w *RevisionWriter) SetAttributes(size *int64, mode *uint32, modified *time
 	if w.failure != nil {
 		return w.failure
 	}
-	if err := w.authority(); err != nil {
+	t, err := w.current()
+	if err != nil {
 		return w.fail(err)
 	}
-	if err := w.tx.Require("manage_paths"); err != nil {
+	err, admin := t.Require("manage_paths"), t.Has("admin")
+	t.Tx.Rollback(w.ctx)
+	if err != nil {
 		return err
 	}
-	if w.old != nil && w.old.Owner != w.tx.Actor && !w.tx.Has("admin") {
+	if w.old != nil && w.old.Owner != w.actor && !admin {
 		return store.ErrForbidden
 	}
 	if mode != nil {
@@ -264,9 +335,7 @@ func (w *RevisionWriter) SetAttributes(size *int64, mode *uint32, modified *time
 		if *size < 0 || *size > w.end {
 			return ErrInput
 		}
-		if err := w.data.Truncate(*size); err != nil {
-			return w.fail(err)
-		}
+		// The file keeps its reserved length; only what counts gets shorter.
 		spans := w.coverage[:0]
 		for _, s := range w.coverage {
 			if s.start >= *size {
@@ -288,13 +357,16 @@ func (w *RevisionWriter) Stat() (*store.PathEntry, error) {
 	if w.closed {
 		return nil, os.ErrClosed
 	}
-	if err := w.authority(); err != nil {
+	t, err := w.current()
+	if err != nil {
 		return nil, err
 	}
-	if err := w.tx.Require("list"); err != nil {
+	err = t.Require("list")
+	t.Tx.Rollback(w.ctx)
+	if err != nil {
 		return nil, err
 	}
-	e := store.PathEntry{Path: w.path, Kind: "file", Owner: w.tx.Actor, Mode: 0640, Size: w.end, Modified: time.Now().UTC()}
+	e := store.PathEntry{Path: w.path, Kind: "file", Owner: w.actor, Mode: 0640, Size: w.end, Modified: time.Now().UTC()}
 	if w.old != nil {
 		e = *w.old
 		e.Path = w.path
@@ -315,67 +387,83 @@ func (w *RevisionWriter) Close() error {
 		return w.failure
 	}
 	w.closed = true
-	cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	defer w.tx.Tx.Rollback(cleanup)
-	defer func() {
-		_ = w.data.Close()
-		if !w.sealed {
-			_ = w.service.Disk.root().Remove(w.name)
-			_ = w.service.Disk.sync()
-		}
-	}()
+	defer w.in.discard()
 	if w.failure != nil {
 		return w.failure
 	}
-	if err := w.authority(); err != nil {
+	if err := w.ctx.Err(); err != nil {
 		return w.fail(err)
 	}
 	if w.end > 0 && (len(w.coverage) != 1 || w.coverage[0].start != 0 || w.coverage[0].end != w.end) {
 		return w.fail(ErrIntegrity)
 	}
-	if err := w.data.Truncate(w.end); err != nil {
-		return w.fail(err)
-	}
-	if _, err := w.data.Seek(0, io.SeekStart); err != nil {
+	if _, err := w.in.data.Seek(0, io.SeekStart); err != nil {
 		return w.fail(err)
 	}
 	h := secure.NewDigest()
-	n, err := io.CopyBuffer(h, contextReader{ctx: w.ctx, reader: io.LimitReader(w.data, w.end+1)}, make([]byte, 32<<10))
+	n, err := io.CopyBuffer(h, contextReader{ctx: w.ctx, reader: io.LimitReader(w.in.data, w.end)}, make([]byte, 32<<10))
 	if err != nil {
 		return w.fail(err)
 	}
 	if n != w.end {
 		return w.fail(ErrIntegrity)
 	}
-	w.file.Size = w.end
-	w.file.SHA256 = hex.EncodeToString(h.Sum(nil))
-	if err = w.service.Disk.sealObject(w.data, w.name, w.file.Size, w.file.SHA256); err != nil {
+	w.file.Size, w.file.SHA256 = w.end, hex.EncodeToString(h.Sum(nil))
+	if err = w.in.settle(w.end); err != nil {
 		return w.fail(err)
 	}
-	// Any subsequent SQL uncertainty retains the sealed bytes for reconciliation.
-	w.sealed = true
-	meaning := pathMeaning(w.file.Size, w.file.SHA256, w.path, &w.target)
-	if err = w.tx.Accept(w.ctx, w.key, meaning, &w.file); err != nil {
-		return w.fail(err)
-	}
-	command := targetCommand(&w.target, w.file.ID)
-	held, err := w.tx.BindIntake(w.ctx, &w.file, w.service.Disk.Identity(), &command)
-	if err != nil {
-		return w.fail(err)
-	}
-	if !held {
-		if _, err = w.tx.ApplyPathCommand(w.ctx, w.key, command, w.service.NamespaceMaxEntries); err != nil {
-			return w.fail(err)
-		}
-	}
-	if err = w.tx.Reauthorize(w.ctx); err != nil {
-		return w.fail(err)
-	}
-	if err = w.tx.Tx.Commit(w.ctx); err != nil {
+	if err = w.commit(); err != nil {
 		return w.fail(err)
 	}
 	return nil
+}
+
+// commit publishes the received file in one transaction that checks the
+// account and the destination as they are now. Another file may have been
+// put at the path while this one arrived. A writer that replaces the whole
+// file replaces that one too; one that kept earlier bytes, or expected none,
+// must find exactly what it opened.
+func (w *RevisionWriter) commit() error {
+	t, err := w.service.DB.Begin(w.ctx, w.scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(context.WithoutCancel(w.ctx))
+	old, err := w.destination(w.ctx, t)
+	if err != nil {
+		return err
+	}
+	if !w.options.Truncate && ((old == nil) != (w.old == nil) || old != nil && old.Revision != w.old.Revision) {
+		return store.ErrRevision
+	}
+	if _, err = t.Tx.Exec(w.ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+		return err
+	}
+	if err = t.ConfigureIntakeFile(w.ctx, &w.file); err != nil {
+		return err
+	}
+	if err = w.in.publish(w.file.Size, w.file.SHA256); err != nil {
+		return err
+	}
+	meaning := pathMeaning(w.file.Size, w.file.SHA256, w.path, &w.target)
+	if err = t.Accept(w.ctx, w.key, meaning, &w.file); err != nil {
+		return err
+	}
+	command := targetCommand(&w.target, w.file.ID)
+	held, err := t.BindIntake(w.ctx, &w.file, w.service.Disk.Identity(), &command)
+	if err != nil {
+		return err
+	}
+	if !held {
+		if _, err = t.ApplyPathCommand(w.ctx, w.key, command, w.service.NamespaceMaxEntries); err != nil {
+			return err
+		}
+	}
+	if err = t.Reauthorize(w.ctx); err != nil {
+		return err
+	}
+	w.in.keep() // a commit whose answer is lost may still have happened
+	return t.Tx.Commit(w.ctx)
 }
 
 // RevisionReader rechecks current key/account/mount/mode authority for each

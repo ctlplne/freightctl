@@ -162,7 +162,8 @@
         "docs/qualification/evidence/F1044-native-audit-history-cli.json",
         "docs/qualification/evidence/F1045-native-audit-history-browser.json",
         "docs/qualification/evidence/F1047-finished-uploads-give-back-their-pieces.json",
-        "docs/qualification/evidence/F1048-upload-tickets-expire.json"
+        "docs/qualification/evidence/F1048-upload-tickets-expire.json",
+        "docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -282,7 +283,8 @@
         "F1044: the built native audit-history CLI pages five private-payload events exactly on fresh PostgreSQL through protected references, returns only metadata, makes no journal writes, denies an ordinary reader and another tenant, and refuses a cursor whose filter changed. Ordinary and race runs pass; a focused native Linux CI step is queued in source. Served browser/operator, independent operator, restore and whole O-HISTORY/J06 qualification remain open.",
         "F1045: native Chromium signs in an ordinary reader without an Audit history tab, then a root auditor pages three exact PostgreSQL events through served HTTPS, with no automatic search or private payload disclosure. Two accessibility checks, original and race runs pass; a dedicated browser CI step is queued in source. Independent operator, restore and whole O-HISTORY/J06 qualification remain open.",
         "F1047: an upload's pieces are removed once it ends, so finished uploads no longer store their bytes twice or use up the 10,000-object ceiling; pieces of a rejection caused by damaged storage are kept. Cleanup of strays from a crash mid-piece stays open.",
-        "F1048: unfinished upload tickets expire (7 days by default) and are refused with 410; pieces of an expired ticket whose account never returns stay until it next uploads."
+        "F1048: unfinished upload tickets expire (7 days by default) and are refused with 410; pieces of an expired ticket whose account never returns stay until it next uploads.",
+        "F1049: uploads reserve their room first and receive their bytes with no lock held, so a slow sender holds up nobody. Still open: fair shares of the quota, of upload slots and of protocol writers between tenants."
       ],
       "current_item": {
         "id": "F425",

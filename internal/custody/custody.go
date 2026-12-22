@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/durablefs"
@@ -175,7 +176,7 @@ func (d *Disk) Capacity(incoming, maximum int64) (err error) {
 	if remaining < 0 {
 		return ErrCapacity
 	}
-	count := 0
+	count, now := 0, time.Now()
 	for {
 		entries, err := f.ReadDir(128)
 		if err != nil && err != io.EOF {
@@ -195,6 +196,14 @@ func (d *Disk) Capacity(incoming, maximum int64) (err error) {
 			}
 			if !st.Mode().IsRegular() {
 				return errors.New("unexpected non-file in custody root")
+			}
+			// A dead receiver's file holds bytes nobody will finish.
+			if d.abandoned(st, now) {
+				if err = d.root().Remove(e.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
+				count--
+				continue
 			}
 			if st.Size() > remaining {
 				return ErrCapacity

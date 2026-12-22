@@ -342,19 +342,8 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 		}
 		return staged, nil
 	}
-	check, release, err := s.DB.CustodyGenerationSlot(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	if err = s.Disk.Capacity(bound, s.MaxStored); err != nil {
-		return nil, err
-	}
 	var staged *OFTPStaged
-	_, _, err = s.Disk.StageGenerated(ctx, name, bound, func(output io.Writer) error {
-		if err := check(); err != nil {
-			return err
-		}
+	_, _, err := s.ReceiveObject(ctx, name, bound, func(output io.Writer) error {
 		var err error
 		staged, err = copyCounted(output)
 		return err

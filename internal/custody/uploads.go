@@ -229,7 +229,10 @@ func uploadViewWithAcceptance(ctx context.Context, t *store.Transaction, u *stor
 	}
 	return view, nil
 }
-func finishUpload(ctx context.Context, t *store.Transaction, key, meaning string, u *store.UploadSession, file *store.File) (*UploadResult, error) {
+
+// finishUpload saves an upload command's answer and commits it. committing
+// runs just before the commit, from when its outcome may be uncertain.
+func finishUpload(ctx context.Context, t *store.Transaction, key, meaning string, u *store.UploadSession, file *store.File, committing ...func()) (*UploadResult, error) {
 	view, err := uploadView(u)
 	if err != nil {
 		return nil, err
@@ -244,6 +247,9 @@ func finishUpload(ctx context.Context, t *store.Transaction, key, meaning string
 	}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
+	}
+	for _, f := range committing {
+		f()
 	}
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
@@ -612,94 +618,48 @@ func (s *Service) CompleteUpload(ctx context.Context, scope store.Scope, id, key
 func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	meaning := store.UploadMeaning(struct{ Operation, ID string }{"complete", id})
 	t, err := s.DB.Begin(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	if err = t.UploadLock(ctx, id); err != nil {
-		return nil, err
-	}
-	u, err := t.Upload(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if err = s.checkUploadStorage(u); err != nil {
-		return nil, err
-	}
-	meaning := store.UploadMeaning(struct{ Operation, ID string }{"complete", id})
-	result, err := replayUpload(ctx, t, key, meaning, s.Disk.Identity())
-	if err != nil {
-		return nil, err
-	}
-	if result != nil {
-		if result.Upload.State == "rejected" {
-			return result, ErrIntegrity
-		}
-		return result, nil
-	}
-	if u.State == "completed" {
-		file, err := t.File(ctx, u.FileID)
-		if err != nil {
-			return nil, err
-		}
-		return finishUpload(ctx, t, key, meaning, u, file)
-	}
-	if u.Expired || u.EndedByExpiry {
-		return nil, ErrUploadExpired
-	}
-	if u.State != "open" {
-		return nil, store.ErrState
-	}
-	if u.Offset != u.ExpectedSize {
-		return nil, store.ErrRevision
-	}
-	if u.ExpectedSize > s.MaxFile {
-		return nil, ErrCapacity
-	}
-	target, err := s.prepareUploadTarget(ctx, t, u)
-	if err != nil {
-		return nil, err
-	}
-	actual, err := vpath.Resolve(t.Root, target.Path)
-	if err != nil {
-		return nil, err
-	}
-	chunks, err := t.UploadChunks(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	offset := int64(0)
-	for _, c := range chunks {
-		if c.Offset != offset {
-			return nil, store.ErrState
-		}
-		offset += c.Size
-	}
-	if len(chunks) != u.Chunks || offset != u.ExpectedSize {
-		return nil, store.ErrState
-	}
-	if err = t.Reauthorize(ctx); err != nil {
-		return nil, err
+	ready, result, err := s.wholeUpload(ctx, t, id, key, meaning, false)
+	if err != nil || result != nil {
+		return result, err
 	}
 	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
 		return nil, err
 	}
-	if err = s.Disk.Capacity(u.ExpectedSize, s.MaxStored); err != nil {
-		return nil, err
-	}
-	file := &store.File{ID: secure.NewID(), Size: u.ExpectedSize, SHA256: u.ExpectedSHA, Policy: "integrity-only-v1"}
-	if err = t.ConfigureIntakeFile(ctx, file); err != nil {
-		return nil, err
-	}
-	source := &uploadReader{ctx: ctx, disk: s.Disk, scope: scope, chunks: chunks}
-	defer source.Close()
-	err = s.Disk.Stage(Name(scope.Tenant, scope.Partner, file.ID), source, file.Size, file.SHA256)
+	in, err := s.Disk.reserve(Name(scope.Tenant, scope.Partner, secure.NewID()), ready.ExpectedSize, s.MaxStored)
 	if err != nil {
-		if !errors.Is(err, ErrIntegrity) {
-			return nil, err
-		}
-		next := *u
+		return nil, err
+	}
+	defer in.discard()
+	// Reading every piece and hashing the whole file can take a while, so
+	// no lock is held meanwhile, not even this ticket's: if it changed, the
+	// check below finds out.
+	t.Tx.Rollback(ctx)
+	source := &uploadReader{ctx: ctx, disk: s.Disk, scope: scope, chunks: ready.chunks}
+	assembled := in.receive(source, ready.ExpectedSize, ready.ExpectedSHA)
+	source.Close()
+	if assembled != nil && !errors.Is(assembled, ErrIntegrity) {
+		return nil, assembled
+	}
+	if t, err = s.DB.Begin(ctx, scope); err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	// Another request may have finished or stopped the ticket meanwhile.
+	u, result, err := s.wholeUpload(ctx, t, id, key, meaning, true)
+	if err != nil || result != nil {
+		return result, err
+	}
+	if u.Revision != ready.Revision {
+		return nil, store.ErrState
+	}
+	if assembled != nil {
+		next := *u.UploadSession
 		next.State = "rejected"
 		next.Revision++
 		// The sender's bytes were wrong: the pieces are useless and go. But
@@ -707,10 +667,7 @@ func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key
 		// was sealed, the storage changed it; keep them all so a storage
 		// check can still show the damaged one.
 		next.DamagedPiece = source.damaged
-		if err = t.Reauthorize(ctx); err != nil {
-			return nil, err
-		}
-		if err = t.SaveUpload(ctx, u, &next, "UploadRejected", nil); err != nil {
+		if err = t.SaveUpload(ctx, u.UploadSession, &next, "UploadRejected", nil); err != nil {
 			return nil, err
 		}
 		result, err := finishUpload(ctx, t, key, meaning, &next, nil)
@@ -719,17 +676,21 @@ func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key
 		}
 		return result, ErrIntegrity
 	}
-	if err = t.Reauthorize(ctx); err != nil {
+	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
 		return nil, err
 	}
-	if err = s.checkUploadStorage(u); err != nil {
+	file := &store.File{ID: in.object(), Size: u.ExpectedSize, SHA256: u.ExpectedSHA, Policy: "integrity-only-v1"}
+	if err = t.ConfigureIntakeFile(ctx, file); err != nil {
+		return nil, err
+	}
+	if err = in.publish(file.Size, file.SHA256); err != nil {
 		return nil, err
 	}
 	acceptedKey := "upload-file-" + id
-	if err = t.AcceptUpload(ctx, acceptedKey, pathMeaning(file.Size, file.SHA256, actual, &target), file, id, u.StorageID); err != nil {
+	if err = t.AcceptUpload(ctx, acceptedKey, pathMeaning(file.Size, file.SHA256, u.actual, &u.target), file, id, u.StorageID); err != nil {
 		return nil, err
 	}
-	command := targetCommand(&target, file.ID)
+	command := targetCommand(&u.target, file.ID)
 	held, err := t.BindIntake(ctx, file, s.Disk.Identity(), &command)
 	if err != nil {
 		return nil, err
@@ -739,14 +700,95 @@ func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key
 			return nil, err
 		}
 	}
-	next := *u
+	next := *u.UploadSession
 	next.State = "completed"
 	next.FileID = file.ID
 	next.Revision++
-	if err = t.SaveUpload(ctx, u, &next, "UploadCompleted", nil); err != nil {
+	if err = t.SaveUpload(ctx, u.UploadSession, &next, "UploadCompleted", nil); err != nil {
 		return nil, err
 	}
-	return finishUpload(ctx, t, key, meaning, &next, file)
+	return finishUpload(ctx, t, key, meaning, &next, file, in.keep)
+}
+
+// wholeUpload is an open ticket that holds every byte of its file.
+type wholeUpload struct {
+	*store.UploadSession
+	target UploadTarget
+	actual string
+	chunks []store.UploadChunk
+}
+
+// wholeUpload finds a ticket ready to become a file, under its lock and its
+// folder's. A completion already answered, or already done, comes back as
+// the result instead. A ticket whose time ran out while its pieces were
+// being put together may still finish, so begun skips that check.
+func (s *Service) wholeUpload(ctx context.Context, t *store.Transaction, id, key, meaning string, begun bool) (*wholeUpload, *UploadResult, error) {
+	if err := t.UploadLock(ctx, id); err != nil {
+		return nil, nil, err
+	}
+	u, err := t.Upload(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = s.checkUploadStorage(u); err != nil {
+		return nil, nil, err
+	}
+	result, err := replayUpload(ctx, t, key, meaning, s.Disk.Identity())
+	if err != nil {
+		return nil, nil, err
+	}
+	if result != nil {
+		if result.Upload.State == "rejected" {
+			return nil, result, ErrIntegrity
+		}
+		return nil, result, nil
+	}
+	if u.State == "completed" {
+		file, err := t.File(ctx, u.FileID)
+		if err != nil {
+			return nil, nil, err
+		}
+		result, err = finishUpload(ctx, t, key, meaning, u, file)
+		return nil, result, err
+	}
+	if !begun && u.Expired || u.EndedByExpiry {
+		return nil, nil, ErrUploadExpired
+	}
+	if u.State != "open" {
+		return nil, nil, store.ErrState
+	}
+	if u.Offset != u.ExpectedSize {
+		return nil, nil, store.ErrRevision
+	}
+	if u.ExpectedSize > s.MaxFile {
+		return nil, nil, ErrCapacity
+	}
+	target, err := s.prepareUploadTarget(ctx, t, u)
+	if err != nil {
+		return nil, nil, err
+	}
+	actual, err := vpath.Resolve(t.Root, target.Path)
+	if err != nil {
+		return nil, nil, err
+	}
+	chunks, err := t.UploadChunks(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	offset := int64(0)
+	for _, c := range chunks {
+		if c.Offset != offset {
+			return nil, nil, store.ErrState
+		}
+		offset += c.Size
+	}
+	if len(chunks) != u.Chunks || offset != u.ExpectedSize {
+		return nil, nil, store.ErrState
+	}
+	if err = t.Reauthorize(ctx); err != nil {
+		return nil, nil, err
+	}
+	return &wholeUpload{UploadSession: u, target: target, actual: actual, chunks: chunks}, nil, nil
 }
 
 // reclaimPieces removes the stored pieces of one finished upload and records

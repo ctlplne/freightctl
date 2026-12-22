@@ -28,7 +28,8 @@ import (
 // real freightctl serve process (uid 10001) keeps custody there while stock
 // curl uploads and downloads. The server is killed in the middle of an
 // upload, the storage directory is replaced under the running process (stale
-// file handles), replaced by an empty directory, and mounted soft.
+// file handles), replaced by an empty directory, and mounted soft; and the
+// process is killed in the middle of an upload.
 func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
 	defer cancel()
@@ -141,7 +142,7 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	}
 	if os.Getenv("FREIGHTCTL_NFS_VERSION") == "3" {
 		// NFSv3: the export path itself, the mount service found through
-		// rpcbind, and no lock manager (custody takes no file locks).
+		// rpcbind, and no lock manager (serve refuses NFSv3 before any use).
 		version, fstype, export, lockless = "3", "nfs", "/export/share", ",nolock,mountproto=tcp"
 	}
 	mount("/mnt/nfs", "vers="+version+",hard,proto=tcp,timeo=50,retrans=2"+lockless)
@@ -567,6 +568,56 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	start()
 	mustDownload("first after daemon restart", firstID, first.Data)
 	mustDownload("outage after daemon restart", outageID, outage.Data)
+
+	// 6. An upload reserves its place before its bytes arrive and marks it
+	// as in use; over NFS that mark is a lock the server keeps. A storage
+	// check must see a slow upload as on its way, and must see at once that
+	// its receiver is gone after the daemon is killed: only a mark that
+	// works tells the two apart. A later upload then clears the place.
+	storageCheck := func() (bool, map[string]int) {
+		t.Helper()
+		must("exec", client, "rm", "-f", "/run/client/response.json")
+		cmd := curlCommand(30, "/run/client/response.json", routes+"/custody/reconcile")
+		out, err := cmd.Output()
+		a := finish(cmd, out, err)
+		var report struct {
+			Consistent bool           `json:"consistent"`
+			Counts     map[string]int `json:"counts"`
+		}
+		if a.Code != 200 || json.Unmarshal([]byte(a.Body), &report) != nil {
+			t.Fatal("storage check over NFS", a.Code, a.Body, a.Err)
+		}
+		return report.Consistent, report.Counts
+	}
+	slow := newPayload("slow.bin", 8<<20)
+	sending := uploadCommand(slow, 120, "--limit-rate", "200k")
+	if err := sending.Start(); err != nil {
+		t.Fatal(err)
+	}
+	poll("a slow upload to be on its way", func() bool { return onServer("ls -A custody | grep -c '^recv_' || true") == "1" })
+	if consistent, counts := storageCheck(); !consistent || counts["receiving"] != 1 {
+		t.Fatal("a storage check during a slow upload", consistent, counts)
+	}
+	must("exec", client, "sh", "-c", "kill -KILL $(cat /run/freightctl/serve.pid)")
+	_ = sending.Wait()
+	start()
+	if consistent, counts := storageCheck(); consistent || counts["receiving"] != 0 || counts["unreferenced_bytes"] != 1 {
+		t.Fatal("a storage check after the receiver was killed", consistent, counts)
+	}
+	onServer("touch -d '10 minutes ago' custody/recv_*")
+	clearing := 0
+	poll("clearing the dead receiver's place", func() bool {
+		clearing++
+		if a := upload(newPayload("after-"+strconv.Itoa(clearing)+".bin", 300<<10)); a.Code != 201 {
+			t.Fatal("upload beside a dead receiver's place", a.Code, a.Body)
+		}
+		consistent, counts := storageCheck()
+		return consistent && counts["unreferenced_bytes"] == 0
+	})
+	if n := filesWith(slow.SHA256); n != 0 {
+		t.Fatal("the killed upload was recorded", n)
+	}
+	t.Log("a slow receiver is recognised over NFS, and so is a dead one; its place was cleared by upload", clearing)
 	if runtime.GOOS != "linux" {
 		t.Log("host", runtime.GOOS, "drove a Linux", arch, "daemon")
 	}

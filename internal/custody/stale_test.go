@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -157,5 +158,75 @@ func copyTree(t *testing.T, from, to string) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A restore can replace the storage directory while an upload is arriving.
+// The copy then holds the upload's reserved file at its full size but only
+// partly filled, while the rest of the bytes go to the old directory. That
+// copy must never be named and sealed as the file: the sender is asked to
+// try again, and the copy's leftover goes too.
+func TestStorageReplacedWhileBytesArrivePublishesNothing(t *testing.T) {
+	for _, copied := range []bool{true, false} {
+		base := t.TempDir()
+		path := filepath.Join(base, "custody")
+		d, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		data := bytes.Repeat([]byte("every byte counts\n"), 1<<16)
+		size, sum := int64(len(data)), secure.Digest(data)
+		name := Name("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003")
+		in, err := d.reserve(name, size, 1<<30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = in.Write(data[:len(data)/2]); err != nil {
+			t.Fatal(err)
+		}
+		if err = in.data.Sync(); err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(base, "copy")
+		copyTree(t, path, other)
+		if !copied { // the backup was made before the upload began
+			if err = os.Remove(filepath.Join(other, incomingPrefix+name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Rename(other, path); err != nil {
+			t.Fatal(err)
+		}
+		// Another request notices first and reopens the storage.
+		missing := Name("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000004")
+		if _, err = d.Verified(missing, 1, sum); !errors.Is(err, ErrStorageStale) {
+			t.Fatal("the replacement went unnoticed:", err)
+		}
+		if _, err = in.Write(data[len(data)/2:]); err != nil {
+			t.Fatal(err)
+		}
+		if err = in.settle(size); err != nil {
+			t.Fatal(err)
+		}
+		if got := in.sum(); got != sum {
+			t.Fatal("the receiver itself saw other bytes", got)
+		}
+		if err = in.publish(size, sum); !errors.Is(err, ErrStorageStale) {
+			t.Fatalf("copied %v: the half-filled copy was published: %v", copied, err)
+		}
+		in.discard()
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), name) {
+				t.Fatalf("copied %v: left behind %s", copied, e.Name())
+			}
+		}
 	}
 }

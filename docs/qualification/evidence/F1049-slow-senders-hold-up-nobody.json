@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "id": "F1049",
+  "observed_at": "2026-12-22",
+  "base_candidate": "3fd8b1f4",
+  "qualification_claim": false,
+  "scope": "GOAL section 10 (a slow recipient or busy partner must not exhaust unrelated transfers), R002 and D216: while one sender's bytes arrived, every other tenant's uploads waited. Covers every way bytes come in: HTTPS, public form links, SFTP, FTPS, SCP, AS4, OFTP2, PeSIT, collections, assembled resumable uploads and encryption output.",
+  "first_failures": [
+    "Build 3fd8b1f4 with stock clients: while one tenant's file arrived over a throttled line, another tenant's HTTPS upload got 503 after 10.1 seconds and its SFTP upload was refused after 5.1 seconds.",
+    "An anonymous person with a public form link could do the same: while stock curl sent a form file at 100 KB/s, another tenant's small upload waited 8.0 seconds, until the form file was in.",
+    "Cause: one server-wide lock guards the storage quota. It was taken before the first byte and held until the last. SFTP, FTPS and SCP also held the partner's folder lock and a database transaction for the whole transfer.",
+    "Found while reviewing the fix, and older than it: when the storage directory is replaced by a copy during an upload, as a restore does, the half-filled copy of that file could have been sealed and answered with 201. Reads would have refused it, but the sender would have been told it was stored.",
+    "scripts/qualify-https.py and scripts/qualify-sftp.py looked for a partial file under its final name; they now measure the bytes that arrived in the reserved file."
+  ],
+  "contract": "An upload reserves its whole size of the quota first, in a private file, under a lock held for moments; without room it is refused before its bytes are read. Its bytes then arrive with no lock and no transaction held. Account, destination, size and SHA-256 are all checked again in the one transaction that publishes it. The published file must be the very file that was written. An operating-system lock marks a live receiver; a place is cleared only when nothing holds it and nothing was written to it for two minutes (an hour where the storage has no locks). Protocols that name no size reserve 16 MiB and grow. A storage check reports uploads on their way as receiving, which is consistent.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) under a load average of 15 to 156 from other work; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; on-disk custody; stock curl 8.23.0 and OpenSSH 10.5p1; stock NFS-Ganesha 6.5 with the Linux kernel client over NFSv4.0; GnuPG 2.4.9 peers. No inference.",
+    "stock_clients": "scripts/qualify-slow-senders.py: while tenant one sends over HTTPS and then SFTP for at least 25 seconds, tenant two's uploads finish in 0.49 s (HTTPS) and 0.90 s (SFTP), then 0.11 s and 0.17 s; storage checks report receiving 1 and consistent.",
+    "form": "TestASlowFormSubmitterHoldsUpNobody passes with stock curl on a public form link.",
+    "custody": "Slow senders by whole file, file at a path, protocol writer and partner protocol; reservation before bytes; revoked accounts and duplicate requests found at the end; dead receivers cleared and live ones kept; growing writers and append rules; storage replaced mid-upload. The race detector finds nothing in custody, SFTP or FTPS.",
+    "nfs": "TestCustodyOnStockNFSGanesha: an upload waits out a 25-second server outage and gets 201 with exact bytes; replaced, foreign and restored storage behave as before. New in it: a slow receiver is recognised over NFS, a killed one is recognised at once, and a later upload clears its place.",
+    "neighbours": "Workflow, delivery, API, checks and command suites pass where this Mac has the peers; scripts/qualify-https.py and scripts/qualify-sftp.py (both with a server killed mid-upload, SFTP also with a disconnect and a revoked key), scripts/qualify-uploads.py and scripts/qualify-encryption.py (with a worker killed between sealing and recording) pass.",
+    "red": "Nine break checks, none editing the shared tree: the lock held while receiving, no reserved size, a failed upload keeping its place, a live receiver cleared, a dead one kept, receiving not reported, growth without the quota, an append built on somebody else's bytes, and the half-filled copy published. One first failed only by hanging and one did not compile; both were corrected and fail for their own reason.",
+    "stock_runs": {
+      "slow_senders": {
+        "reference": "evidence/raw/slow-senders-830f76f12db8469588cc70cbe4beda22/manifest.json",
+        "sha256": "f4c15e67809ffa783354b07cf0cdb78a0cee234bd59f688558eabb1a3f6cd700"
+      },
+      "slow_senders_before": {
+        "reference": "evidence/raw/slow-senders-6e11107df3d24ce3a254f7bf549e5f9d/manifest.json",
+        "sha256": "0a7ddd65f949ce1b8240748679b2b314532c1256a75482f376156f64d4b9bcf0"
+      },
+      "https": {
+        "reference": "evidence/raw/https-b48f5f536c584b33b158e0c7bfd67158/manifest.json",
+        "sha256": "9705f14ea523e04dbb5a718feebbce1631dd8264afc52afd975d0fbf9dec9179"
+      },
+      "uploads": {
+        "reference": "evidence/raw/uploads-a55968409f3146829993256bb71346e6/manifest.json",
+        "sha256": "4fe60f899a240227ff8315fad25a683b791c40c197a3689beae1436dd12ef1f6"
+      },
+      "sftp": {
+        "reference": "evidence/raw/sftp-3f4f28f444534eb4907fe83ad377c05b/manifest.json",
+        "sha256": "53e8bba5715e800cd274c74dd8aaf1e3dc8c919f5e859508df1cdbf6cbd043e0"
+      },
+      "encryption": {
+        "reference": "evidence/raw/encryption-253a1821a7574176aa25e95a499c3e80/manifest.json",
+        "sha256": "5746cfca12e09b0368a32bfd16b4c90da713d410e0ecb4807ca4ad48daed9c8d"
+      }
+    },
+    "logs": {
+      "form_before": {
+        "sha256": "4b8bf29a9db99452ef80e9c5d1549c0c7d029b049fc8293ec0112432959b1f1e",
+        "bytes": 250
+      },
+      "reds": {
+        "sha256": "4212f24e1f40b9c2e57c7e891e9a5861aefb2ba60229e77f26619096d827f748",
+        "bytes": 1731
+      },
+      "nfs": {
+        "sha256": "de3852b85524e22273b3692e7e73a5ef294ddc89e752aa748e2bc25bcec07bb3",
+        "bytes": 1844
+      },
+      "race": {
+        "sha256": "b9d9ba87a9722ffd1817a28246e73e5a10398a88de472df92c095382655d43da",
+        "bytes": 3633
+      },
+      "workflow_delivery_protocols": {
+        "sha256": "db782455b49846f8e7739e62da1892e85e9478c39479fd7c4f8047dd9ab4a91d",
+        "bytes": 8131
+      },
+      "encrypted_delivery": {
+        "sha256": "16f6c6466b1d04945a25c5a06aec58e65b4f70f677b8880a2a8106173e3728d4",
+        "bytes": 62
+      },
+      "checks_with_gnupg": {
+        "sha256": "b16e47b71a8ef535e46aecd9bbecd36f0193d2900a502560f2cb2f97aab944a9",
+        "bytes": 117
+      },
+      "api_checks_commands": {
+        "sha256": "0d6b13fa12ce51b175e69d08f5a2f153d3508041f867bbd8d1e64422d3b1667e",
+        "bytes": 9441
+      }
+    },
+    "speed": "Median of files sent one at a time over one connection, old then new build, alternating on the busy Mac: 4 KiB 39 and 53 ms, 1 MiB 53 and 72 ms, 16 MiB 226 and 309 ms. The new build authenticates once before the bytes and once after, and flushes a large file before it takes the lock. Six senders at once with 64 KiB files: 8.5 and 8.3 files per second. Shared-machine figures, not a performance claim."
+  },
+  "limits": "How many slow senders fit at once is still small: single-request uploads and form files share the eight general API slots, and SFTP and FTPS each allow two open writers by default; that is the next change. AS2 payloads, received copies, signatures and derived records are written under the lock from local data. Between publishing a generated object and recording it, a storage check can briefly call it unreferenced. Failures of the wide run that are not this change: missing XLSX sources and stock lftp profile on this Mac, Linux-only checks, a resume test whose 12 MiB file fits in the socket buffers, and an exit journey that allows five seconds for a whole move (it fails 2 of 3 times on the previous code too). Native Linux and Windows runs are owed by CI."
+}

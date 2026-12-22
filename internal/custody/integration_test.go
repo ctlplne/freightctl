@@ -516,28 +516,45 @@ func (r *waitingReader) Read(p []byte) (int, error) {
 	r.once.Do(func() { close(r.entered); <-r.release })
 	return r.body.Read(p)
 }
-func TestReconciliationWaitsForStagingAndHonorsCancellation(t *testing.T) {
+
+// A storage check never waits for a sender, however slow: it counts the
+// upload as arriving, at its full reserved size, and nothing is amiss.
+func TestReconciliationSeesUploadsOnTheirWay(t *testing.T) {
 	f := setup(t)
-	r := &waitingReader{body: bytes.NewReader([]byte("active")), entered: make(chan struct{}), release: make(chan struct{})}
+	data := bytes.Repeat([]byte("w"), 512<<10)
+	r := &waitingReader{body: bytes.NewReader(data), entered: make(chan struct{}), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(r.release) })
+	defer release()
 	result := make(chan error, 1)
 	go func() {
-		_, _, err := f.service.Accept(f.ctx, f.a, "active-staging", 6, secure.Digest([]byte("active")), r)
+		_, _, err := f.service.Accept(f.ctx, f.a, "arriving", int64(len(data)), secure.Digest(data), r)
 		result <- err
 	}()
 	<-r.entered
-	ctx, cancel := context.WithTimeout(f.ctx, 100*time.Millisecond)
-	_, err := f.service.Reconcile(ctx, f.a)
+	ctx, cancel := context.WithTimeout(f.ctx, 5*time.Second)
+	report, err := f.service.Reconcile(ctx, f.a)
 	cancel()
-	close(r.release)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatal("reconciliation read live staging or ignored deadline", err)
+	if err != nil || !report.Consistent || report.Counts["receiving"] != 1 || len(report.Counts) != 1 || report.Entries[0].Size != int64(len(data)) {
+		t.Fatal("a storage check during an upload:", report, err)
 	}
+	release()
 	if err = <-result; err != nil {
 		t.Fatal(err)
 	}
-	report, err := f.service.Reconcile(f.ctx, f.a)
-	if err != nil || !report.Consistent || report.Counts["verified"] != 1 {
-		t.Fatal("completed staging was not reconciled", report, err)
+	if report, err = f.service.Reconcile(f.ctx, f.a); err != nil || !report.Consistent || report.Counts["verified"] != 1 || len(report.Counts) != 1 {
+		t.Fatal("completed upload was not reconciled", report, err)
+	}
+	// The check itself still honours its deadline while another storage step
+	// holds the lock.
+	unlock, err := f.db.CustodyLock(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ctx, cancel = context.WithTimeout(f.ctx, 100*time.Millisecond)
+	defer cancel()
+	if _, err = f.service.Reconcile(ctx, f.a); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("a storage check ignored its deadline:", err)
 	}
 }
 

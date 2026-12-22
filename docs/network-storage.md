@@ -80,9 +80,17 @@ Other requirements, the same as on a local disk:
 | --- | --- | --- |
 | NFS server down during an upload | The write or `fsync` waits (hard mount); nothing is committed in PostgreSQL | No answer while the server is down; then `201` once the bytes are on the server. Retrying with the same `Idempotency-Key` returns the one stored file |
 | NFS server back after a restart | The kernel client reclaims its state after the server's grace period; waiting operations continue | Normal answers |
-| Custody directory replaced by a copy (restore, re-created export) | When an operation fails and the storage path no longer names the directory freightctl holds (or the server says the handle is stale), it reopens the path, checks the storage identity file is the same storage and swaps the handle | That request gets `503 storage_reopened_retry`; the retry works. Until the client stops resolving the path from its lookup cache (Linux: up to `acdirmax`, 60 s by default) requests may fail with `503 operation_unavailable` |
+| Custody directory replaced by a copy (restore, re-created export) | When an operation fails and the storage path no longer names the directory freightctl holds (or the server says the handle is stale), it reopens the path, checks the storage identity file is the same storage and swaps the handle | That request gets `503 storage_reopened_retry`; the retry works. Until the client stops resolving the path from its lookup cache (Linux: up to `acdirmax`, 60 s by default) requests may fail with `503 operation_unavailable`. An upload that was still arriving gets the same `503 storage_reopened_retry` when its last byte is in: its bytes went to the old directory, and freightctl checks that the file it is about to accept is the very one it wrote, so a half-filled copy of it is never accepted |
 | Custody directory replaced by an empty or another storage | Reopens, sees a different or missing identity, keeps the old handle and writes nothing there | `409 storage_identity_mismatch` (after the same cache window, `503` before it) until the right storage is back; then normal answers |
 | Mounted soft | Refuses to start | The command exits with the message above |
+
+While an upload arrives, its file in the custody directory is named
+`recv_...`, already has the upload's full size, and carries a lock that says
+"in use" (one byte far past any file's end, so it never stops a read or a
+write). Over NFS the server keeps that lock. It is how a storage check tells
+a slow upload from one whose server died, and how a later upload knows which
+leftovers it may clear. Losing the lock in an outage costs the upload
+nothing.
 
 A stale handle is never silently retried inside freightctl: the request
 that hit it may have been half way through a multi-step operation, so the
@@ -120,7 +128,9 @@ replays that one file; a directory replaced by a copy is reopened with one
 `503 storage_reopened_retry` and serves exact bytes; an empty replacement
 gets `409 storage_identity_mismatch` with nothing written to it or recorded
 in PostgreSQL; the restored storage heals, the refused upload then succeeds
-with the same key, and a restarted daemon serves every file.
+with the same key, and a restarted daemon serves every file. A storage check
+during a slow upload reports it as `receiving`; after the daemon is killed
+the check reports its leftover at once, and a later upload clears it.
 
 ## Not yet
 

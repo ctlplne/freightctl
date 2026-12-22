@@ -158,20 +158,9 @@ func (s *Service) StageAS4Attachment(ctx context.Context, scope store.Scope, act
 		}
 		return n, hex.EncodeToString(stored.Sum(nil)), nil
 	}
-	check, release, err := s.DB.CustodyGenerationSlot(ctx)
-	if err != nil {
-		return 0, "", err
-	}
-	defer release()
-	if err = s.Disk.Capacity(bound, s.MaxStored); err != nil {
-		return 0, "", err
-	}
 	var size int64
 	var digest string
-	_, _, err = s.Disk.StageGenerated(ctx, name, bound, func(output io.Writer) error {
-		if err := check(); err != nil {
-			return err
-		}
+	_, _, err := s.ReceiveObject(ctx, name, bound, func(output io.Writer) error {
 		n, d, err := copyChecked(output)
 		size, digest = n, d
 		return err

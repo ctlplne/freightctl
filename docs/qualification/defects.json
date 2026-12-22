@@ -3474,6 +3474,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1046-ci-security-checks-run-again.json"
       ]
+    },
+    {
+      "id": "D216",
+      "severity": "Availability across tenants: one slow sender, even an anonymous one with a public form link, stopped every tenant's uploads",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "3fd8b1f4",
+      "journey": "scripts/qualify-slow-senders.py and TestASlowFormSubmitterHoldsUpNobody",
+      "title": "The storage lock was held while bytes arrived",
+      "first_failure": "While one tenant's file arrived over a throttled line, another tenant's HTTPS upload got 503 after 10.1 seconds and its SFTP upload was refused after 5.1 seconds.",
+      "cause": "The server-wide lock that guards the storage quota was taken before an upload's first byte and released after its last. SFTP, FTPS and SCP also held the partner's folder lock and a database transaction.",
+      "resolution": "An upload reserves its size first and receives its bytes with no lock or transaction held; everything is checked again when it is published. Partner protocols, collections, assembled uploads and encryption output work the same way.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json"
+      ]
     }
   ]
 }

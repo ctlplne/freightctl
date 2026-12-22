@@ -184,6 +184,8 @@ try:
  # Independently publish through HTTPS, then retrieve through SFTP.
  curl('https-publish-for-sftp',ns('file','/archive/from-https.csv'),201,extra=['--request','PUT','--header','Idempotency-Key: cross-protocol','--header',f'X-File-Size: {len(data)}','--header','X-Content-SHA256: '+digest,'--data-binary','@'+str(payload)])
  batch('sftp-retrieves-https-file',f'get /archive/from-https.csv {receiver}',owner);assert receiver.read_bytes()==data
+ # An open upload is a private recv_ file with more room than its bytes; what has not arrived is zeros, and the payload has none.
+ def arrived(path):return len(path.read_bytes().rstrip(b'\0'))
  def slow_upload(label,identity,target):
   global client
   batch_file=private/(label+'.batch');batch_file.write_text(f'put {payload} {target}\n')
@@ -191,7 +193,7 @@ try:
   client=subprocess.Popen(['sftp','-l','256','-b',str(batch_file),'-P',str(ssh_port),*ssh_options(identity['key']),identity['username']+'@127.0.0.1'],stdout=output,stderr=output,start_new_session=True)
   deadline=time.monotonic()+8
   while time.monotonic()<deadline:
-   candidates=[p for p in storage.iterdir() if p not in before and p.name.startswith(tenant+"_"+partner+"_") and p.is_file() and 0<p.stat().st_size<len(data)]
+   candidates=[p for p in storage.iterdir() if p not in before and p.name.startswith("recv_"+tenant+"_"+partner+"_") and p.is_file() and 0<arrived(p)<len(data)]
    if candidates:output.close();return candidates[0]
    if client.poll() is not None:output.close();raise RuntimeError(label+': upload ended before staging was observed')
    time.sleep(.02)
@@ -215,7 +217,7 @@ try:
  partial=slow_upload('process-crash',owner,'/archive/crashed.csv')
  servers['sftp'].kill();servers['sftp'].wait(timeout=5);servers.pop('sftp');logs.pop('sftp').close()
  client.wait(timeout=8);assert client.returncode!=0;client=None
- assert partial.exists() and 0<partial.stat().st_size<len(data)
+ retained=arrived(partial);assert 0<retained<len(data) and partial.read_bytes()[:retained]==data[:retained]
  curl('crashed-upload-unpublished',ns('stat','/archive/crashed.csv'),404)
  report=json.loads(curl('crash-reconciliation','/custody/reconcile').read_text());assert report['counts'].get('unreferenced_bytes')==1 and not report['consistent']
  start_sftp();batch('retry-after-server-crash',f'put {payload} /archive/crashed.csv\nget /archive/crashed.csv {receiver}',owner);assert receiver.read_bytes()==data and partial.exists()

@@ -132,14 +132,17 @@ try:
     assert cli_report["consistent"] and cli_report["counts"] == reconciliation["counts"]
     steps.append({"name": "CLI reconciliation uses the same scoped service", "consistent": True})
     curl("unauthorized-reconciliation", api + "/custody/reconcile", 401, identity=None)
-    # Observe actual partial bytes, then kill the exact server process before it can clean up.
+    # An upload reserves a private file of its whole size when it starts. Observe bytes actually arriving in it (the
+    # payload has no zero byte; what has not arrived is zeros), then kill the exact server process before it can clean up.
+    def arrived(path):
+        return len(path.read_bytes().rstrip(b"\0"))
     crash_upload = [value.replace("Idempotency-Key: qualification-upload", "Idempotency-Key: crash-upload") for value in upload]
     crash_output = raw / "crash-upload.out"
     upload_client = subprocess.Popen(["curl", "--silent", "--show-error", "--cacert", str(cert), "--max-time", "15", "--limit-rate", "32k", "--header", "@" + str(headers[0]), "--output", str(crash_output), "--write-out", "%{http_code}", *crash_upload, api + "/files"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     deadline = time.monotonic() + 5
     partial = None
     while time.monotonic() < deadline:
-        candidates = [p for p in storage.iterdir() if p.name.startswith(tenant+"_"+partner+"_") and not p.name.endswith("_" + accepted["id"]) and p.is_file() and p.stat().st_size > 0]
+        candidates = [p for p in storage.iterdir() if p.name.startswith("recv_"+tenant+"_"+partner+"_") and p.is_file() and arrived(p) > 0]
         if candidates:
             partial = candidates[0]
             break
@@ -153,10 +156,11 @@ try:
     server = None
     log.close()
     log = None
-    assert 0 < partial.stat().st_size < len(data)
+    retained = arrived(partial)
+    assert partial.stat().st_size == len(data) and 0 < retained < len(data) and partial.read_bytes()[:retained] == data[:retained]
     output, error_output = upload_client.communicate(timeout=5)
     assert upload_client.returncode != 0 and output.decode().strip() != "201"
-    steps.append({"name": "kill server during stock-curl upload", "curl_exit_code": upload_client.returncode, "final_http_status": output.decode().strip(), "retained_staging_bytes": partial.stat().st_size})
+    steps.append({"name": "kill server during stock-curl upload", "curl_exit_code": upload_client.returncode, "final_http_status": output.decode().strip(), "reserved_bytes": partial.stat().st_size, "arrived_bytes": retained})
     (raw / "crash-upload.stderr").write_bytes(error_output)
     upload_client = None
     start()

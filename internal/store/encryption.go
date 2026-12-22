@@ -96,6 +96,37 @@ func (s *Store) CustodyGenerationSlot(ctx context.Context) (func() error, func()
 	return s.encryptionLock(ctx, custodyGenerationLock, false)
 }
 
+// CustodyLock waits for the same lock, for the moment it takes to reserve
+// room for an object or to publish one that has arrived. Nobody may hold it
+// while bytes arrive from a network, so a wait is short; one that is not
+// ends in ErrLimit.
+func (s *Store) CustodyLock(ctx context.Context) (func(), error) {
+	c, err := s.Pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	wait, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if _, err = c.Exec(wait, `SELECT pg_advisory_lock($1::bigint)`, custodyGenerationLock); err != nil {
+		// The lock may have been granted as the wait ended: only the end of
+		// the session surely releases it.
+		_ = c.Conn().Close(context.Background())
+		c.Release()
+		if ctx.Err() == nil && wait.Err() != nil {
+			return nil, ErrLimit
+		}
+		return nil, err
+	}
+	return func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if _, err := c.Exec(cleanup, `SELECT pg_advisory_unlock($1::bigint)`, custodyGenerationLock); err != nil {
+			_ = c.Conn().Close(cleanup)
+		}
+		c.Release()
+	}, nil
+}
+
 // TryCustodyGeneration excludes other writers and reconciliation through this
 // transaction's commit or rollback, without taking another pooled connection.
 func (t *Transaction) TryCustodyGeneration(ctx context.Context) error {

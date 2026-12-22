@@ -92,7 +92,7 @@ checks the announcement, each proof and the refusals at the protocol level.
 
 Names never become host filesystem paths. Safe `.` and `..` navigation is resolved inside the virtual root; attempts to climb above it are rejected before the protocol library cleans the path. NFC and combined mount/name/component bounds still apply. Paths are case-sensitive. No host user/group identity is exposed or created; the virtual owner is an actor, and group mode bits apply only to authorized accounts within that partner.
 
-An open writer holds partner namespace and storage admission locks. It reserves one maximum-sized revision conservatively, stages under a generated object ID and tracks bounded received extents. CLOSE fails if packets left gaps. A transport disconnect calls TransferError before cleanup Close, preventing cleanup from accepting even a completely transmitted but unclosed object. Ordinary failed staging is removed; a process crash may leave an unreferenced object. Sealed bytes are retained if SQL commit is uncertain. Reconciliation observes these states without adopting or deleting bytes.
+An open writer holds no lock and no database transaction, so a client on a slow line, or one that leaves a file open, holds up nobody else. SFTP names no size in advance: the writer reserves 16 MiB of the storage quota when it opens and more as the file grows, in a private file under a generated object ID, and tracks bounded received extents. While bytes arrive, the account is checked again at most once a second. CLOSE fails if packets left gaps. It then checks the account, the folder and the destination once more and publishes in one transaction. Replacing a whole file becomes the next revision even if somebody else replaced it meanwhile; appending, or writing into a file without truncating it, requires the revision that was opened, so it never builds on bytes the client has not seen. A transport disconnect calls TransferError before cleanup Close, preventing cleanup from accepting even a completely transmitted but unclosed object. Ordinary failed staging is removed; a process crash may leave an unreferenced object. Sealed bytes are retained if SQL commit is uncertain. Reconciliation observes these states without adopting or deleting bytes.
 
 The server cannot make an ambiguous CLOSE exactly once across reconnects without a receiver/request contract. A repeated put can create a new immutable revision. File revisions, events and path command receipts identify what committed; business-level duplicate prevention belongs in the required delivery/workflow contract.
 
@@ -112,7 +112,7 @@ The server cannot make an ambiguous CLOSE exactly once across reconnects without
 | File/storage | Same configured limits as HTTPS; 64 MiB default file, 1 GiB current engineering ceiling, 1 GiB default custody quota. |
 | Namespace | 10,000 active partner entries by default; one subtree move at most 1,000 entries. |
 
-These are explicit engineering budgets. Larger-file, scalable reservation, tenant-fairness, multi-host and performance gates remain required. The global storage lock can delay unrelated admissions; this is not the final scheduler design.
+These are explicit engineering budgets. Larger-file, tenant-fairness, multi-host and performance gates remain required. The storage lock is held for moments, to reserve room and to publish, never while a client sends.
 
 ## Native verification
 

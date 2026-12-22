@@ -592,29 +592,17 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			return fail("input_fence_or_binding_changed", true)
 		}
 		if !sealed {
-			generationCheck, releaseGeneration, e := s.Custody.DB.CustodyGenerationSlot(ctx)
-			if e != nil {
-				return fail("custody_capacity_unavailable", false)
-			}
-			e = s.Custody.Disk.Capacity(i.Size, s.Custody.MaxStored)
-			if e == nil {
-				e = open()
-			}
-			if e == nil {
-				_, _, e = s.Custody.Disk.StageGenerated(ctx, custody.Name(scope.Tenant, scope.Partner, i.ObjectID), max(i.Size, 1), func(output io.Writer) error {
-					if e := generationCheck(); e != nil {
-						return e
-					}
-					return peer.CopyVerified(ctx, i.Name, i.Size, i.SHA256, output, func() error {
-						if e := generationCheck(); e != nil {
-							return e
-						}
-						return check()
-					})
-				})
-			}
-			releaseGeneration()
-			if e != nil {
+			// The partner's server sets the pace here, so no storage lock is
+			// held while its file arrives.
+			if _, _, e = s.Custody.ReceiveObject(ctx, custody.Name(scope.Tenant, scope.Partner, i.ObjectID), max(i.Size, 1), func(output io.Writer) error {
+				if e := open(); e != nil {
+					return e
+				}
+				return peer.CopyVerified(ctx, i.Name, i.Size, i.SHA256, output, check)
+			}); e != nil {
+				if errors.Is(e, store.ErrLimit) {
+					return fail("custody_capacity_unavailable", false)
+				}
 				return fail(sourceOpenReason(e, "source_file_verification_or_capacity_failed"), false)
 			}
 		}

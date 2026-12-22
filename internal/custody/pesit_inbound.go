@@ -130,19 +130,8 @@ func (s *Service) StagePeSITFile(ctx context.Context, scope store.Scope, actor s
 		}
 		return &PeSITStaged{Size: n, SHA256: hex.EncodeToString(digest.Sum(nil))}, nil
 	}
-	check, release, err := s.DB.CustodyGenerationSlot(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	if err = s.Disk.Capacity(bound, s.MaxStored); err != nil {
-		return nil, err
-	}
 	var staged *PeSITStaged
-	_, _, err = s.Disk.StageGenerated(ctx, name, bound, func(output io.Writer) error {
-		if err := check(); err != nil {
-			return err
-		}
+	_, _, err := s.ReceiveObject(ctx, name, bound, func(output io.Writer) error {
 		var err error
 		staged, err = copyCounted(output)
 		return err

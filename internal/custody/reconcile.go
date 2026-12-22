@@ -32,6 +32,8 @@ type diskEntry struct {
 	name, reference string
 	size            int64
 	safe            bool
+	// receiving: its bytes are still arriving from a live sender.
+	receiving bool
 }
 
 func (d *Disk) inventory(tenant, partner string) (_ []diskEntry, err error) {
@@ -56,6 +58,17 @@ func (d *Disk) inventory(tenant, partner string) (_ []diskEntry, err error) {
 			total++
 			if total > 10000 {
 				return nil, ErrCapacity
+			}
+			if rest, arriving := strings.CutPrefix(entry.Name(), incomingPrefix+prefix); arriving {
+				info, err := entry.Info()
+				if errors.Is(err, os.ErrNotExist) {
+					continue // it finished or stopped while this looked
+				}
+				if err != nil {
+					return nil, err
+				}
+				result = append(result, diskEntry{name: entry.Name(), reference: rest, size: info.Size(), safe: info.Mode().IsRegular(), receiving: d.receivingNow(info)})
+				continue
 			}
 			if !strings.HasPrefix(entry.Name(), prefix) {
 				continue
@@ -206,7 +219,7 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 	report := &Reconciliation{Consistent: true, Counts: make(map[string]int), Entries: make([]ReconciliationEntry, 0), VerificationLimit: limit, Mutations: "none; observation only"}
 	add := func(reference, state string, size int64) {
 		report.Counts[state]++
-		if state != "verified" && state != "verified_checkpoint" && state != "verified_signature" && state != "verified_ciphertext" && state != "verified_receipt" && state != "deleted" && state != "reclaim_pending" {
+		if state != "verified" && state != "verified_checkpoint" && state != "verified_signature" && state != "verified_ciphertext" && state != "verified_receipt" && state != "deleted" && state != "reclaim_pending" && state != "receiving" {
 			report.Consistent = false
 		}
 		if len(report.Entries) < 200 {
@@ -245,6 +258,11 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconcilia
 		}
 		if !object.safe {
 			add(object.reference, "unsafe_entry", object.size)
+			continue
+		}
+		// An upload on its way in; at its full reserved size.
+		if object.receiving {
+			add(object.reference, "receiving", object.size)
 			continue
 		}
 		// A finished upload's pieces, waiting to be removed.

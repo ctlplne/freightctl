@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1049](docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json)
+fixes a defect that crossed tenants (D216): while one sender's bytes arrived,
+everybody else's uploads waited, and an anonymous person with a form link was
+enough to cause it. Uploads now reserve their room first and hold no lock
+while they arrive. Stock curl, OpenSSH and NFS runs pass; native CI is owed.
+
 [F1048](docs/qualification/evidence/F1048-upload-tickets-expire.json)
 makes an unfinished upload expire after 7 days (a server setting), so an
 abandoned one no longer holds its place and pieces for ever; every client is
