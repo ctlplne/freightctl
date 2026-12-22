@@ -125,9 +125,14 @@ try:
  cli_upload=json.loads(cli('upload-create','--tenant',tenant,'--partner',partner,'--token-file',str(owner['token']),'--request-file',str(cli_request),'--idempotency-key','cli-create','--storage',str(storage)))['upload']
  batch('stock-put-cli-ticket',f'put {small_file} {cli_upload["sftp_path"]}')
  assert curl('cli-ticket-bytes',ns('file','/cli-resumed.bin')).read_bytes()==small
- aborted,_=create('abort-ticket','/aborted.bin',small)
+ aborted,_=create('abort-ticket','/aborted.bin',small);append('abort-piece',aborted,0,small)
  curl('abort-action','/uploads/'+aborted['id']+'/abort',200,extra=['--request','POST','--header','Idempotency-Key: abort'])
  append('append-after-abort-denied',aborted,0,small,409)
+ # Every ticket above has finished, so its pieces must be gone: each accepted file is stored once.
+ # Only the server killed mid-piece may have left a stray, which reconcile names separately.
+ final=json.loads(curl('final-reconciliation','/custody/reconcile').read_text());objects=[p for p in storage.iterdir() if p.name.startswith(tenant+'_'+partner+'_')]
+ assert not [k for k in final['counts'] if 'checkpoint' in k or 'reclaim' in k],final['counts']
+ assert final['counts'].get('verified')==3 and len(objects)==sum(final['counts'].values()),(final['counts'],len(objects))
  state='passed';failure=None
 except Exception:state='failed';failure=traceback.format_exc()
 finally:

@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "id": "F1047",
+  "observed_at": "2026-12-22",
+  "base_candidate": "edc7719a",
+  "qualification_claim": false,
+  "scope": "Row P-HTTP-RESUME and R002: a resumable upload's pieces were kept for ever after it ended. Every finished upload stored its bytes twice, and each piece counted toward the store's ceiling of 10,000 objects, so about ten 1 GiB uploads in 1 MiB pieces would stop the server from accepting any file. docs/protocols/resumable-uploads.md listed this as open.",
+  "first_failures": [
+    "Documented limit, not a defect: 'Chunks remain retained and charged after completion, abort or rejection.' With piece removal switched off, the new journey's second upload is refused: 'custody quota reached; reconcile retained bytes or increase configured capacity'.",
+    "While building it, the existing test of damaged storage caught a flaw: a piece damaged on the server's disk makes completion reject the upload, and removing the pieces then erased the only sign of the failing disk. Such a rejection now keeps its pieces and its event names the damaged one."
+  ],
+  "contract": "The transaction that ends an upload (completed, aborted, or rejected because the sender's bytes were wrong) also marks its pieces as spare against that ending event (migration 191). The server then deletes them, checks each is gone and records UploadPiecesReclaimed. A crash in between leaves them marked; the same account's next new upload removes up to two such leftovers. The accepted file is never touched, and every piece's offset, size, SHA-256 and event stay on record. A file deletion lists only copies not already recorded as removed, and still finds another account's marked pieces. Storage reconciliation counts marked pieces as reclaim_pending (accounted for), reports a removed piece that reappears as reclaimed_bytes_present, and no longer counts removed pieces toward its 10,000-entry bound. Upgrading marks uploads that ended before it, except old rejections, whose records cannot say whether the disk damaged a piece.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64); Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; on-disk custody; stock curl and OpenSSH 10.5p1. No inference.",
+    "custody": "TestFinishedUploadsGiveBackTheirPieces: under a quota of three and a half copies, a second upload fits only because the first one's pieces are gone; completed, aborted and wrong-SHA-256 uploads leave no piece; status, completion replay and bytes are unchanged; a later deletion records one object. TestPiecesLeftByACrashAreRemovedByTheNextUpload and TestDatabaseRefusesFalseReclaimRecords cover the crash window and ten refused database changes. The existing retention journey still deletes another account's pieces when a crash left them.",
+    "related": "13 custody, 51 HTTPS API (including stock tus and full-disk journeys) and 9 CLI journeys that use upload tickets pass, with the accelerated sender's tests and the store suite (one stale-schema failure is explained under limits).",
+    "stock_clients": "scripts/qualify-uploads.py passes in 46 steps with stock curl and OpenSSH against the built server, including a server killed mid-piece and restarted. A new final step checks that no piece remains once every ticket has ended: reconciliation counts exactly the three accepted files.",
+    "upgrade": "A store filled by the pushed release edc7719a (schema 190), built from git archive, held 6 objects for one accepted four-piece file and one aborted piece. Migration 191 marked both uploads, reconciliation counted 5 reclaim_pending and 1 verified, and the account's next upload left exactly the 2 accepted files with unchanged bytes.",
+    "red": "Nine break checks, none editing the shared tree, each failing in its named test: no removal, no marking at the end of an upload, no leftover pickup, damaged pieces removed, marked pieces read as missing, and the quota filling up (code); an open upload's pieces accepted, a finish without its event accepted, and a deletion listing pieces already gone (database). The restored database passes again.",
+    "logs": {
+      "custody": {
+        "sha256": "d1973f41aacb321973ea80e16fd06304f3d3d88a1e0973e8f84900a0e5e3c531",
+        "bytes": 990
+      },
+      "api": {
+        "sha256": "14eb2e0d72cd4ed2c74a07bec7e34eb034353f9905e1b5e2486d1074c010ca96",
+        "bytes": 4431
+      },
+      "cli": {
+        "sha256": "89f9b5191893a257a0aea8ecf6b32ef3b2c137c313f73615311a3fcaf92fb65f",
+        "bytes": 701
+      },
+      "store": {
+        "sha256": "897d5f1f0dd171b505bdf834a21637d49dd8a8930f06958c586ec38f26c1e3ad",
+        "bytes": 247
+      },
+      "upgrade": {
+        "sha256": "1313153d93e2cf652543fb9aca6bb8abd1d7a780b46bb3c7bfbf91e0cd3a9115",
+        "bytes": 399
+      },
+      "control_restored": {
+        "sha256": "e5859c30fda528a0c0c75d3bddddd7e1401f0b50beba4101b8d153ebbfc48878",
+        "bytes": 59
+      }
+    },
+    "stock_run": {
+      "reference": "evidence/raw/uploads-f5131ddd935c442ca4bd7cc4cdada0f2/manifest.json",
+      "sha256": "ead054349adc2d0f028b11c0207b8a7aa666a0654b31fee3412fc82fe5f7ff31"
+    },
+    "red_logs": {
+      "no_reclaim": {
+        "sha256": "224ff01ec619ead378b9eaf37ba9a1676b27a6ad1d648dd21a75571d0cd3402b",
+        "bytes": 221
+      },
+      "no_mark": {
+        "sha256": "725c700677346f00ff521f34da9df66ff7c33802e1cb26e571bf88781a600198",
+        "bytes": 238
+      },
+      "no_leftovers": {
+        "sha256": "300ac65ea9ddfcef282e1783c31e2629457a6d137838737fdb3b269a7cbd591f",
+        "bytes": 229
+      },
+      "drop_damaged": {
+        "sha256": "b65eb8dbc0c443deb1f01067e4e6c11169f17bb1611ea9f680c064445852db81",
+        "bytes": 423
+      },
+      "pending_as_missing": {
+        "sha256": "5f1b43ce23119a8aec3248449b0261e8551554523ea9ac09487b94b25480e9b9",
+        "bytes": 273
+      },
+      "quota_filled": {
+        "sha256": "ad8e043092f392d16c2a5846ad725e34a651ebeff01b0f0196f562d1872a9ab6",
+        "bytes": 308
+      },
+      "db_no_end_check": {
+        "sha256": "7ee56bbfd6f3799b9d26b7d9e41b7b4f8a5f19f08b3c88db4b6cd0b884ec1c99",
+        "bytes": 212
+      },
+      "db_no_finish_event": {
+        "sha256": "62e361e41c68ea14eb5dc228955b596729e66cb28439240631ea7cf46eda7a9d",
+        "bytes": 198
+      },
+      "db_deletion_lists_gone": {
+        "sha256": "d2e55912fc642d37f4961c5804d8279bca19bb32a5a6292ce39e0be589c0595f",
+        "bytes": 270
+      }
+    }
+  },
+  "limits": "The store log was taken while the shared database was still at schema 190, so TestConnectionCutIsALostDatabaseWhicheverWayPgxReportsIt failed there; it passes at schema 191. An open ticket never expires, so an abandoned one keeps its pieces until it is aborted. Pieces left by a crash wait for that account's next upload. A process killed in the middle of writing one piece can still leave a stray that reconciliation reports. Completing an upload needs room for one more whole copy of the file. Native Linux runs are owed by CI."
+}

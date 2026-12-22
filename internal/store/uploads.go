@@ -28,6 +28,10 @@ type UploadSession struct {
 	Revision      int64
 	EventID       string
 	Modified      time.Time
+	// DamagedPiece, set only on a rejection, is the offset of a stored
+	// piece that no longer matched its recorded SHA-256. The rejection's
+	// event names it, and the pieces are kept rather than marked as spare.
+	DamagedPiece *int64
 }
 type UploadChunk struct {
 	Offset, Size              int64
@@ -102,6 +106,9 @@ func (t *Transaction) SaveUpload(ctx context.Context, old, u *UploadSession, kin
 	if u.SegmentSize > 0 {
 		p["segment_size"] = u.SegmentSize
 	}
+	if u.DamagedPiece != nil {
+		p["damaged_piece_offset"] = *u.DamagedPiece
+	}
 	if chunk != nil {
 		p["chunk_object_id"] = chunk.ObjectID
 		p["chunk_offset"] = chunk.Offset
@@ -131,6 +138,16 @@ func (t *Transaction) SaveUpload(ctx context.Context, old, u *UploadSession, kin
 	}
 	if err != nil {
 		return err
+	}
+	// The transition that ends an upload also marks its pieces as spare, so
+	// a crash right after it cannot leave them unaccounted for. A ticket
+	// from before storage binding names no store to remove them from.
+	if old != nil && u.State != "open" && u.Chunks > 0 && u.StorageID != "" && u.DamagedPiece == nil {
+		if _, err = t.Tx.Exec(ctx, `INSERT INTO upload_piece_reclaims(tenant_id,partner_id,upload_id,actor_id,storage_id,piece_count,piece_bytes,state,started_event_id,started_at)
+			SELECT u.tenant_id,u.partner_id,u.upload_id,u.actor_id,u.storage_id,u.chunk_count,(SELECT sum(c.size_bytes) FROM upload_chunks c WHERE c.upload_id=u.upload_id),'removing',e.event_id,e.happened_at
+			FROM upload_sessions u JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(u.tenant_id,u.partner_id,u.changed_event_id) WHERE u.upload_id=$1 AND u.actor_id=$2`, u.ID, t.Actor); err != nil {
+			return err
+		}
 	}
 	return t.Tx.QueryRow(ctx, `SELECT happened_at FROM events WHERE event_id=$1`, event).Scan(&u.Modified)
 }
@@ -208,3 +225,62 @@ func (t *Transaction) SaveUploadReceipt(ctx context.Context, key, meaning, id st
 	return err
 }
 func UploadMeaning(value any) string { data, _ := json.Marshal(value); return secure.Digest(data) }
+
+// PendingUploadReclaims lists finished uploads of this account whose pieces
+// are still to be removed from this storage, oldest first.
+func (t *Transaction) PendingUploadReclaims(ctx context.Context, storageID string, limit int) ([]string, error) {
+	rows, err := t.Tx.Query(ctx, `SELECT upload_id::text FROM upload_piece_reclaims WHERE actor_id=$1 AND storage_id=$2 AND state='removing' ORDER BY started_at,upload_id LIMIT $3`, t.Actor, storageID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// UploadReclaimPieces names the stored pieces of one finished upload that
+// are still to be removed from this storage. It returns nil when there is
+// nothing to remove: the upload is open, held no pieces, belongs to other
+// storage, or its pieces are already recorded as removed.
+func (t *Transaction) UploadReclaimPieces(ctx context.Context, id, storageID string) ([]string, error) {
+	if !ValidID(id) {
+		return nil, ErrNotFound
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT c.object_id::text FROM upload_piece_reclaims r JOIN upload_chunks c ON (c.tenant_id,c.partner_id,c.upload_id)=(r.tenant_id,r.partner_id,r.upload_id)
+		WHERE r.upload_id=$1 AND r.actor_id=$2 AND r.storage_id=$3 AND r.state='removing' ORDER BY c.start_offset LIMIT 4097`, id, t.Actor, storageID)
+	if err != nil {
+		return nil, err
+	}
+	objects, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(objects) == 0 {
+		return nil, err
+	}
+	if len(objects) > 4096 {
+		return nil, ErrLimit
+	}
+	return objects, nil
+}
+
+// FinishUploadReclaim records that every piece of one finished upload is
+// gone. Two processes may both remove the same pieces; only the first
+// records it, and the second changes nothing.
+func (t *Transaction) FinishUploadReclaim(ctx context.Context, id string) error {
+	var storage string
+	var count int
+	var size int64
+	err := t.Tx.QueryRow(ctx, `SELECT storage_id,piece_count,piece_bytes FROM upload_piece_reclaims WHERE upload_id=$1 AND actor_id=$2 AND state='removing' FOR UPDATE`, id, t.Actor).Scan(&storage, &count, &size)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	event, err := t.Append(ctx, "UploadPiecesReclaimed", id, map[string]any{"storage_id": storage, "piece_count": count, "piece_bytes": size})
+	if err != nil {
+		return err
+	}
+	tag, err := t.Tx.Exec(ctx, `UPDATE upload_piece_reclaims r SET state='removed',finished_event_id=e.event_id,finished_at=e.happened_at FROM events e
+		WHERE r.upload_id=$1 AND r.actor_id=$2 AND r.state='removing' AND (e.tenant_id,e.partner_id,e.event_id)=(r.tenant_id,r.partner_id,$3::uuid)`, id, t.Actor, event)
+	if err == nil && tag.RowsAffected() != 1 {
+		err = ErrRevision
+	}
+	return err
+}

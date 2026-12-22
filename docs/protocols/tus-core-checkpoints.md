@@ -41,6 +41,7 @@ committed response,requires HEAD recovery and tests both PATCH and stock method
 override;ordinary completion and an independent HTTPS byte read follow. The
 source commit,client/lock/result hashes bind its safe output. No native outcome
 is established by local parser tests or compilation.
-Expiry here is current credential authority;no independent upload-lifetime or
-automatic cleanup claim is made. Receiving/uploading grants no forwarding or
+Expiry here is current credential authority. An unfinished upload has no
+lifetime of its own: it keeps its pieces until it is completed or aborted,
+when [they are removed](resumable-uploads.md#what-happens-to-the-pieces). Receiving/uploading grants no forwarding or
 execution authority. Inference stays off.

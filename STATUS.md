@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1047](docs/qualification/evidence/F1047-finished-uploads-give-back-their-pieces.json)
+removes an upload's pieces once it ends. They used to stay for ever, so
+every resumable upload stored its bytes twice and about ten 1 GiB uploads
+would have stopped the server from accepting files. Upgrading an existing
+store and stock curl and OpenSSH clients pass.
+
 [F1046](docs/qualification/evidence/F1046-ci-security-checks-run-again.json)
 gets three security checks in CI running again. A stale route list had
 skipped the whole PostgreSQL suite, which holds the tenant-isolation tests,

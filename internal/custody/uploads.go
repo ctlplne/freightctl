@@ -243,6 +243,14 @@ func replayUpload(ctx context.Context, t *store.Transaction, key, meaning, stora
 	return result, nil
 }
 func (s *Service) CreateUpload(ctx context.Context, scope store.Scope, key string, input CreateUpload) (*UploadResult, error) {
+	result, err := s.createUpload(ctx, scope, key, input)
+	if err == nil && !result.Replayed {
+		s.reclaimLeftovers(ctx, scope)
+	}
+	return result, err
+}
+
+func (s *Service) createUpload(ctx context.Context, scope store.Scope, key string, input CreateUpload) (*UploadResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if s.Disk == nil {
@@ -487,7 +495,18 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	}
 	return finishUpload(ctx, t, key, meaning, &next, nil)
 }
+
+// AbortUpload stops an open ticket and removes its pieces. An accepted file
+// is never deleted: a completed ticket cannot be aborted.
 func (s *Service) AbortUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
+	result, err := s.abortUpload(ctx, scope, id, key)
+	if err == nil {
+		_ = s.reclaimPieces(ctx, scope, id)
+	}
+	return result, err
+}
+
+func (s *Service) abortUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	t, err := s.DB.Begin(ctx, scope)
@@ -524,7 +543,20 @@ func (s *Service) AbortUpload(ctx context.Context, scope store.Scope, id, key st
 	}
 	return finishUpload(ctx, t, key, meaning, &next, nil)
 }
+
+// CompleteUpload assembles and accepts the whole file, or rejects the ticket
+// when its bytes do not match the declared SHA-256. Either way the ticket is
+// finished, so its pieces are removed once that is committed, except when a
+// stored piece was damaged on the disk: then they stay as evidence.
 func (s *Service) CompleteUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
+	result, err := s.completeUpload(ctx, scope, id, key)
+	if err == nil || errors.Is(err, ErrIntegrity) {
+		_ = s.reclaimPieces(ctx, scope, id)
+	}
+	return result, err
+}
+
+func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	t, err := s.DB.Begin(ctx, scope)
@@ -614,6 +646,11 @@ func (s *Service) CompleteUpload(ctx context.Context, scope store.Scope, id, key
 		next := *u
 		next.State = "rejected"
 		next.Revision++
+		// The sender's bytes were wrong: the pieces are useless and go. But
+		// if a stored piece no longer matches the SHA-256 recorded when it
+		// was sealed, the storage changed it; keep them all so a storage
+		// check can still show the damaged one.
+		next.DamagedPiece = source.damaged
 		if err = t.Reauthorize(ctx); err != nil {
 			return nil, err
 		}
@@ -656,6 +693,84 @@ func (s *Service) CompleteUpload(ctx context.Context, scope store.Scope, id, key
 	return finishUpload(ctx, t, key, meaning, &next, file)
 }
 
+// reclaimPieces removes the stored pieces of one finished upload and records
+// that they are gone. The upload's outcome is already committed, so an error
+// changes nothing for the caller: the pieces stay marked "removing" and the
+// account's next new upload tries again. Removing a piece twice is harmless,
+// so two processes may work on the same upload.
+func (s *Service) reclaimPieces(ctx context.Context, scope store.Scope, id string) error {
+	if s.Disk == nil {
+		return nil
+	}
+	if err := s.Disk.CheckIdentity(); err != nil {
+		return err
+	}
+	// Finish even if the client that asked has already gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	pieces, err := t.UploadReclaimPieces(ctx, id, s.Disk.Identity())
+	t.Tx.Rollback(ctx)
+	if err != nil || pieces == nil {
+		return err
+	}
+	for _, piece := range pieces {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if err = s.Disk.remove(Name(scope.Tenant, scope.Partner, piece)); err != nil {
+			return err
+		}
+	}
+	if err = s.Disk.sync(); err != nil {
+		return err
+	}
+	for _, piece := range pieces {
+		gone, err := s.Disk.absent(Name(scope.Tenant, scope.Partner, piece))
+		if err != nil {
+			return err
+		}
+		if !gone {
+			return ErrDeletionIncomplete
+		}
+	}
+	if t, err = s.DB.Begin(ctx, scope); err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.FinishUploadReclaim(ctx, id); err != nil {
+		return err
+	}
+	return t.Tx.Commit(ctx)
+}
+
+// reclaimLeftovers finishes the removal of pieces that an earlier crash, or
+// a server from before pieces were removed, left behind for this account.
+// Two uploads per new upload keeps the extra work small and still outpaces
+// what new uploads could leave.
+func (s *Service) reclaimLeftovers(ctx context.Context, scope store.Scope) {
+	if s.Disk == nil {
+		return
+	}
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return
+	}
+	ids, err := t.PendingUploadReclaims(ctx, s.Disk.Identity(), 2)
+	t.Tx.Rollback(ctx)
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		if s.reclaimPieces(ctx, scope, id) != nil {
+			return
+		}
+	}
+}
+
 type uploadReader struct {
 	ctx     context.Context
 	disk    *Disk
@@ -663,6 +778,9 @@ type uploadReader struct {
 	chunks  []store.UploadChunk
 	index   int
 	current *os.File
+	// damaged is the offset of a piece whose stored bytes changed since it
+	// was sealed.
+	damaged *int64
 }
 
 func (r *uploadReader) Close() error {
@@ -685,6 +803,10 @@ func (r *uploadReader) Read(p []byte) (int, error) {
 			c := r.chunks[r.index]
 			f, err := r.disk.VerifiedContext(r.ctx, Name(r.scope.Tenant, r.scope.Partner, c.ObjectID), c.Size, c.SHA256)
 			if err != nil {
+				if errors.Is(err, ErrIntegrity) {
+					offset := c.Offset
+					r.damaged = &offset
+				}
 				return 0, err
 			}
 			r.current = f

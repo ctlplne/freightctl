@@ -310,6 +310,19 @@ func TestUploadRechecksDestinationAndCheckpointIntegrity(t *testing.T) {
 	if err != nil || report.Consistent || report.Counts["checkpoint_integrity_mismatch"] != 1 {
 		t.Fatal("checkpoint corruption hidden", report, err)
 	}
+	// The storage damaged the piece, not the sender: the rejection names the
+	// damaged piece, and the pieces are kept as evidence instead of removed.
+	tx, err := f.db.Begin(f.ctx, f.a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Tx.Rollback(f.ctx)
+	var damaged string
+	var reclaims int
+	if err = tx.Tx.QueryRow(f.ctx, `SELECT e.payload->>'damaged_piece_offset',(SELECT count(*) FROM upload_piece_reclaims r WHERE r.upload_id=u.upload_id)
+		FROM upload_sessions u JOIN events e ON e.event_id=u.changed_event_id WHERE u.upload_id=$1 AND u.state='rejected'`, u.Upload.ID).Scan(&damaged, &reclaims); err != nil || damaged != "0" || reclaims != 0 {
+		t.Fatalf("damaged storage recorded as %q with %d reclaims: %v", damaged, reclaims, err)
+	}
 }
 
 func TestUploadStopsCheckpointAfterFolderPermissionRevocation(t *testing.T) {

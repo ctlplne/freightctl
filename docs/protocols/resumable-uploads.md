@@ -14,7 +14,7 @@ Use the existing `/v1/tenants/{tenant}/partners/{partner}` prefix and bearer-tok
 | `GET .../uploads/{id}` | Read current owned state and committed_offset. |
 | `PATCH .../uploads/{id}` | Append one chunk with Upload-Offset, X-File-Size, X-Content-SHA256 and Idempotency-Key. |
 | `POST .../uploads/{id}/complete` | Assemble and durably accept; configured intake policy holds publication. Empty body and Idempotency-Key required. |
-| `POST .../uploads/{id}/abort` | Stop an open ticket; no accepted-file deletion or automatic byte cleanup. |
+| `POST .../uploads/{id}/abort` | Stop an open ticket and [remove its pieces](#what-happens-to-the-pieces). An accepted file is never deleted. |
 
 Creation JSON uses `path`, `expected_size`, `expected_sha256` and optional `expected_revision`, `mode`, `modified_at`. Replacing an existing file requires its exact current revision. The server also pins the parent identity/revision. Unknown fields and trailing commands are rejected. Normal paths cannot use the reserved `.freightctl` component.
 
@@ -75,11 +75,26 @@ Ticket download is refused before and after completion, and the control director
 
 The selected native ARM stand-in journey passes both FTPS modes with real PostgreSQL/storage. At `8e01a30`, stock lftp4.9.2/GnuTLS resume, bound completion and independently matched retrieval pass on native GitHub Linux ARM/x86 in both listener modes ([F064](../qualification/evidence/F064-ftps-upload-tickets.json)). [F065](../qualification/evidence/F065-ftps-public-crash-recovery.json) separately drives real CLI/HTTPS controls across an actual task-owned FTPS process SIGKILL/restart. It recovers the unchanged checkpoint and original completion receipt, then checks/releases and independently retrieves the exact bytes. The public CLI wiring defect found by that test is repaired. Both new native Linux ARM/x86 profiles pass at `23cb5c5`: 21 native FTPS records and 194 original commands each, including 12 public crash cases. Browser ticket journeys, power-loss, multi-host, database and broader recovery remain open.
 
+## What happens to the pieces
+
+Each piece is sealed on disk as its own object. That is why a broken connection costs at most one piece, but it also means a 1 GiB file sent in 1 MiB pieces is 1,024 objects while it uploads, and the store holds at most 10,000. So when an upload ends, its pieces go, like packing boxes once the furniture is in place:
+
+| The upload ended because | Its pieces are |
+| --- | --- |
+| the whole file was accepted | removed; the file is stored once, as one object |
+| you aborted it | removed |
+| your bytes did not match the declared SHA-256 | removed; start a new ticket |
+| a stored piece changed on the server's own disk | kept, so a storage check can show the damaged one; the rejection's event names its offset |
+
+The same database transaction that ends the upload marks its pieces as spare. The server then deletes them, checks that each one is gone and records an `UploadPiecesReclaimed` event. If the server stops in between, nothing is lost or misread: the pieces stay marked, a [storage check](../development.md) counts them as `reclaim_pending`, and the same account's next new upload removes them. An account that never uploads again leaves them there, still counted. The record of every piece (its offset, size, SHA-256 and event) is kept for good. If you restore older storage under newer metadata, a removed piece that reappears is reported as `reclaimed_bytes_present`, not as unknown bytes.
+
+Only pieces are removed, never an accepted file, so this works the same while a file is under a [legal hold](../retention.md): the hold protects the accepted object, which holds the exact bytes. Completing an upload still needs room for one more whole copy of the file, because the file is stored before its pieces go.
+
 ## Bounds and evidence
 
-This engineering profile has a 1 GiB file ceiling, 4,096 chunks per upload, 128 open tickets per actor, existing file/storage quotas, one-frame SFTP admission, eight handles/session and bounded writers/time. These are operational development budgets, not edition limits. Assembly temporarily needs another full-file allocation on disk. Chunks remain retained and charged after completion, abort or rejection. Configurable larger estates, 100 GiB/1 TiB gates, cleanup/recovery, storage compaction, fairness, distributed backends and endurance remain open.
+This engineering profile has a 1 GiB file ceiling, 4,096 chunks per upload, 128 open tickets per actor, existing file/storage quotas, one-frame SFTP admission, eight handles/session and bounded writers/time. These are operational development budgets, not edition limits. Assembly temporarily needs another full-file allocation on disk. An open ticket never expires, so an abandoned one keeps its pieces until it is aborted. Configurable larger estates, 100 GiB/1 TiB gates, expiry of abandoned tickets, cleanup of strays from a crash in the middle of a piece, fairness, distributed backends and endurance remain open.
 
-`python3 scripts/qualify-uploads.py` uses real PostgreSQL, stock curl and OpenSSH. It verifies private checkpoint receipts, exact retries, wrong offsets/digests, foreign actors, raw-chunk download denial, wrong-store rejection, a killed SFTP server, restart of both protocol services, CLI status and stock reput, independently matched final bytes, complete-prefix recovery, bound-destination denial, replay, CLI creation and abort. The broader foundation command also runs real database/storage isolation, conflict/corruption/revocation tests, race checks, bounded fuzzing and the previous HTTPS/SFTP journeys. No complete customer journey or enterprise qualification is inferred.
+`python3 scripts/qualify-uploads.py` uses real PostgreSQL, stock curl and OpenSSH. It verifies private checkpoint receipts, exact retries, wrong offsets/digests, foreign actors, raw-chunk download denial, wrong-store rejection, a killed SFTP server, restart of both protocol services, CLI status and stock reput, independently matched final bytes, complete-prefix recovery, bound-destination denial, replay, CLI creation and abort, and that no piece is left once every ticket has ended. The broader foundation command also runs real database/storage isolation, conflict/corruption/revocation tests, race checks, bounded fuzzing and the previous HTTPS/SFTP journeys. No complete customer journey or enterprise qualification is inferred.
 
 An account with read/deliver can choose **Review accepted artifact** from a
 completed browser ticket. The review pins its saved file ID,length and SHA256,

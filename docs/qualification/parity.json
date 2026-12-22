@@ -554,7 +554,8 @@
       "evidence": [
         "docs/qualification/evidence/F006-upload-checkpoints.json",
         "docs/qualification/evidence/F010-held-intake.json",
-        "docs/qualification/evidence/F014-browser-exchange.json"
+        "docs/qualification/evidence/F014-browser-exchange.json",
+        "docs/qualification/evidence/F1047-finished-uploads-give-back-their-pieces.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

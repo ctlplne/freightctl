@@ -33,7 +33,9 @@ Deletion needs root `admin` and `manage_paths`.
 The database lists every custody object holding the content: the accepted
 object, the upload checkpoints it was assembled from (even another actor's,
 which row security would normally hide), delivery ciphertexts and prepared
-AS2 envelopes. `freightctl_file_objects` builds that list inside an isolated
+AS2 envelopes. The checkpoints are normally [gone already](protocols/resumable-uploads.md#what-happens-to-the-pieces),
+removed when the upload finished; if a crash left them, the deletion removes
+them, and its record leaves out copies already recorded as removed. `freightctl_file_objects` builds that list inside an isolated
 `NOLOGIN NOBYPASSRLS` reader role. That role has fixed function bodies,
 column-limited credential reads (never `token_hash`), and
 `freightctl_retention_reader_safe()` checks it before every deletion.

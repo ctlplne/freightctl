@@ -158,9 +158,10 @@ func TestRetentionDeletesEveryCopyOnlyWhenPolicyHoldAndUseAllow(t *testing.T) {
 		t.Fatal("deletion record erased")
 	}
 
-	// Another actor's resumable upload: its checkpoint chunks hold copies of
-	// the content and are invisible to the administrator under row security,
-	// yet deletion must find and remove them.
+	// Another actor's resumable upload: until they are removed, its pieces
+	// hold copies of the content and are invisible to the administrator
+	// under row security, yet deletion must find and remove them. A crash
+	// right after the upload finished leaves them exactly so.
 	writer := restrictedIdentity(t, f, []string{"read", "write", "list"}, "/")
 	data := bytes.Repeat([]byte("w"), 128<<10)
 	created, err := f.service.CreateUpload(ctx, writer, "w-create", custody.CreateUpload{Path: "/writer.bin", Size: int64(len(data)), SHA256: secure.Digest(data)})
@@ -176,6 +177,7 @@ func TestRetentionDeletesEveryCopyOnlyWhenPolicyHoldAndUseAllow(t *testing.T) {
 	if err != nil || done.File == nil {
 		t.Fatalf("upload: %+v %v", done, err)
 	}
+	crashBeforeRemoval(t, f, writer, created.Upload.ID, data)
 	payloads := len(payloadEntries(t, f.root))
 	var busy *store.InUseError
 	if _, err = f.service.DeleteFile(ctx, f.a, "delete-current", done.File.ID, "operator"); !errors.As(err, &busy) || busy.Reason != "current_path" {

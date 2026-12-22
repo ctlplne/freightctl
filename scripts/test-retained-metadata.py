@@ -89,10 +89,11 @@ class MaintenanceBoundaries(unittest.TestCase):
             return ["table_" + str(i) for i in range(count)]
         # The current schema outgrew a fixed cap of 128 tables, which refused
         # every current database before anything was compared.
+        module.verify_inventory(names(156), 191)
         module.verify_inventory(names(155), 190)
         module.verify_inventory(names(90), 87)
         module.verify_inventory(names(60), 33)
-        for tables, version in [(names(154), 190), (names(156), 190), (names(155), 87)]:
+        for tables, version in [(names(155), 191), (names(154), 190), (names(156), 190), (names(155), 87)]:
             with self.assertRaisesRegex(RuntimeError, "recorded schema profile"):
                 module.verify_inventory(tables, version)
         with self.assertRaisesRegex(RuntimeError, "without a recorded profile"):
