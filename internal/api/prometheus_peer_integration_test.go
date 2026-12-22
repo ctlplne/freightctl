@@ -193,22 +193,35 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		}
 		return body.Data.Result
 	}
+	// The administrator's credential sees every Attention section there is.
+	attention, err := service.DB.Attention(ctx, scope, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible := 0
+	for _, section := range attention.Sections {
+		if section.Visible {
+			visible++
+		}
+	}
+	if visible != len(attention.Sections) || visible == 0 {
+		t.Fatalf("the administrator sees %d of %d Attention sections", visible, len(attention.Sections))
+	}
 	deadline := time.Now().Add(90 * time.Second)
 	for {
 		up := query(`up{job="freightctl"} == 1`)
 		deps := query(`freightctl_dependency_up == 1`)
 		quota := query(`freightctl_custody_quota_bytes == ` + strconv.FormatInt(service.MaxStored, 10))
 		rulesLoaded := query(`count(ALERTS) >= 0 or vector(0)`)
-		// The administrator's credential sees all ten Attention sections.
 		// The expiring credential must reach a real rule evaluation, not
 		// only a scrape: the alert stays pending until its for: 5m elapses.
 		sections := query(`freightctl_attention_visible{job="freightctl-attention"} == 1`)
 		expiring := query(`ALERTS{alertname="FreightctlCredentialExpiring",alertstate=~"pending|firing"}`)
-		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil && len(sections) == 10 && len(expiring) == 1 {
+		if len(up) == 1 && len(deps) == 2 && len(quota) == 1 && rulesLoaded != nil && len(sections) == visible && len(expiring) == 1 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("stock Prometheus did not scrape freightctl: up=%d deps=%d quota=%d attention sections=%d expiring alerts=%d\n%s", len(up), len(deps), len(quota), len(sections), len(expiring), promLog.String())
+			t.Fatalf("stock Prometheus did not scrape freightctl: up=%d deps=%d quota=%d attention sections=%d of %d expiring alerts=%d\n%s", len(up), len(deps), len(quota), len(sections), visible, len(expiring), promLog.String())
 		}
 		time.Sleep(time.Second)
 	}
