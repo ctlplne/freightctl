@@ -768,9 +768,11 @@ func (t *Transaction) RefuseDeletedRecovery(ctx context.Context, sourceTenant, s
 
 func (t *Transaction) fileDeleted(ctx context.Context, id string) (bool, error) {
 	var deleted bool
-	err := t.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM file_deletions WHERE file_id=$1)`, id).Scan(&deleted)
+	err := t.Tx.QueryRow(ctx, fileDeletedQuery, id).Scan(&deleted)
 	return deleted, err
 }
+
+const fileDeletedQuery = `SELECT EXISTS(SELECT 1 FROM file_deletions WHERE file_id=$1)`
 
 // DeletionLedgerEntry is one tombstone, enough to delete the same bytes again
 // after a whole-system restore brought them back: the file ID plus the exact

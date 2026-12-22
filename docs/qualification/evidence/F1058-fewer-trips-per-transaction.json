@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "F1058",
+  "observed_at": "2026-12-23",
+  "base_candidate": "6edb3178",
+  "qualification_claim": false,
+  "scope": "GOAL section 19 (1 Gbit/s on the reference node) and D226: every transaction began with eight separate questions to PostgreSQL, one trip each, and a download opens a transaction for every 256 KiB.",
+  "first_failures": [
+    "A 160 MiB download did not finish in a minute on the busy development machine: 640 windows of 14 trips each.",
+    "Of an opening's time in PostgreSQL, most went into four checks of the internal writers. They were SQL functions with a fixed search path, which PostgreSQL plans anew at every call."
+  ],
+  "contract": "The same questions in the same order: lock all 154 tenant tables, confirm forced row security and an owner that is not the runtime role, confirm the four internal writers, set the scope, sign the account in. The begin and the lock travel together, then the rest, so an opening takes three trips instead of eight. Answers are read in order and the first bad one ends it: whatever came after a failed check is not looked at. FileAvailable asks its four questions in one trip. Migration 194 restates the writer checks in PL/pgSQL, word for word, so a connection remembers their plan. The bound of one authority check per 256 KiB is unchanged.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load average 40 to 130; Go 1.27.5; PostgreSQL 16.15 in the task-owned container; stock curl. No inference.",
+    "trips": {
+      "opening and commit": "9 before, 4 after",
+      "one download window": "14 before, 6 after",
+      "one small upload": "20 before, 15 after"
+    },
+    "tests": "TestATransactionOpensInThreeTrips counts them and checks isolation level and read-only mode. TestTheOpeningChecksDecideFirst changes one table and each of the four writers under connections that have asked before: the next transaction is refused as not isolated, also for a stranger, and works again once it is put back. The existing tests for a cut-short check, for the table lock and for every tenant table still pass.",
+    "downloads_before_and_after": [
+      "before: 1 downloads of 64 MiB at once: 40.9 s, 2 MiB/s = 0.01 Gbit/s, intact True, load 75",
+      "before: 4 downloads of 64 MiB at once: 83.1 s, 3 MiB/s = 0.03 Gbit/s, intact True, load 76",
+      "after: 1 downloads of 64 MiB at once: 22.8 s, 3 MiB/s = 0.02 Gbit/s, intact True, load 61",
+      "after: 4 downloads of 64 MiB at once: 26.9 s, 10 MiB/s = 0.08 Gbit/s, intact True, load 55",
+      "before: 1 downloads of 64 MiB at once: 23.1 s, 3 MiB/s = 0.02 Gbit/s, intact True, load 67",
+      "before: 4 downloads of 64 MiB at once: 64.6 s, 4 MiB/s = 0.03 Gbit/s, intact True, load 70",
+      "after: 1 downloads of 64 MiB at once: 6.6 s, 10 MiB/s = 0.08 Gbit/s, intact True, load 73",
+      "after: 4 downloads of 64 MiB at once: 30.2 s, 8 MiB/s = 0.07 Gbit/s, intact True, load 89"
+    ],
+    "red": "Eight break checks, all noticed, none editing the shared tree: open tables unnoticed, changed writers unnoticed, sign-in before the checks, a remembered writer answer, tables not locked, transaction options forgotten, one trip more, held files readable.",
+    "suites": "Unit tests of every package; the complete integration suites of checks, custody and store, and the workflow suite up to where it was stopped (492 passes). Failures: tools and hosts this machine does not have, and five tests with waits of seconds that ran out at load 100 and pass alone (reruns.log). The API, delivery and command-line suites are left to the native CI run, as S003 asks in this phase.",
+    "test_time": "The check tests now start from a copy of one migrated database each instead of replaying every migration.",
+    "logs": {
+      "suites": {
+        "sha256": "1abff8ccfa01675ee3373b781595afca735bdf74bed2c18520f0ae295cabdbea",
+        "bytes": 128448
+      },
+      "reruns": {
+        "sha256": "bd149e726f8322a02e224751250357a2e12c05c70b45831432accf827b90e3c6",
+        "bytes": 2486
+      },
+      "reds": {
+        "sha256": "ea435e263cddaf3f22d89ec5fd6c540512ce94d36afab651fbbc82eb54559350",
+        "bytes": 1094
+      },
+      "bench": {
+        "sha256": "b9394ad1819ffe6bc90bb74c666aaac47434ea27af65f6e0c24feaa823cbec28",
+        "bytes": 725
+      }
+    }
+  },
+  "limits": "The numbers compare two builds on one busy laptop; the reference node is an external dependency. One download still waits for each window's check before it reads the next."
+}

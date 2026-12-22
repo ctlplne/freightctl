@@ -19,7 +19,7 @@ func (w privateArtifactResponse) WriteHeader(code int) {
 func (w privateArtifactResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // artifactReadWindow is the largest read a revision reader admits. Each read
-// is its own authority transaction (about a dozen PostgreSQL round trips), so
+// is its own authority transaction (six PostgreSQL round trips), so
 // the copy size sets how often a download pays for one.
 const artifactReadWindow = 256 << 10
 

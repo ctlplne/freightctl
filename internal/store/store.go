@@ -593,10 +593,13 @@ var uploadExpirySchema string
 //go:embed 193_form_held_files.sql
 var formHeldFilesSchema string
 
+//go:embed 194_writer_checks_keep_their_plan.sql
+var writerChecksPlanSchema string
+
 //go:embed 096_icap_scanner.sql
 var icapScannerSchema string
 
-var migrations = []string{schema, eventBinding, eventBounds, namespaceSchema, uploadSchema, uploadStorageSchema, deliverySchema, workflowSchema, assistanceSchema, intakeSchema, pgpSchema, encryptionSchema, scannerSchema, browserSessionSchema, browserCommandSchema, accountSchema, installationSchema, partnerSchema, onboardingSchema, onboardingProbesSchema, rechecksSchema, onboardingTestsSchema, onboardingReleasesSchema, onboardingHandoffsSchema, prepublicationHandoffsSchema, onboardingObservationsSchema, onboardingApprovalsSchema, outboundDispatchApprovalsSchema, workflowSchedulesSchema, workflowCollectionsSchema, scheduledCollectionsSchema, boundedWorkflowProgramsSchema, collectionRoutingSchema, collectionHandoffsSchema, collectionSuccessorsSchema, ftpsDeliverySchema, ftpsWorkflowSchema, ftpsProgramSchema, ftpsEncryptionSchema, ftpsCollectionsSchema, exchangeEndpointsSchema, artifactExchangesSchema, exchangeClosuresSchema, outgoingExchangeHistorySchema, exchangeCopySchema, auditHistorySchema, jsonRecordIntakeSchema, fixedWidthIntakeSchema, xmlRecordIntakeSchema, xlsxRecordIntakeSchema, recordProjectionsSchema, scopedProjectionsSchema, processingWorkflowsSchema, processingReviewsSchema, processingOutputPoliciesSchema, producerProjectionOutputsSchema, composedProducerSourcesSchema, processingSchedulesSchema, processingProposalsSchema, authorityReadFenceSchema, localCollectionSourceSchema, localCollectionCalendarSchema, namespacePropertiesSchema, davCollectionSourceSchema, davBasicCollectionSourceSchema, davDeliverySchema, operatorConnectionSchema, exchangeIntegrityReportsSchema, as2PreparedMessagesSchema, as2DeliverySchema, as2ReceiptCapturesSchema, as2InboundSchema, as2CallbackSchema, as2AsyncRequestSchema, as2InboundCallbacksSchema, as2CallbackOutcomesSchema, as2InboundRejectionsSchema, as2RejectedCallbacksSchema, as2ContractedReplaySchema, as2ReceiptRolloverSchema, as2OutboundEnvelopedDataSchema, as2CanonicalNegativeMDNSchema, activityReportDefinitionsSchema, activityReportSchedulesSchema, activityReportDueClaimsSchema, activityReportResultsSchema, fileRetentionSchema, accountMFASchema, fileSharesSchema, filePackagesSchema, guestAccountsSchema, secureFormsSchema, jetstreamDeliverySchema, as1DeliverySchema, as3DeliverySchema, icapScannerSchema, s3DeliverySchema, azureBlobDeliverySchema, gcsDeliverySchema, smbDeliverySchema, as4DeliverySchema, as4InboundSchema, agentsSchema, agentJobsSchema, agentUpdatesSchema, agentJobSchedulesSchema, as4InboundGzipSchema, oftpInboundSchema, oftp2DeliverySchema, segmentedUploadsSchema, secureMailSchema, as4SendGzipSchema, as4InboundPullSchema, as4PullOfferSchema, migrationWavesSchema, migrationWaveRootTargetSchema, sftpLoginAliasesSchema, fileNotificationsSchema, oftpInboundCompressedSchema, oftpInboundSignedSchema, oftp2SendCompressedSchema, oftp2SendSignedSchema, oftpInboundEncryptedSchema, oftpResponsesFollowChecksSchema, notificationMailSchema, oftpInboundRecordsSchema, oftpInboundEnvelopedRecordsSchema, oftpInboundLayeredSchema, oftp2SendSignedCompressedSchema, oftp2SendEncryptedSchema, oftp2SendAuthenticationSchema, as4InboundEncryptedSchema, as4SendEncryptedSchema, oftp2SendRecordsSchema, as4PullEncryptedSchema, as4SendCallbackSchema, oftpInboundRoutedSchema, oftp2SendRoutedSchema, pesitInboundSchema, pesitDeliverySchema, pesitSendResumeSchema, pesitPullSchema, pesitServeReadSchema, pesitMessagesSchema, graphDriveDeliverySchema, graphCollectionSourceSchema, remoteCollectionCalendarSchema, accountRenewalSchema, personRenewalSchema, guestRegistrationSchema, partnerBrandingSchema, accountTemplatesSchema, accountGroupsSchema, templateGroupsSchema, accountInactivitySchema, reservedObjectReconciliationSchema, reservedDriveReconciliationSchema, attentionDigestsSchema, as2ReceiverCertificateSchema, as4ReceiverCertificateSchema, jetstreamReceiverCertificateSchema, oftp2PeSITReceiverCertificateSchema, objectStoreReceiverCertificateSchema, as3ReceiverCertificateSchema, attentionDigestSectionsSchema, graphReceiverCertificateSchema, accountNoticeAddressesSchema, accountStopNoticesSchema, attentionStopNoticesSchema, migrationComparisonsSchema, templateAccountReceiptsSchema, migrationFreezeWindowsSchema, partnerAutomationPauseSchema, accountGroupInactivitySchema, as1ReceiverCertificateSchema, activeDeliveryCancellationSchema, namespaceOwnerChangeSchema, restoreHoldSchema, restoreAcknowledgementSchema, mfaRekeySchema, shareResumeSchema, formPasscodeSchema, pinSearchPathSchema, shareMailSchema, invitationMailSchema, packageMailSchema, formMailSchema, passkeysSchema, packageSecondApproverSchema, packageResumeSchema, uploadPieceReclaimSchema, uploadExpirySchema, formHeldFilesSchema}
+var migrations = []string{schema, eventBinding, eventBounds, namespaceSchema, uploadSchema, uploadStorageSchema, deliverySchema, workflowSchema, assistanceSchema, intakeSchema, pgpSchema, encryptionSchema, scannerSchema, browserSessionSchema, browserCommandSchema, accountSchema, installationSchema, partnerSchema, onboardingSchema, onboardingProbesSchema, rechecksSchema, onboardingTestsSchema, onboardingReleasesSchema, onboardingHandoffsSchema, prepublicationHandoffsSchema, onboardingObservationsSchema, onboardingApprovalsSchema, outboundDispatchApprovalsSchema, workflowSchedulesSchema, workflowCollectionsSchema, scheduledCollectionsSchema, boundedWorkflowProgramsSchema, collectionRoutingSchema, collectionHandoffsSchema, collectionSuccessorsSchema, ftpsDeliverySchema, ftpsWorkflowSchema, ftpsProgramSchema, ftpsEncryptionSchema, ftpsCollectionsSchema, exchangeEndpointsSchema, artifactExchangesSchema, exchangeClosuresSchema, outgoingExchangeHistorySchema, exchangeCopySchema, auditHistorySchema, jsonRecordIntakeSchema, fixedWidthIntakeSchema, xmlRecordIntakeSchema, xlsxRecordIntakeSchema, recordProjectionsSchema, scopedProjectionsSchema, processingWorkflowsSchema, processingReviewsSchema, processingOutputPoliciesSchema, producerProjectionOutputsSchema, composedProducerSourcesSchema, processingSchedulesSchema, processingProposalsSchema, authorityReadFenceSchema, localCollectionSourceSchema, localCollectionCalendarSchema, namespacePropertiesSchema, davCollectionSourceSchema, davBasicCollectionSourceSchema, davDeliverySchema, operatorConnectionSchema, exchangeIntegrityReportsSchema, as2PreparedMessagesSchema, as2DeliverySchema, as2ReceiptCapturesSchema, as2InboundSchema, as2CallbackSchema, as2AsyncRequestSchema, as2InboundCallbacksSchema, as2CallbackOutcomesSchema, as2InboundRejectionsSchema, as2RejectedCallbacksSchema, as2ContractedReplaySchema, as2ReceiptRolloverSchema, as2OutboundEnvelopedDataSchema, as2CanonicalNegativeMDNSchema, activityReportDefinitionsSchema, activityReportSchedulesSchema, activityReportDueClaimsSchema, activityReportResultsSchema, fileRetentionSchema, accountMFASchema, fileSharesSchema, filePackagesSchema, guestAccountsSchema, secureFormsSchema, jetstreamDeliverySchema, as1DeliverySchema, as3DeliverySchema, icapScannerSchema, s3DeliverySchema, azureBlobDeliverySchema, gcsDeliverySchema, smbDeliverySchema, as4DeliverySchema, as4InboundSchema, agentsSchema, agentJobsSchema, agentUpdatesSchema, agentJobSchedulesSchema, as4InboundGzipSchema, oftpInboundSchema, oftp2DeliverySchema, segmentedUploadsSchema, secureMailSchema, as4SendGzipSchema, as4InboundPullSchema, as4PullOfferSchema, migrationWavesSchema, migrationWaveRootTargetSchema, sftpLoginAliasesSchema, fileNotificationsSchema, oftpInboundCompressedSchema, oftpInboundSignedSchema, oftp2SendCompressedSchema, oftp2SendSignedSchema, oftpInboundEncryptedSchema, oftpResponsesFollowChecksSchema, notificationMailSchema, oftpInboundRecordsSchema, oftpInboundEnvelopedRecordsSchema, oftpInboundLayeredSchema, oftp2SendSignedCompressedSchema, oftp2SendEncryptedSchema, oftp2SendAuthenticationSchema, as4InboundEncryptedSchema, as4SendEncryptedSchema, oftp2SendRecordsSchema, as4PullEncryptedSchema, as4SendCallbackSchema, oftpInboundRoutedSchema, oftp2SendRoutedSchema, pesitInboundSchema, pesitDeliverySchema, pesitSendResumeSchema, pesitPullSchema, pesitServeReadSchema, pesitMessagesSchema, graphDriveDeliverySchema, graphCollectionSourceSchema, remoteCollectionCalendarSchema, accountRenewalSchema, personRenewalSchema, guestRegistrationSchema, partnerBrandingSchema, accountTemplatesSchema, accountGroupsSchema, templateGroupsSchema, accountInactivitySchema, reservedObjectReconciliationSchema, reservedDriveReconciliationSchema, attentionDigestsSchema, as2ReceiverCertificateSchema, as4ReceiverCertificateSchema, jetstreamReceiverCertificateSchema, oftp2PeSITReceiverCertificateSchema, objectStoreReceiverCertificateSchema, as3ReceiverCertificateSchema, attentionDigestSectionsSchema, graphReceiverCertificateSchema, accountNoticeAddressesSchema, accountStopNoticesSchema, attentionStopNoticesSchema, migrationComparisonsSchema, templateAccountReceiptsSchema, migrationFreezeWindowsSchema, partnerAutomationPauseSchema, accountGroupInactivitySchema, as1ReceiverCertificateSchema, activeDeliveryCancellationSchema, namespaceOwnerChangeSchema, restoreHoldSchema, restoreAcknowledgementSchema, mfaRekeySchema, shareResumeSchema, formPasscodeSchema, pinSearchPathSchema, shareMailSchema, invitationMailSchema, packageMailSchema, formMailSchema, passkeysSchema, packageSecondApproverSchema, packageResumeSchema, uploadPieceReclaimSchema, uploadExpirySchema, formHeldFilesSchema, writerChecksPlanSchema}
 var domainTables = []string{"tenants", "partners", "credentials", "events", "files", "idempotency", "namespace_entries", "namespace_revisions", "namespace_commands", "ssh_keys", "upload_sessions", "upload_chunks", "upload_receipts", "upload_piece_reclaims", "delivery_intents", "delivery_receipts", "connection_revisions", "workflow_revisions", "workflow_runs", "workflow_steps", "workflow_receipts", "ai_profiles", "ai_jobs", "ai_receipts", "intake_policies", "file_checks", "check_receipts", "file_releases", "pgp_keys", "file_signatures", "delivery_ciphertexts", "scanner_profiles", "browser_sessions", "browser_commands", "account_revisions", "account_commands", "installation_enrollments", "tenant_administrators", "tenant_admin_commands", "partner_registrations", "onboarding_plans", "onboarding_commands", "onboarding_probes", "file_rechecks", "file_recheck_slots", "onboarding_tests", "onboarding_releases", "onboarding_dispatches", "onboarding_handoffs", "onboarding_observations", "onboarding_approval_policies", "onboarding_approval_reviews", "outbound_dispatch_policies", "outbound_dispatch_reviews", "workflow_schedules", "workflow_schedule_occurrences", "workflow_schedule_inputs", "workflow_collection_jobs", "workflow_collection_batches", "workflow_collection_inputs", "workflow_collection_file_gates", "workflow_schedule_arrivals", "workflow_collection_routing", "workflow_collection_handoffs", "exchange_endpoint_versions", "exchange_endpoint_commands", "exchange_endpoint_heads", "artifact_exchanges", "artifact_exchange_commands", "artifact_exchange_closures", "artifact_exchange_closure_commands", "record_projections", "record_projection_slots", "workflow_processing", "processing_workflow_reviews", "processing_output_policies", "processing_output_status", "processing_workflow_proposals", "artifact_exchange_integrity_reports", "as2_prepared_messages", "as2_receipt_captures", "as2_inbound_messages", "as2_inbound_callbacks", "activity_report_definitions", "activity_report_schedules", "activity_report_schedule_results", "retention_policies", "legal_holds", "file_deletions", "retention_commands", "account_mfa", "account_mfa_commands", "file_shares", "file_share_retrievals", "file_share_commands", "file_packages", "file_package_members", "file_package_retrievals", "file_package_commands", "guest_delegations", "guest_accounts", "guest_invitations", "guest_credentials", "guest_commands", "guest_registration_forms", "guest_registration_requests", "partner_branding", "account_templates", "account_groups", "secure_forms", "secure_form_submissions", "secure_form_commands", "agent_enrollments", "agents", "agent_presence", "agent_commands", "agent_jobs", "agent_job_schedules", "as4_inbound_messages", "as4_inbound_receipts", "oftp_inbound_files", "oftp_inbound_responses", "pesit_inbound_files", "pesit_outbound_collections", "pesit_messages", "account_inactivity_policies", "account_group_inactivity_policies", "account_activity", "attention_digests", "attention_digest_runs", "account_notice_addresses", "account_notice_settings", "account_stop_notices",
 	"migration_waves", "notification_outbox", "notification_subscriptions", "oftp2_prepared_files", "oftp_outbound_responses", "secure_mail_attempts", "sftp_login_aliases",
 	"migration_comparisons", "migration_comparison_differences", "template_account_receipts", "migration_freeze_windows", "partner_automation_pauses",
@@ -796,7 +799,7 @@ func verifyRuntime(ctx context.Context, p *pgxpool.Pool) (string, error) {
 	// A check that could not run says the database is unavailable; only a
 	// check that ran and answered "not isolated" names writer isolation.
 	var writerSafe bool
-	if err = p.QueryRow(ctx, `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe() AND freightctl_guest_writer_safe()`).Scan(&writerSafe); err != nil {
+	if err = p.QueryRow(ctx, writersSafe).Scan(&writerSafe); err != nil {
 		return "database", errors.New("database unavailable")
 	}
 	if !writerSafe {
@@ -1004,35 +1007,40 @@ func (s *Store) beginAuthenticated(ctx context.Context, scope Scope, options pgx
 	if readOnlyBrowser {
 		options.AccessMode = pgx.ReadWrite
 	}
-	tx, err := s.scopedTransaction(ctx, scope, options)
+	t := &Transaction{Scope: scope}
+	signIn, err := t.signIn()
 	if err != nil {
 		return nil, err
 	}
+	tx, err := s.openScoped(ctx, scope, options, func(questions *pgx.Batch) {
+		// Management serialization must precede browser-session/credential locks.
+		// Otherwise two managers can each hold a session needed by the other's
+		// invalidation while waiting on the partner's account command lock.
+		if accountLock {
+			questions.Queue(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, scope.Tenant+":"+scope.Partner+":accounts")
+		}
+		questions.Queue(signIn.sql, signIn.arguments...).QueryRow(t.signedIn)
+	})
+	if err != nil {
+		return nil, err
+	}
+	t.Tx = tx
 	ok := false
 	defer func() {
 		if !ok {
 			_ = tx.Rollback(ctx)
 		}
 	}()
-	// Management serialization must precede browser-session/credential locks.
-	// Otherwise two managers can each hold a session needed by the other's
-	// invalidation while waiting on the partner's account command lock.
-	if accountLock {
-		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, scope.Tenant+":"+scope.Partner+":accounts"); err != nil {
-			return nil, err
-		}
-	}
-	t := &Transaction{Tx: tx, Scope: scope}
-	if err = t.authenticate(ctx); err != nil {
+	if err = t.lockBrowserSession(ctx); err != nil {
 		return nil, err
 	}
 	if t.useDue {
 		s.renewUse(ctx, scope, t.Actor)
 	}
-	if _, err = tx.Exec(ctx, `SELECT set_config('freightctl.actor_id',$1,true)`, t.Actor); err != nil {
-		return nil, err
-	}
-	if err = t.loadGroups(ctx); err != nil {
+	actor := &pgx.Batch{}
+	actor.Queue(`SELECT set_config('freightctl.actor_id',$1,true)`, t.Actor)
+	actor.Queue(groupsQuery, t.Actor).QueryRow(t.memberOf)
+	if err = tx.SendBatch(ctx, actor).Close(); err != nil {
 		return nil, err
 	}
 	if readOnlyBrowser {
@@ -1048,9 +1056,21 @@ func (s *Store) beginAuthenticated(ctx context.Context, scope Scope, options pgx
 // credential lookup. Every domain relation stays locked while its forced RLS
 // policy is inspected; no lookup can silently use an owner or bypass role.
 func (s *Store) scopedTransaction(ctx context.Context, scope Scope, options pgx.TxOptions) (pgx.Tx, error) {
+	return s.openScoped(ctx, scope, options, nil)
+}
+
+// openScoped asks everything a transaction must know before its first real
+// question in two trips to PostgreSQL instead of one trip per question. Think
+// of a guard who takes the whole list of doors along instead of walking back
+// after each one. PostgreSQL still answers strictly in order, each question
+// after the one before it is done, and the answers are read in that order: a
+// check that fails is the last one looked at. further adds questions that
+// come after the checks; what they answer is seen only if those passed.
+func (s *Store) openScoped(ctx context.Context, scope Scope, options pgx.TxOptions, further func(*pgx.Batch)) (pgx.Tx, error) {
 	if !ValidID(scope.Tenant) || !ValidID(scope.Partner) {
 		return nil, ErrUnauthorized
 	}
+	options.BeginQuery = beginLocked(options)
 	raw, err := s.Pool.BeginTx(ctx, options)
 	if err != nil {
 		return nil, err
@@ -1065,41 +1085,65 @@ func (s *Store) scopedTransaction(ctx context.Context, scope Scope, options pgx.
 			_ = tx.Rollback(ctx)
 		}
 	}()
-	// Hold relation locks before inspecting policies. ALTER TABLE cannot disable a
-	// checked policy between this check and the operation's reads or writes.
-	names := make([]string, len(domainTables))
-	for i, name := range domainTables {
-		names[i] = pgx.Identifier{"public", name}.Sanitize()
-	}
-	_, err = tx.Exec(ctx, `LOCK TABLE `+strings.Join(names, ",")+` IN ACCESS SHARE MODE`)
-	if err != nil {
-		return nil, err
-	}
-	var protected int
-	err = tx.QueryRow(ctx, `SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1) AND relrowsecurity AND relforcerowsecurity AND relowner<>(SELECT oid FROM pg_roles WHERE rolname=current_user)`, domainTables).Scan(&protected)
-	if err != nil {
-		return nil, err
-	}
 	// A check interrupted by a cancelled request or a lost connection
 	// reports that cause; only a check that answered "not isolated" is an
-	// isolation failure. Either way nothing runs without the check.
-	var writerSafe bool
-	if err = tx.QueryRow(ctx, `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe() AND freightctl_guest_writer_safe()`).Scan(&writerSafe); err != nil {
-		return nil, err
+	// isolation failure. Either way nothing is read without the check.
+	questions := &pgx.Batch{}
+	questions.Queue(`SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1) AND relrowsecurity AND relforcerowsecurity AND relowner<>(SELECT oid FROM pg_roles WHERE rolname=current_user)`, domainTables).QueryRow(func(row pgx.Row) error {
+		var protected int
+		if err := row.Scan(&protected); err != nil {
+			return err
+		}
+		if protected != len(domainTables) {
+			return ErrIsolation
+		}
+		return nil
+	})
+	questions.Queue(writersSafe).QueryRow(func(row pgx.Row) error {
+		var safe bool
+		if err := row.Scan(&safe); err != nil {
+			return err
+		}
+		if !safe {
+			return ErrIsolation
+		}
+		return nil
+	})
+	questions.Queue(`SELECT set_config('freightctl.tenant_id',$1,true),set_config('freightctl.partner_id',$2,true),set_config('freightctl.actor_id','',true),set_config('freightctl.browser_session_hash',$3,true),set_config('freightctl.share_secret_hash',$4,true)`, scope.Tenant, scope.Partner, scope.BrowserSessionHash, scope.ShareSecretHash)
+	if further != nil {
+		further(questions)
 	}
-	if !writerSafe {
-		return nil, ErrIsolation
-	}
-	if protected != len(domainTables) {
-		return nil, ErrIsolation
-	}
-	_, err = tx.Exec(ctx, `SELECT set_config('freightctl.tenant_id',$1,true),set_config('freightctl.partner_id',$2,true),set_config('freightctl.actor_id','',true),set_config('freightctl.browser_session_hash',$3,true),set_config('freightctl.share_secret_hash',$4,true)`, scope.Tenant, scope.Partner, scope.BrowserSessionHash, scope.ShareSecretHash)
-	if err != nil {
+	if err = tx.SendBatch(ctx, questions).Close(); err != nil {
 		return nil, err
 	}
 	ok = true
 	return tx, nil
 }
+
+const writersSafe = `SELECT freightctl_account_writer_safe() AND freightctl_partner_writer_safe() AND freightctl_connection_writer_safe() AND freightctl_guest_writer_safe()`
+
+// beginLocked begins a transaction and holds the relation locks in the same
+// trip, before any policy is inspected. ALTER TABLE cannot disable a checked
+// policy between that check and the operation's reads or writes.
+func beginLocked(options pgx.TxOptions) string {
+	begin := "begin"
+	if options.IsoLevel != "" {
+		begin += " isolation level " + string(options.IsoLevel)
+	}
+	if options.AccessMode != "" {
+		begin += " " + string(options.AccessMode)
+	}
+	return begin + lockDomainTables
+}
+
+var lockDomainTables = func() string {
+	names := make([]string, len(domainTables))
+	for i, name := range domainTables {
+		names[i] = pgx.Identifier{"public", name}.Sanitize()
+	}
+	return `; LOCK TABLE ` + strings.Join(names, ",") + ` IN ACCESS SHARE MODE`
+}()
+
 func (t *Transaction) Replay(ctx context.Context, key, meaning string) (*File, error) {
 	// Database ownership serializes concurrent uploads, including different service processes.
 	if _, err := t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, t.Scope.Tenant+":"+t.Scope.Partner+":"+key); err != nil {
@@ -1134,11 +1178,20 @@ func (t *Transaction) AcceptedFile(ctx context.Context, key string) (*File, erro
 }
 func (t *Transaction) File(ctx context.Context, id string) (*File, error) {
 	f := &File{}
-	err := t.Tx.QueryRow(ctx, `SELECT file_id::text,size_bytes,sha256,policy,accepted_event_id::text FROM files WHERE file_id=$1`, id).Scan(&f.ID, &f.Size, &f.SHA256, &f.Policy, &f.EventID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
+	if err := f.read(t.Tx.QueryRow(ctx, fileQuery, id)); err != nil {
+		return nil, err
 	}
-	return f, err
+	return f, nil
+}
+
+const fileQuery = `SELECT file_id::text,size_bytes,sha256,policy,accepted_event_id::text FROM files WHERE file_id=$1`
+
+func (f *File) read(row pgx.Row) error {
+	err := row.Scan(&f.ID, &f.Size, &f.SHA256, &f.Policy, &f.EventID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }
 func (t *Transaction) Append(ctx context.Context, kind, resource string, payload any) (string, error) {
 	b, err := json.Marshal(payload)
@@ -1219,18 +1272,37 @@ func (t *Transaction) Reauthorize(ctx context.Context) error {
 }
 
 func (t *Transaction) authenticate(ctx context.Context) error {
-	var row pgx.Row
+	signIn, err := t.signIn()
+	if err != nil {
+		return err
+	}
+	if err = t.signedIn(t.Tx.QueryRow(ctx, signIn.sql, signIn.arguments...)); err != nil {
+		return err
+	}
+	return t.lockBrowserSession(ctx)
+}
+
+type question struct {
+	sql       string
+	arguments []any
+}
+
+// signIn is the question whether the scope's credential is good right now,
+// and signedIn takes its answer.
+func (t *Transaction) signIn() (question, error) {
 	if t.Scope.TokenHash != "" {
 		if t.Scope.Actor != "" || t.Scope.SSHKeyFingerprint != "" {
-			return ErrUnauthorized
+			return question{}, ErrUnauthorized
 		}
-		row = t.Tx.QueryRow(ctx, `SELECT actor_id::text,permissions,namespace_root,authority_revision,expires_at,`+useDueColumn("credentials.")+` FROM credentials WHERE token_hash=$1 AND tenant_id=$2 AND partner_id=$3 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp()) AND freightctl_guest_live(tenant_id,partner_id,actor_id) AND freightctl_account_in_use(tenant_id,partner_id,actor_id)`, t.Scope.TokenHash, t.Scope.Tenant, t.Scope.Partner)
-	} else {
-		if !ValidID(t.Scope.Actor) || t.Scope.SSHKeyFingerprint == "" {
-			return ErrUnauthorized
-		}
-		row = t.Tx.QueryRow(ctx, `SELECT c.actor_id::text,c.permissions,c.namespace_root,c.authority_revision,c.expires_at,`+useDueColumn("c.")+` FROM credentials c JOIN ssh_keys k USING(tenant_id,partner_id,actor_id) WHERE c.actor_id=$1 AND k.fingerprint=$2 AND c.tenant_id=$3 AND c.partner_id=$4 AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) AND k.revoked_at IS NULL AND freightctl_guest_live(c.tenant_id,c.partner_id,c.actor_id) AND freightctl_account_in_use(c.tenant_id,c.partner_id,c.actor_id)`, t.Scope.Actor, t.Scope.SSHKeyFingerprint, t.Scope.Tenant, t.Scope.Partner)
+		return question{`SELECT actor_id::text,permissions,namespace_root,authority_revision,expires_at,` + useDueColumn("credentials.") + ` FROM credentials WHERE token_hash=$1 AND tenant_id=$2 AND partner_id=$3 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp()) AND freightctl_guest_live(tenant_id,partner_id,actor_id) AND freightctl_account_in_use(tenant_id,partner_id,actor_id)`, []any{t.Scope.TokenHash, t.Scope.Tenant, t.Scope.Partner}}, nil
 	}
+	if !ValidID(t.Scope.Actor) || t.Scope.SSHKeyFingerprint == "" {
+		return question{}, ErrUnauthorized
+	}
+	return question{`SELECT c.actor_id::text,c.permissions,c.namespace_root,c.authority_revision,c.expires_at,` + useDueColumn("c.") + ` FROM credentials c JOIN ssh_keys k USING(tenant_id,partner_id,actor_id) WHERE c.actor_id=$1 AND k.fingerprint=$2 AND c.tenant_id=$3 AND c.partner_id=$4 AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) AND k.revoked_at IS NULL AND freightctl_guest_live(c.tenant_id,c.partner_id,c.actor_id) AND freightctl_account_in_use(c.tenant_id,c.partner_id,c.actor_id)`, []any{t.Scope.Actor, t.Scope.SSHKeyFingerprint, t.Scope.Tenant, t.Scope.Partner}}, nil
+}
+
+func (t *Transaction) signedIn(row pgx.Row) error {
 	err := row.Scan(&t.Actor, &t.Permissions, &t.Root, &t.AuthorityRevision, &t.ExpiresAt, &t.useDue)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrUnauthorized
@@ -1245,6 +1317,10 @@ func (t *Transaction) authenticate(ctx context.Context) error {
 	if t.Scope.AuthorityRevision > 0 && t.Scope.AuthorityRevision != t.AuthorityRevision {
 		return ErrUnauthorized
 	}
+	return nil
+}
+
+func (t *Transaction) lockBrowserSession(ctx context.Context) error {
 	if t.Scope.BrowserSessionID != "" || t.Scope.BrowserSessionHash != "" {
 		// The parent credential was authenticated above. Row locking obeys
 		// UPDATE policies too, so establish this verified actor before locking
@@ -1307,11 +1383,13 @@ func Meaning(size int64, digest string) string {
 	return secure.Digest([]byte(fmt.Sprintf("integrity-only-v1:%d:%s", size, digest)))
 }
 
-// loadGroups reads the active account groups the actor belongs to. Row
+// groupsQuery reads the active account groups the actor belongs to. Row
 // security shows an account only the groups it is a member of.
-func (t *Transaction) loadGroups(ctx context.Context) error {
+const groupsQuery = `SELECT coalesce(array_agg(group_id::text),'{}') FROM account_groups WHERE state='active' AND $1::uuid=ANY(members)`
+
+func (t *Transaction) memberOf(row pgx.Row) error {
 	var ids []string
-	if err := t.Tx.QueryRow(ctx, `SELECT coalesce(array_agg(group_id::text),'{}') FROM account_groups WHERE state='active' AND $1::uuid=ANY(members)`, t.Actor).Scan(&ids); err != nil {
+	if err := row.Scan(&ids); err != nil {
 		return err
 	}
 	t.groups = make(map[string]bool, len(ids))

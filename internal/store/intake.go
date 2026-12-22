@@ -194,24 +194,41 @@ func (t *Transaction) SaveFileCheck(ctx context.Context, c *FileCheck, previous 
 	return err
 }
 func (t *Transaction) FileAvailable(ctx context.Context, id string) error {
-	if _, err := t.File(ctx, id); err != nil {
-		return err
-	}
-	if deleted, err := t.fileDeleted(ctx, id); err != nil || deleted {
-		if err == nil {
-			err = ErrFileDeleted
+	// Every 256 KiB of a download asks this, so it is one trip to PostgreSQL.
+	// The answers are read in this order, up to the first that says no.
+	questions, scannedBy := &pgx.Batch{}, ScannerReference{}
+	questions.Queue(fileQuery, id).QueryRow((&File{}).read)
+	questions.Queue(fileDeletedQuery, id).QueryRow(func(row pgx.Row) error {
+		var deleted bool
+		if err := row.Scan(&deleted); err != nil {
+			return err
+		}
+		if deleted {
+			return ErrFileDeleted
+		}
+		return nil
+	})
+	questions.Queue(`SELECT freightctl_file_available($1,$2,$3)`, t.Scope.Tenant, t.Scope.Partner, id).QueryRow(func(row pgx.Row) error {
+		var available bool
+		if err := row.Scan(&available); err != nil {
+			return err
+		}
+		if !available {
+			return ErrState
+		}
+		return nil
+	})
+	questions.Queue(`SELECT coalesce(scanner_id::text,''),coalesce(scanner_version,0),coalesce(scanner_hash,'') FROM file_releases WHERE file_id=$1`, id).QueryRow(func(row pgx.Row) error {
+		err := row.Scan(&scannedBy.ID, &scannedBy.Version, &scannedBy.Hash)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
 		}
 		return err
-	}
-	var available bool
-	err := t.Tx.QueryRow(ctx, `SELECT freightctl_file_available($1,$2,$3)`, t.Scope.Tenant, t.Scope.Partner, id).Scan(&available)
-	if err != nil {
+	})
+	if err := t.Tx.SendBatch(ctx, questions).Close(); err != nil {
 		return err
 	}
-	if !available {
-		return ErrState
-	}
-	return t.releasedScannerConfigurationCurrent(ctx, id)
+	return t.scannerConfigurationCurrent(ctx, scannedBy)
 }
 func (t *Transaction) CheckBindingCurrent(ctx context.Context, c *FileCheck, storageID string) (*CheckBinding, error) {
 	var b CheckBinding

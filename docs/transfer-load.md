@@ -88,7 +88,9 @@ the read size. `http.ServeContent` copied in 32 KiB pieces, so one 256 KiB file
 paid for eight checks. Downloads now copy in the reader's 256 KiB window: one
 check per window, the same bound [share links](shares.md) already promise for
 revocation. In back-to-back runs the download p50 fell from 0.27–0.30 s to
-0.12–0.16 s. The earlier 1.9 s was mostly a busier shared machine; the
+0.12–0.16 s. Later the check itself became cheaper: its dozen questions to
+PostgreSQL now travel in six trips instead of fourteen, and downloads became two
+to three times faster on the same busy machine. The earlier 1.9 s was mostly a busier shared machine; the
 measurement is relative, not a performance claim. Second, a client that sent
 more at once than the server worked on got little done, because everything
 beyond the eighth request was refused at once. Requests now wait up to 5

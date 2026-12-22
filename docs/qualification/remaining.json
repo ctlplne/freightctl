@@ -166,7 +166,8 @@
         "docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json",
         "docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json",
         "docs/qualification/evidence/F1055-a-store-holds-a-million-files.json",
-        "docs/qualification/evidence/F1056-files-stored-side-by-side.json"
+        "docs/qualification/evidence/F1056-files-stored-side-by-side.json",
+        "docs/qualification/evidence/F1058-fewer-trips-per-transaction.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -287,7 +288,8 @@
         "F1045: native Chromium signs in an ordinary reader without an Audit history tab, then a root auditor pages three exact PostgreSQL events through served HTTPS, with no automatic search or private payload disclosure. Two accessibility checks, original and race runs pass; a dedicated browser CI step is queued in source. Independent operator, restore and whole O-HISTORY/J06 qualification remain open.",
         "F1047: an upload's pieces are removed once it ends, so finished uploads no longer store their bytes twice or use up the 10,000-object ceiling; pieces of a rejection caused by damaged storage are kept. Cleanup of strays from a crash mid-piece stays open.",
         "F1055: the store's size is kept in a tally and its ceiling is a setting, a million objects by default; the storage check covers a million files of one partner without stopping uploads. Open: a partner's folder tree, still 10,000 active entries by default and counted at each new file.",
-        "F1056: files of different partners are stored side by side; no lock spans the server any more, except on storage without file locks. Open: every transaction begins with about a dozen separate questions to PostgreSQL, and a download repeats them for each 256 KiB.",
+        "F1056: files of different partners are stored side by side; no lock spans the server any more, except on storage without file locks.",
+        "F1058 (migration 194): a transaction opens in three trips to PostgreSQL instead of eight, and a download's check for each 256 KiB takes six instead of fourteen; the checks and their order are the same. Owed: throughput on the reference node.",
         "F1048: unfinished upload tickets expire (7 days by default) and are refused with 410; pieces of an expired ticket whose account never returns stay until it next uploads.",
         "F1049: uploads reserve their room first and receive their bytes with no lock held, so a slow sender holds up nobody. Still open: fair shares of the storage quota between tenants."
       ],

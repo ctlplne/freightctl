@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1058](docs/qualification/evidence/F1058-fewer-trips-per-transaction.json)
+asks PostgreSQL the same questions in fewer trips (D226). Downloads became two
+to three times faster on the same busy machine; every check and its order
+stayed.
+
 [F1057](docs/qualification/evidence/F1057-ftps-waits-for-its-own-answer.json)
 stops the FTPS server from ending a session while it is still working on that
 client's transfer (D225).

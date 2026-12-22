@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,6 +40,7 @@ func setup(t *testing.T) *fixture {
 	if adminRef == "" || runtimeRef == "" {
 		t.Fatal("real PostgreSQL references required")
 	}
+	template := checksTemplateName(t, adminRef)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	open := func(ref string) *pgxpool.Pool {
@@ -59,7 +59,7 @@ func setup(t *testing.T) *fixture {
 	admin := open(adminRef)
 	t.Cleanup(admin.Close)
 	name := "freightctl_checks_" + strings.ReplaceAll(secure.NewID(), "-", "")
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" TEMPLATE "+pgx.Identifier{template}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -69,24 +69,19 @@ func setup(t *testing.T) *fixture {
 	})
 	paths := []string{}
 	for _, ref := range []string{adminRef, runtimeRef} {
-		secret, err := secure.ReadSecret(ref, 4096)
-		if err != nil {
-			t.Fatal(err)
-		}
-		u, err := url.Parse(string(secret.Bytes))
-		secret.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		u.Path = "/" + name
 		dest := filepath.Join(t.TempDir(), "database.dsn")
-		if err = os.WriteFile(dest, []byte(u.String()), 0600); err != nil {
+		if err := databaseReference(ref, name, dest); err != nil {
 			t.Fatal(err)
 		}
 		paths = append(paths, dest)
 	}
 	if err := store.Migrate(ctx, paths[0], filepath.Join(filepath.Dir(adminRef), "pg-runtime-password")); err != nil {
 		t.Fatal(err)
+	}
+	// A copied database counts as restored until somebody says it may go on
+	// (migration 179). This one holds no deliveries.
+	if held, err := store.HoldAfterRestore(ctx, paths[0]); err != nil || held.Held != 0 || !held.Restored {
+		t.Fatal("acknowledge the copied test database", held, err)
 	}
 	db, err := store.Open(ctx, paths[1])
 	if err != nil {

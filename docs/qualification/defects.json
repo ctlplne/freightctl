@@ -3624,6 +3624,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1057-ftps-waits-for-its-own-answer.json"
       ]
+    },
+    {
+      "id": "D226",
+      "severity": "Performance of every request and every download",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "6edb3178",
+      "journey": "TestATransactionOpensInThreeTrips",
+      "title": "Every transaction asked PostgreSQL eight questions one trip at a time",
+      "first_failure": "14 trips per 256 KiB of a download; 160 MiB took more than a minute on a busy machine.",
+      "cause": "Each check was its own round trip, and the four writer checks were planned anew every time.",
+      "resolution": "Questions that belong together travel together, in the same order; the writer checks keep their plan.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1058-fewer-trips-per-transaction.json"
+      ]
     }
   ]
 }
