@@ -28,7 +28,7 @@ Storage has a persistent UUID marker. A ticket cannot resume on another director
 
 Creation may add `segment_size`: a multiple of 64 KiB from 64 KiB to 8 MiB, with at most 4,096 segments. Such a ticket takes aligned segments in any order, over several connections at once. A segment at offset *N × segment_size* must be exactly that segment's length (the last one may be shorter). For these tickets `committed_offset` counts received bytes, and status adds `received_ranges` (merged half-open spans the server holds). PostgreSQL refuses misaligned, short, overlapping or past-the-end segments and any counter that differs from the stored segments. The same bytes sent again change nothing; different bytes for a held segment are a conflict. Completion is unchanged: whole-file length and SHA-256, then durable acceptance. Segmented tickets have no SFTP/FTPS path, and tus refuses them, because those protocols resume a contiguous prefix. [Accelerated upload](../accelerated-upload.md) describes the sender that uses them.
 
-Every `PATCH` body (segmented or not) is admitted from its own pool of 16 bodies, at most 8 per credential, separate from the general API's slots. The server checks authority and the segment's place before reading the body, and reads the body before taking any storage lock.
+One credential may have 8 pieces (segments, ordinary `PATCH` or tus chunks) on their way at once; a ninth gets `503 upload_lanes_busy` with `Retry-After: 1`. The server checks authority and the piece's place before reading the body. It then receives the body into a reserved private file, holding no lock and [no turn](../api.md#how-many-requests-at-once), and adds the piece to its upload in one short transaction.
 
 ## Browser transfer-client tickets
 

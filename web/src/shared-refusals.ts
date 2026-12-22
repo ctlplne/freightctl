@@ -41,12 +41,16 @@ export const sharedRefusalMessages: Record<string, string> = {
     "The server lost its database, so nothing after that point was saved. Try again in a moment; if it persists, ask an administrator to check the database.",
   restore_not_acknowledged:
     "This server’s database was restored from a backup, so no delivery may start until an administrator runs the restore hold. Ask them to run it, then try again.",
+  capacity_busy:
+    "The server is busy with other requests, so it did nothing yet. Wait a moment, then try the same action again.",
   operation_unavailable:
     "Something unexpected stopped this action, and nothing is reported as done. Try again later; if it persists, ask an administrator to check the server’s readiness.",
   browser_session_configuration_invalid:
     "The server’s browser session settings are invalid, so it cannot keep anyone signed in. Ask an administrator to fix its configuration.",
   metrics_configuration_invalid:
     "The server’s metrics settings are invalid. Ask an administrator to fix its configuration.",
+  request_limit_configuration_invalid:
+    "The server’s limit of requests at once is invalid, so it cannot serve anyone. Ask an administrator to fix its configuration.",
   storage_full:
     "The server’s disk is full. Nothing past the last confirmed position was kept. Ask an administrator to free space or add storage, then resume.",
   database_storage_full:

@@ -231,6 +231,7 @@ func run(args []string) error {
 	chunkFile := f.String("chunk-file", "", "bounded chunk input file reference")
 	checkpointBytes := f.Int("upload-checkpoint-bytes", 1<<20, "resumable SFTP/FTPS checkpoint size, 64 KiB to 8 MiB")
 	uploadExpiry := f.Int64("upload-expiry-seconds", int64(custody.DefaultUploadExpiry/time.Second), "how long a new resumable upload may stay unfinished before its ticket ends, 3600 (one hour) to 2592000 (30 days)")
+	maxRequests := f.Int("max-requests", api.DefaultMaxRequests, "how many HTTPS requests may be inside at once, most of them waiting for their client's line, 16 to 8192; one address may hold a quarter of the places and one tenant half")
 	deliveryID := f.String("delivery-id", "", "durable outbound delivery UUID")
 	deliveryAfter := f.String("delivery-after", "", "last delivery UUID from the previous delivery-list page")
 	deliveryLimit := f.Int("delivery-limit", 50, "own deliveries per delivery-list page, at most 100")
@@ -402,6 +403,9 @@ func run(args []string) error {
 	if args[0] == "serve" || args[0] == "serve-sftp" || args[0] == "serve-ftps" || args[0] == "serve-smtps" || strings.HasPrefix(args[0], "upload-") {
 		if *checkpointBytes < int(custody.MinUploadChunk) || *checkpointBytes > int(custody.MaxUploadChunk) || *maxFile < 1 || *maxFile > 1<<30 || *maxStored < *maxFile || *namespaceMax < 1 {
 			return errors.New("invalid upload checkpoint, file, storage or namespace budget")
+		}
+		if *maxRequests < api.MinMaxRequests || *maxRequests > api.MaxMaxRequests {
+			return errors.New("--max-requests must be between 16 and 8192")
 		}
 		if *uploadExpiry < int64(custody.MinUploadExpiry/time.Second) || *uploadExpiry > int64(custody.MaxUploadExpiry/time.Second) {
 			return errors.New("--upload-expiry-seconds must be between 3600 (one hour) and 2592000 (30 days)")
@@ -1108,7 +1112,7 @@ func run(args []string) error {
 			handler, err = configureAS2Callback(ctx, service, *tenant, *partner, *token, *deliveryID, *deliveryHash)
 		default:
 			audits := &audit.Service{DB: db, KeyFile: *auditKey, MaxEvents: *auditMaxEvents, MaxBytes: *auditMaxBytes}
-			options := api.Options{AssistanceEnabled: *aiEnabled, BrowserSessionLifetime: time.Duration(*browserSessionSeconds) * time.Second, Logger: slog.New(logs)}
+			options := api.Options{AssistanceEnabled: *aiEnabled, MaxRequests: *maxRequests, BrowserSessionLifetime: time.Duration(*browserSessionSeconds) * time.Second, Logger: slog.New(logs)}
 			if *mfaPreviousKeyFile != "" && *mfaKeyFile == "" {
 				return errors.New("-mfa-previous-key-file needs -mfa-key-file, the key that replaces it")
 			}

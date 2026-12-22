@@ -1,9 +1,7 @@
 package api
 
 import (
-	"bytes"
 	"errors"
-	"io"
 	"mime"
 	"net/http"
 	"strconv"
@@ -184,26 +182,34 @@ func (s *Server) tusCheckpoint(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_tus_chunk_length")
 		return
 	}
-	// One existing API slot holds at most one existing8MiB chunk. The body is
-	// hashed as received,then the ordinary service independently hashes staging.
-	allocation := maximum + 1
+	limit := max(maximum, 1)
 	if r.ContentLength >= 0 {
-		allocation = r.ContentLength + 1
+		limit = max(r.ContentLength, 1)
 	}
-	buffer := make([]byte, int(allocation))
-	defer clear(buffer)
-	r.Body = http.MaxBytesReader(w, r.Body, maximum)
-	n, readErr := io.ReadFull(r.Body, buffer)
+	release, ok := s.uploadLane(w, identity)
+	if !ok {
+		return
+	}
+	defer release()
+	// The bytes arrive at the sender's pace with no lock held and are hashed
+	// on the way; the piece then joins its upload in one short transaction.
+	body := &sentBody{Reader: http.MaxBytesReader(w, r.Body, maximum)}
+	piece, err := s.Service.ReceivePiece(r.Context(), identity, limit, body)
+	defer piece.Discard()
 	var overflow *http.MaxBytesError
-	if errors.As(readErr, &overflow) {
+	if errors.As(body.err, &overflow) {
 		fail(w, 413, "tus_chunk_too_large")
 		return
 	}
-	if readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
+	if piece == nil && body.err != nil {
 		fail(w, 400, "invalid_tus_chunk_length")
 		return
 	}
-	size := int64(n)
+	if piece == nil {
+		failure(w, err)
+		return
+	}
+	size := piece.Size
 	if r.ContentLength >= 0 && size != r.ContentLength || size < custody.MinUploadChunk && size != 0 && offset+size != u.ExpectedSize {
 		fail(w, 400, "invalid_tus_chunk_length")
 		return
@@ -213,10 +219,8 @@ func (s *Server) tusCheckpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	data := buffer[:n]
-	digest := secure.Digest(data)
-	key := "tus:" + secure.Digest([]byte(id+":"+strconv.FormatInt(offset, 10)+":"+strconv.FormatInt(size, 10)+":"+digest))
-	result, err := s.Service.AppendUploadAtCurrentOffset(r.Context(), identity, id, key, offset, size, digest, bytes.NewReader(data))
+	key := "tus:" + secure.Digest([]byte(id+":"+strconv.FormatInt(offset, 10)+":"+strconv.FormatInt(size, 10)+":"+piece.SHA256))
+	result, err := s.Service.AppendPiece(r.Context(), identity, id, key, offset, piece, true)
 	if err != nil {
 		failure(w, err)
 		return

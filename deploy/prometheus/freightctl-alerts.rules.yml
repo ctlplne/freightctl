@@ -45,12 +45,12 @@
         },
         {
           "alert": "FreightctlCapacityBusy",
-          "expr": "rate(freightctl_http_rejected_total{reason=\"capacity_busy\"}[5m]) > 0",
+          "expr": "rate(freightctl_http_rejected_total{reason=~\"capacity_busy|address_share_busy|tenant_share_busy\"}[5m]) > 0",
           "for": "10m",
           "labels": {"severity": "warning"},
           "annotations": {
-            "summary": "freightctl is refusing requests for lack of admission slots",
-            "description": "Clients receive 503 capacity_busy. Compare freightctl_http_in_flight with freightctl_http_capacity and look for slow routes in freightctl_http_request_duration_seconds."
+            "summary": "freightctl is refusing requests because it is full",
+            "description": "Clients receive 503 capacity_busy ({{ $labels.reason }}). If freightctl_http_in_flight stays near freightctl_http_capacity, the work itself is slow: look for slow routes in freightctl_http_request_duration_seconds. If freightctl_http_places_in_use is near freightctl_http_places, many clients are on slow lines: raise serve --max-requests. address_share_busy or tenant_share_busy means one address or one tenant holds its whole share of the places."
           }
         },
         {

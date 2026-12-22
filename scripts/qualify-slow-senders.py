@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One slow sender must not hold up anyone else's uploads.
+"""Slow clients must not hold up anyone else.
 
 Think of a shop with one till: if the first customer counts out coins for
 ten minutes, everybody waits. An upload is allowed to be slow, but only for
@@ -9,6 +9,11 @@ curl over HTTPS and once with stock OpenSSH sftp. While it is still
 sending, the second tenant uploads over both protocols and must finish
 quickly, a storage check must count the slow upload as arriving, and the
 slow file must still arrive whole.
+
+Then a crowd does it all at once: many people who send one byte of a
+sign-in and stop, trickle files in or out, or stop reading the page. Some
+of them have no account. A health check, the second tenant's account and
+its upload must still be answered quickly.
 
 --binary runs another freightctl build (with its schema already in place)
 instead of building this tree, to compare releases. Only synthetic bytes
@@ -22,6 +27,7 @@ from pathlib import Path
 import secrets
 import signal
 import socket
+import ssl
 import subprocess
 import time
 import traceback
@@ -41,6 +47,7 @@ raw.mkdir(parents=True, mode=0o700)
 # A quick upload must finish in QUICK seconds while the slow one, which
 # takes far longer, is still sending.
 QUICK, SLOW = 15.0, 25.0
+CROWD = 40
 processes, logs, measured = {}, [], []
 
 
@@ -135,6 +142,36 @@ def quick(label, args, slow):
     return ok
 
 
+def silent(request, room=None):
+    """A client that sends this much and then neither sends nor reads."""
+    s = socket.socket()
+    if room:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, room)
+    s.settimeout(20)
+    s.connect(("127.0.0.1", http_port))
+    trust = ssl.create_default_context(cafile=str(cert))
+    trust.set_alpn_protocols(["http/1.1"])
+    s = trust.wrap_socket(s, server_hostname="127.0.0.1")
+    s.sendall(request)
+    return s
+
+
+def everybody_else(crowd, turn):
+    """What people who are not in the crowd see while it stands there."""
+    waiting = []
+    fetch = ["curl", "--silent", "--show-error", "--cacert", cert, "--output", "/dev/null", "--write-out", "%{http_code}", "--max-time", QUICK]
+    for label, args, want in (("health check", [*fetch, f"https://127.0.0.1:{http_port}/healthz"], "200"),
+                              ("second tenant's account", [*fetch, "--header", "@" + str(second.header), second.url("/identity")], "200"),
+                              ("second tenant's upload", second.curl(f"beside-crowd-{turn}.bin", small_file, sha(small), len(small), f"beside-crowd-{turn}", "--max-time", str(QUICK)), "201")):
+        began = time.monotonic()
+        answer = subprocess.run([str(a) for a in args], capture_output=True).stdout.decode()[-3:]
+        seconds = round(time.monotonic() - began, 2)
+        measured.append({"crowd": crowd, "request": label, "http_status": answer, "seconds": seconds, "held_up": answer != want})
+        if answer != want:
+            waiting.append(f"{label} beside {crowd}")
+    return waiting
+
+
 state, failure = "failed", None
 try:
     binary = options.binary.resolve(strict=True) if options.binary else root / ".cache" / "freightctl"
@@ -185,8 +222,28 @@ try:
         processes.pop("slow")
         if not options.binary and (not report["consistent"] or report["counts"].get("receiving") != 1):
             raise RuntimeError(f"the storage check did not count the slow {protocol} upload as arriving: {report['counts']}")
+    big_file = private / "big.bin"
+    big_file.write_bytes(secrets.token_bytes(24 << 20))
+    command(first.curl("big.bin", big_file, sha(big_file.read_bytes()), 24 << 20, "big", "--max-time", "85"))
+    slowly = ["--limit-rate", "1k", "--max-time", "80"]
+    crowds = {
+        "strangers who send one byte of a sign-in and stop": lambda i: silent(b"POST /v1/tenants/x/partners/y/browser-session HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer nonsense\r\nContent-Length: 100\r\n\r\n{"),
+        "strangers who stop reading the page": lambda i: silent(b"GET /assets/app.js HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", room=4096),
+        "stock curl uploads on a slow line": lambda i: start(f"crowd-{i}", first.curl(f"crowd-{i}.bin", small_file, sha(small), len(small), f"crowd-{i}", *slowly)),
+        "stock curl downloads on a slow line": lambda i: start(f"crowd-{i}", ["curl", "--silent", "--cacert", cert, "--header", "@" + str(first.header), *slowly, "--output", "/dev/null", first.url("/namespace/file?path=%2Fbig.bin")]),
+    }
+    for turn, (crowd, join) in enumerate(crowds.items()):
+        inside = [join(i) for i in range(CROWD)]
+        time.sleep(4)
+        held_up += everybody_else(f"{CROWD} {crowd}", turn)
+        for i, client in enumerate(inside):
+            if isinstance(client, ssl.SSLSocket):
+                client.close()
+            else:
+                stop(f"crowd-{i}")
+        time.sleep(2)
     if held_up:
-        raise RuntimeError("held up by another tenant's slow upload: " + "; ".join(held_up))
+        raise RuntimeError("held up by slow clients: " + "; ".join(held_up))
     state = "passed"
 except Exception:
     failure = traceback.format_exc()
@@ -195,10 +252,10 @@ finally:
         stop(name)
     for log in logs:
         log.close()
-    for p in (private / "small.bin", private / "slow-https.bin", private / "slow-sftp.bin"):
+    for p in (private / "small.bin", private / "big.bin", private / "slow-https.bin", private / "slow-sftp.bin"):
         p.unlink(missing_ok=True)
 summary = {"schema_version": 1, "id": run_id, "state": state, "failure": failure, "measured": measured,
-           "slow_file_seconds_at_least": SLOW, "quick_upload_limit_seconds": QUICK,
+           "slow_file_seconds_at_least": SLOW, "crowd": CROWD, "quick_upload_limit_seconds": QUICK,
            "commit": command(["git", "rev-parse", "HEAD"]).decode().strip(), "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
            "ssh": subprocess.run(["ssh", "-V"], capture_output=True).stderr.decode().strip(), "curl": command(["curl", "--version"]).decode().splitlines()[0],
            "load_average": os.getloadavg()}

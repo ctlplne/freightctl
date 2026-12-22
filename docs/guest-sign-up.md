@@ -178,8 +178,9 @@ freightctl opens its page too.
 
 An approved claim redeems at
 `POST /v1/shared/{tenant}/{partner}/invitations/{invitation}/redeem` with
-`{"secret": <claim>, "passcode"}`. The public routes share the bounded
-slots of share-link requests (`503 share_capacity_busy` with `Retry-After`).
+`{"secret": <claim>, "passcode"}`. The public routes share the
+[turns for people without an account](api.md#how-many-requests-at-once)
+(`503 share_capacity_busy` with `Retry-After`).
 
 **CLI**, with the same store calls and database checks:
 
@@ -299,7 +300,7 @@ Not yet done:
   [attention digest](attention-digests.md) mailed as counts only; the
   request's own words are never mailed;
 - anti-automation beyond the link secret, the request cap, the shared
-  request slots and the proof of work that rises under load (16 to 22
+  turns and places and the proof of work that rises under load (16 to 22
   bits): for example a CAPTCHA, or a difficulty per sender rather than per
   form;
 - runs on native Linux and Windows browsers, owed by CI;

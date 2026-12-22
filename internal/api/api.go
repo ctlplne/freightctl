@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -35,7 +36,8 @@ import (
 type Server struct {
 	routes                 []string
 	Service                *custody.Service
-	slots                  chan struct{}
+	door                   *door         // who is inside
+	turns                  chan struct{} // who is being worked for
 	Audit                  *audit.Service
 	auditSlots             chan struct{}
 	Assistance             *assistance.Service
@@ -51,11 +53,9 @@ type Server struct {
 	spans                  *otlp.Exporter
 	mfaKey                 *secure.MFAKey
 	passkeyOrigin          store.PasskeyOrigin
-	shareSlots             chan struct{}
+	guestTurns             chan struct{}
 	guestResume            *secure.CookieSealer
-	formSlots              chan struct{}
-	uploadSlots            chan struct{}
-	downloadSlots          chan struct{}
+	formTurns              chan struct{}
 	laneMu                 sync.Mutex
 	lanes                  map[string]int
 	oidc                   *oidc.Handler
@@ -106,6 +106,9 @@ type Options struct {
 	// assertion consumer at /v1/saml/acs and SP metadata at
 	// /v1/saml/metadata. Nil answers all three with 404.
 	SAML *saml.Handler
+	// MaxRequests is how many requests may be inside at once, most of them
+	// waiting for their client's line; zero means DefaultMaxRequests.
+	MaxRequests int
 	// LinkMail, when set, lets a share link's creator have freightctl email
 	// the link to its recipient (docs/shares.md). Nil refuses mail_to with
 	// share_mail_unavailable.
@@ -137,8 +140,15 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	if lifetime < time.Second || lifetime > 10*time.Minute || lifetime%time.Second != 0 {
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "browser_session_configuration_invalid") })
 	}
-	s := &Server{Service: service, Audit: audits, slots: make(chan struct{}, 8), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, passkeyOrigin: o.PasskeyOrigin, shareSlots: make(chan struct{}, 8), formSlots: make(chan struct{}, 4), uploadSlots: make(chan struct{}, uploadBodySlots), downloadSlots: make(chan struct{}, downloadRangeSlots), lanes: map[string]int{}, oidc: o.OIDC, linkMail: o.LinkMail, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
+	places := o.MaxRequests
+	if places == 0 {
+		places = DefaultMaxRequests
+	}
+	if places < MinMaxRequests || places > MaxMaxRequests {
+		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "request_limit_configuration_invalid") })
+	}
+	s := &Server{Service: service, Audit: audits, door: newDoor(places), turns: make(chan struct{}, turnSlots), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, passkeyOrigin: o.PasskeyOrigin, guestTurns: make(chan struct{}, guestTurns), formTurns: make(chan struct{}, formTurns), lanes: map[string]int{}, oidc: o.OIDC, linkMail: o.LinkMail, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -421,25 +431,32 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 			s.serveMetrics(w, r)
 			return
 		}
-		// Upload bodies and ranged file reads move at WAN speed and may run
-		// as parallel lanes; each waits in its own bounded pool so they never
-		// starve the ordinary control API of its slots.
-		slots, busy := s.slots, "capacity_busy"
-		if uploadBodyRequest(r) {
-			slots, busy = s.uploadSlots, "upload_capacity_busy"
-		} else if downloadRangeRequest(r) {
-			slots, busy = s.downloadSlots, "download_capacity_busy"
-		}
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		default:
-			s.reject(r, busy)
-			if slots != s.slots {
+		// Everybody else needs a place, and a turn for the work. A probe
+		// needs neither, or whoever runs the server would restart it just
+		// because it is busy.
+		var work *turn
+		if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
+			busy := func(reason string) {
+				s.reject(r, reason)
 				w.Header().Set("Retry-After", "1")
+				fail(w, http.StatusServiceUnavailable, "capacity_busy")
 			}
-			fail(w, http.StatusServiceUnavailable, busy)
-			return
+			leave, full := s.door.enter(clientAddress(r.RemoteAddr), pathTenant(r.URL.Path))
+			if leave == nil {
+				busy(full)
+				return
+			}
+			defer leave()
+			work = &turn{pools: []chan struct{}{s.turns}}
+			if !work.take(r.Context(), turnWait) {
+				busy("capacity_busy")
+				return
+			}
+			defer work.giveBack()
+			r = r.WithContext(context.WithValue(r.Context(), turnKey{}, work))
+			if r.Body != nil && r.Body != http.NoBody && r.ContentLength != 0 {
+				r.Body = &arrivingBody{ReadCloser: r.Body, ctx: r.Context(), turn: work, left: r.ContentLength}
+			}
 		}
 		// The caller's traceparent is untrusted: only a strictly valid one is
 		// continued, and only as a log correlation label.
@@ -451,7 +468,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 				s.spans.Offer(otlp.Span{TraceID: f.TraceID, SpanID: f.SpanID, ParentID: f.ParentID, Kind: otlp.KindClient, Name: f.Name, Failed: f.Failed, Start: f.Start, End: f.End})
 			}))
 		}
-		started, recorder, routed, id := time.Now(), &statusRecorder{ResponseWriter: w}, r, secure.NewID()
+		started, recorder, routed, id := time.Now(), &statusRecorder{ResponseWriter: w, turn: work}, r, secure.NewID()
 		w.Header().Set("X-Request-Id", id)
 		defer func() {
 			elapsed := time.Since(started)
@@ -483,11 +500,7 @@ func (s *Server) exportAudit(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	if s.Audit == nil {
@@ -542,11 +555,7 @@ func (s *Server) exportAuditSegment(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_audit_segment_request")
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	if s.Audit == nil {

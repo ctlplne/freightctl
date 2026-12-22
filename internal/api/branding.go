@@ -120,10 +120,9 @@ func (s *Server) branding(w http.ResponseWriter, r *http.Request) {
 
 // publicBranding shows a partner's sign to its link pages.
 func (s *Server) publicBranding(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-cache")
 	b, err := s.Service.DB.PublicBranding(r.Context(), r.PathValue("tenant"), r.PathValue("partner"))
 	if err != nil {
@@ -136,10 +135,9 @@ func (s *Server) publicBranding(w http.ResponseWriter, r *http.Request) {
 // publicBrandingLogo serves the stored, re-encoded logo as an image only:
 // never sniffed, never run, never framed.
 func (s *Server) publicBrandingLogo(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	logo, digest, err := s.Service.DB.PublicBrandingLogo(r.Context(), r.PathValue("tenant"), r.PathValue("partner"))
 	if err != nil {
 		failure(w, err)

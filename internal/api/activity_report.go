@@ -22,11 +22,7 @@ func (s *Server) activityReport(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_activity_report")
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	result, err := s.Service.DB.ActivityReport(r.Context(), identity, *input)
@@ -53,11 +49,7 @@ func (s *Server) activityReportExport(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_activity_report")
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	if s.Audit == nil {

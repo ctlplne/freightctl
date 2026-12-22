@@ -198,10 +198,9 @@ func (s *Server) agents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) claimAgentEnrollment(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in agentClaimRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil || len(in.Code) != 64 {

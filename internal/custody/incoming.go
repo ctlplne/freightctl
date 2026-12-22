@@ -120,10 +120,15 @@ func (in *incoming) Write(p []byte) (int, error) {
 	return n, storageFull(err)
 }
 
-// receive takes exactly size bytes from src and checks their SHA-256.
-func (in *incoming) receive(src io.Reader, size int64, digest string) (err error) {
+// fill takes all of src, which must fit in the reserved room.
+func (in *incoming) fill(src io.Reader) (n int64, err error) {
 	defer in.disk.heal(&err)
-	n, err := io.CopyBuffer(in, io.LimitReader(src, size+1), make([]byte, 32<<10))
+	return io.CopyBuffer(in, src, make([]byte, 32<<10))
+}
+
+// receive takes exactly size bytes from src and checks their SHA-256.
+func (in *incoming) receive(src io.Reader, size int64, digest string) error {
+	n, err := in.fill(io.LimitReader(src, size+1))
 	if errors.Is(err, ErrCapacity) {
 		return ErrIntegrity // one byte more than declared
 	}

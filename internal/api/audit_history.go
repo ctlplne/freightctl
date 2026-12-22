@@ -22,11 +22,7 @@ func (s *Server) searchAuditHistory(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_audit_history")
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	result, err := s.Service.DB.SearchAuditHistory(r.Context(), identity, *input)

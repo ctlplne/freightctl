@@ -158,10 +158,7 @@ func (s *Server) oidcTokenExchange(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_token_exchange_request")
 		return
 	}
-	select {
-	case s.exchangeSlots <- struct{}{}:
-		defer func() { <-s.exchangeSlots }()
-	default:
+	if !turnOf(r).join(r.Context(), s.exchangeSlots, turnWait) {
 		fail(w, 503, "oidc_token_exchange_busy")
 		return
 	}

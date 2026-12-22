@@ -438,20 +438,28 @@ func receivedRanges(chunks []store.UploadChunk) []ByteRange {
 	return out
 }
 func (s *Service) AppendUpload(ctx context.Context, scope store.Scope, id, key string, offset, size int64, digest string, body io.Reader) (*UploadResult, error) {
-	result, err := s.appendUpload(ctx, scope, id, key, offset, size, digest, body, false)
+	return s.AppendPiece(ctx, scope, id, key, offset, &Piece{Size: size, SHA256: digest, body: body}, false)
+}
+
+// AppendPiece adds a piece to its upload in one short transaction, which
+// checks everything as it is now, and drops it if it does not belong there.
+// strictOffset is tus's rule: only the current offset, no replay of old ones.
+func (s *Service) AppendPiece(ctx context.Context, scope store.Scope, id, key string, offset int64, p *Piece, strictOffset bool) (*UploadResult, error) {
+	defer p.Discard()
+	result, err := s.appendUpload(ctx, scope, id, key, offset, p, strictOffset)
 	return result, s.endIfExpired(ctx, scope, id, err)
 }
 
 // TUS recovers progress with HEAD. Its offset precondition must hold under the
 // same lock as acceptance,even when an ordinary idempotency receipt exists.
 func (s *Service) AppendUploadAtCurrentOffset(ctx context.Context, scope store.Scope, id, key string, offset, size int64, digest string, body io.Reader) (*UploadResult, error) {
-	result, err := s.appendUpload(ctx, scope, id, key, offset, size, digest, body, true)
-	return result, s.endIfExpired(ctx, scope, id, err)
+	return s.AppendPiece(ctx, scope, id, key, offset, &Piece{Size: size, SHA256: digest, body: body}, true)
 }
 
-func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key string, offset, size int64, digest string, body io.Reader, strictOffset bool) (*UploadResult, error) {
+func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key string, offset int64, p *Piece, strictOffset bool) (*UploadResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	size, digest := p.Size, p.SHA256
 	if offset < 0 || size < 1 || size > MaxUploadChunk || !digestPattern.MatchString(digest) {
 		return nil, ErrInput
 	}
@@ -531,13 +539,11 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
 		return nil, err
 	}
-	if err = s.Disk.Capacity(size, s.MaxStored); err != nil {
+	object, err := p.store(ctx, s, scope)
+	if err != nil {
 		return nil, err
 	}
-	chunk := &store.UploadChunk{Offset: offset, Size: size, SHA256: digest, ObjectID: secure.NewID()}
-	if err = s.Disk.Stage(Name(scope.Tenant, scope.Partner, chunk.ObjectID), contextReader{ctx: ctx, reader: body}, size, digest); err != nil {
-		return nil, err
-	}
+	chunk := &store.UploadChunk{Offset: offset, Size: size, SHA256: digest, ObjectID: object}
 	if err = s.checkUploadStorage(u); err != nil {
 		return nil, err
 	}
@@ -552,7 +558,7 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	if err = t.SaveUpload(ctx, u, &next, "UploadCheckpointed", chunk); err != nil {
 		return nil, err
 	}
-	return finishUpload(ctx, t, key, meaning, &next, nil)
+	return finishUpload(ctx, t, key, meaning, &next, nil, p.keep)
 }
 
 // AbortUpload stops an open ticket and removes its pieces. An accepted file

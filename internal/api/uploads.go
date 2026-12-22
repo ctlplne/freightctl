@@ -1,13 +1,13 @@
 package api
 
 import (
-	"bytes"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // uploadRoutes are the byte-carrying routes the contract test compares
@@ -86,23 +86,10 @@ func (s *Server) uploadStatus(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, result)
 }
 
-// uploadBodySlots bounds upload bodies held in memory at once (at most
-// 16 x 8 MiB); uploadLanesPerCredential bounds one credential's share, so
-// one accelerated sender cannot take every lane from other senders.
-const uploadBodySlots, uploadLanesPerCredential = 16, 8
-
-func uploadBodyRequest(r *http.Request) bool {
-	if r.Method != http.MethodPatch {
-		return false
-	}
-	p := strings.Split(r.URL.Path, "/")
-	return len(p) == 8 && p[0] == "" && p[1] == "v1" && p[2] == "tenants" && p[4] == "partners" && p[6] == "uploads" && p[7] != ""
-}
-
-// downloadRangeSlots bounds ranged file reads in flight. Each holds one
-// 256 KiB read window, not the range, so the pool bounds connections and
-// authority checks rather than memory.
-const downloadRangeSlots = 16
+// uploadLanesPerCredential bounds the pieces, and separately the ranged
+// reads, one credential may have under way at once, so that one accelerated
+// client cannot take the line from everybody else.
+const uploadLanesPerCredential = 8
 
 // downloadRangeRequest is a ranged GET of one file revision: a lane of an
 // accelerated download, or any client resuming a download.
@@ -129,6 +116,33 @@ func (s *Server) takeLane(key string) (func(), bool) {
 			delete(s.lanes, key)
 		}
 	}, true
+}
+
+// uploadLane admits one more piece of this credential, or answers that its
+// lanes are busy.
+func (s *Server) uploadLane(w http.ResponseWriter, identity store.Scope) (func(), bool) {
+	release, ok := s.takeLane(identity.TokenHash + "|" + identity.BrowserSessionHash)
+	if !ok {
+		w.Header().Set("Retry-After", "1")
+		fail(w, http.StatusServiceUnavailable, "upload_lanes_busy")
+	}
+	return release, ok
+}
+
+// sentBody remembers what went wrong on the sender's side of a body (it sent
+// too much, or its line broke), so that is never taken for trouble with the
+// storage.
+type sentBody struct {
+	io.Reader
+	err error
+}
+
+func (b *sentBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if err != nil && err != io.EOF {
+		b.err = err
+	}
+	return n, err
 }
 
 func headerInt(r *http.Request, name string) (int64, bool) {
@@ -161,16 +175,14 @@ func (s *Server) appendUpload(w http.ResponseWriter, r *http.Request) {
 		failure(w, custody.ErrInput)
 		return
 	}
-	release, ok := s.takeLane(identity.TokenHash + "|" + identity.BrowserSessionHash)
+	release, ok := s.uploadLane(w, identity)
 	if !ok {
-		w.Header().Set("Retry-After", "1")
-		fail(w, http.StatusServiceUnavailable, "upload_lanes_busy")
 		return
 	}
 	defer release()
 	// Authority, the open session and the segment's exact place are checked
-	// before any body byte is buffered, so an unauthorized or misplaced
-	// request costs no memory.
+	// before any body byte is received, so an unauthorized or misplaced
+	// request costs neither memory nor room on the disk.
 	u, err := s.Service.WritableUploadStatus(r.Context(), identity, r.PathValue("upload"))
 	if err != nil {
 		failure(w, err)
@@ -180,20 +192,23 @@ func (s *Server) appendUpload(w http.ResponseWriter, r *http.Request) {
 		failure(w, custody.ErrInput)
 		return
 	}
-	// The body is read at network speed with no database lock held; only
-	// then does the service stage it from memory under its locks.
-	data := make([]byte, size)
-	defer clear(data)
-	body := http.MaxBytesReader(w, r.Body, size)
-	if _, err = io.ReadFull(body, data); err != nil {
-		failure(w, custody.ErrInput)
+	// The body arrives at the sender's pace with no lock held; only then is
+	// the piece added to its upload, in one short transaction.
+	body := &sentBody{Reader: http.MaxBytesReader(w, r.Body, size)}
+	piece, err := s.Service.ReceivePiece(r.Context(), identity, size, body)
+	defer piece.Discard()
+	if body.err != nil || err == nil && piece.Size != size {
+		err = custody.ErrInput
+	}
+	if err != nil {
+		failure(w, err)
 		return
 	}
-	if n, _ := body.Read(make([]byte, 1)); n != 0 {
-		failure(w, custody.ErrInput)
+	if piece.SHA256 != r.Header.Get("X-Content-SHA256") {
+		failure(w, custody.ErrIntegrity)
 		return
 	}
-	result, err := s.Service.AppendUpload(r.Context(), identity, r.PathValue("upload"), r.Header.Get("Idempotency-Key"), offset, size, r.Header.Get("X-Content-SHA256"), bytes.NewReader(data))
+	result, err := s.Service.AppendPiece(r.Context(), identity, r.PathValue("upload"), r.Header.Get("Idempotency-Key"), offset, piece, false)
 	if err != nil {
 		failure(w, err)
 		return

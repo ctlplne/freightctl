@@ -11,14 +11,14 @@ import (
 
 // Schedule routes use the same actor-owned store transitions as the CLI.
 // Signing happens only in the unattended worker, never on a browser request.
-func (s *Server) reportAuditSlot(w http.ResponseWriter) (func(), bool) {
-	select {
-	case s.auditSlots <- struct{}{}:
-		return func() { <-s.auditSlots }, true
-	default:
-		fail(w, 503, "audit_capacity_busy")
-		return nil, false
+// auditTurn makes this the one audit request being worked on. Its slot is
+// free again as soon as the answer starts to go out.
+func (s *Server) auditTurn(w http.ResponseWriter, r *http.Request) bool {
+	if turnOf(r).join(r.Context(), s.auditSlots, 0) {
+		return true
 	}
+	fail(w, 503, "audit_capacity_busy")
+	return false
 }
 
 func (s *Server) createActivityReportSchedule(w http.ResponseWriter, r *http.Request) {
@@ -37,11 +37,9 @@ func (s *Server) createActivityReportSchedule(w http.ResponseWriter, r *http.Req
 		fail(w, 400, "invalid_activity_report_schedule")
 		return
 	}
-	release, ok := s.reportAuditSlot(w)
-	if !ok {
+	if !s.auditTurn(w, r) {
 		return
 	}
-	defer release()
 	item, err := s.Service.DB.CreateActivityReportSchedule(r.Context(), identity, *input)
 	if err != nil {
 		failure(w, err)
@@ -69,11 +67,9 @@ func (s *Server) listActivityReportSchedules(w http.ResponseWriter, r *http.Requ
 		fail(w, 400, "invalid_activity_report_page")
 		return
 	}
-	release, ok := s.reportAuditSlot(w)
-	if !ok {
+	if !s.auditTurn(w, r) {
 		return
 	}
-	defer release()
 	page, err := s.Service.DB.ActivityReportSchedules(r.Context(), identity, after, limit)
 	if err != nil {
 		failure(w, err)
@@ -122,11 +118,9 @@ func (s *Server) setActivityReportScheduleState(w http.ResponseWriter, r *http.R
 		fail(w, 400, "invalid_activity_report_schedule_revision")
 		return
 	}
-	release, ok := s.reportAuditSlot(w)
-	if !ok {
+	if !s.auditTurn(w, r) {
 		return
 	}
-	defer release()
 	item, err := s.Service.DB.SetActivityReportScheduleState(r.Context(), identity, id, revision, action == "resume")
 	if err != nil {
 		failure(w, err)
@@ -147,11 +141,9 @@ func (s *Server) getActivityReportScheduleResult(w http.ResponseWriter, r *http.
 		fail(w, 400, "invalid_activity_report_schedule_result")
 		return
 	}
-	release, ok := s.reportAuditSlot(w)
-	if !ok {
+	if !s.auditTurn(w, r) {
 		return
 	}
-	defer release()
 	request, result, err := (&audit.Service{DB: s.Service.DB}).ScheduledActivityReportResult(r.Context(), identity, id, due)
 	if err != nil {
 		failure(w, err)

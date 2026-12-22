@@ -45,5 +45,6 @@ func serveArtifactRevision(w http.ResponseWriter, r *http.Request, file *store.F
 	w.Header().Set("X-File-Revision-ID", file.ID)
 	w.Header().Set("ETag", artifactRevisionETag(file))
 	w.Header().Set("Cache-Control", "no-store")
+	data = turnReader{ReaderAt: data, ctx: r.Context(), turn: turnOf(r)}
 	http.ServeContent(privateArtifactResponse{w}, r, file.ID, time.Time{}, io.NewSectionReader(data, 0, file.Size))
 }

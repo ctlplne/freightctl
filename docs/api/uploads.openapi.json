@@ -829,7 +829,7 @@
         "summary": "tus 1.0: the server's tus version and largest file"
       },
       "patch": {
-        "description": "Contiguous sessions only; a segmented session answers 409 tus_requires_contiguous_upload. Body media type application/offset+octet-stream, at most 8 MiB. An upload past its Upload-Expires answers 410 upload_expired. The tus extensions concatenation, deferred length, metadata and checksum are refused (400 unsupported_tus_extension).",
+        "description": "Contiguous sessions only; a segmented session answers 409 tus_requires_contiguous_upload. Body media type application/offset+octet-stream, at most 8 MiB. One credential may send at most eight chunks at once, tus and ordinary ones together; more answer 503 upload_lanes_busy with Retry-After. An upload past its Upload-Expires answers 410 upload_expired. The tus extensions concatenation, deferred length, metadata and checksum are refused (400 unsupported_tus_extension).",
         "operationId": "tusAppend",
         "parameters": [
           {

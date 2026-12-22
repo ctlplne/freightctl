@@ -163,25 +163,29 @@ func (s *Server) mailShare(ctx context.Context, scope store.Scope, issue *store.
 	return errShareMailFailed
 }
 
-func (s *Server) shareSlot(w http.ResponseWriter) bool {
-	select {
-	case s.shareSlots <- struct{}{}:
+// guestTurn makes this request one of the few worked on for people without
+// an account, so that they never take every turn from those with one.
+func (s *Server) guestTurn(w http.ResponseWriter, r *http.Request) bool {
+	return smallTurn(w, r, s.guestTurns, "share_capacity_busy")
+}
+
+// smallTurn joins a smaller pool, or says when to come back.
+func smallTurn(w http.ResponseWriter, r *http.Request, pool chan struct{}, busy string) bool {
+	if turnOf(r).join(r.Context(), pool, turnWait) {
 		return true
-	default:
-		w.Header().Set("Retry-After", "5")
-		fail(w, 503, "share_capacity_busy")
-		return false
 	}
+	w.Header().Set("Retry-After", "5")
+	fail(w, 503, busy)
+	return false
 }
 
 // admitShare checks the link secret and passcode. The secret also comes back
 // as a short-lived HttpOnly cookie scoped to the retrieval path, so the
 // browser's native download (an ordinary GET navigation) can present it.
 func (s *Server) admitShare(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in shareAdmissionRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil {
@@ -249,10 +253,9 @@ func (s *Server) streamGuest(w http.ResponseWriter, r *http.Request, kind string
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	tenant, partner, id := r.PathValue("tenant"), r.PathValue("partner"), r.PathValue(kind)
 	var requested *custody.ShareRange
 	if offset, ok := resumeOffset(r); ok {
@@ -293,8 +296,11 @@ func (s *Server) streamGuest(w http.ResponseWriter, r *http.Request, kind string
 	w.WriteHeader(status)
 	// 256 KiB is the largest bounded read; each read rechecks authority.
 	counter := &countingWriter{w: w}
-	_, _ = io.CopyBuffer(counter, io.NewSectionReader(stream.Reader, stream.Offset, stream.File.Size-stream.Offset), make([]byte, 256<<10))
-	if err = stream.Finish(counter.n); err != nil {
+	_, _ = io.CopyBuffer(counter, io.NewSectionReader(turnReader{ReaderAt: stream.Reader, ctx: r.Context(), turn: turnOf(r)}, stream.Offset, stream.File.Size-stream.Offset), make([]byte, 256<<10))
+	done := turnOf(r).borrow(r.Context())
+	err = stream.Finish(counter.n)
+	done()
+	if err != nil {
 		s.log.Warn(kind+" retrieval outcome not recorded", kind+"_id", id, "retrieval_id", stream.Retrieval, "error", err.Error())
 	}
 }

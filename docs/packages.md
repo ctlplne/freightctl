@@ -138,8 +138,10 @@ allowed to make it.
   within 60 seconds, while the package is active, unexpired and its approver
   is still current. A recipient can read a package row only by presenting
   its secret digest; the sender and the approver see only their own packages.
-- **Bounded:** package and share downloads share the server's 8 streaming
-  slots (`503 share_capacity_busy`). Proposals are at most 16 KiB.
+- **Bounded:** package and share recipients share the
+  [6 turns for people without an account](api.md#how-many-requests-at-once)
+  (`503 share_capacity_busy`); a slow download holds none while it is being
+  sent. Proposals are at most 16 KiB.
 
 ## In the browser
 

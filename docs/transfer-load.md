@@ -29,7 +29,7 @@ One JSON object on standard output:
 | `completed`, `refused`, `failed`, `not_started` | counts that add up to `files` |
 | `verified_bytes_per_second`, `files_per_second` | verified round trips divided by wall time |
 | `stage_latency_seconds` | `upload`, `download` and `delete`: count, p50, p95, p99 and max. Percentiles are nearest-rank, so every value is a latency one transfer actually had |
-| `refusals_by_code` | admission refusals: `capacity_busy` (the listener's request slots are full, HTTP 503) and `storage_quota_reached` (custody's byte quota, HTTP 507) |
+| `refusals_by_code` | admission refusals: `capacity_busy` (the server is [full](api.md#how-many-requests-at-once), HTTP 503) and `storage_quota_reached` (custody's byte quota, HTTP 507) |
 | `failures_by_stage_and_code` | everything else, as `stage:code`, for example `upload:unauthorized` or `download:integrity_mismatch` |
 | `cleanup` | `deleted`, `kept`, `deferred` (retention or legal hold) or `failed` |
 
@@ -74,8 +74,10 @@ claim):
   verified, upload p50 0.33 s, download p50 1.9 s, delete p50 0.73 s.
 - 16 × 256 KiB under a 2 MiB custody quota, kept: exactly 8 verified, 8
   refused `storage_quota_reached`, none failed.
-- 96 × 64 KiB, 32 at a time against the listener's 8 request slots: 8
-  verified, 88 refused `capacity_busy`, none failed and no wrong bytes.
+- 96 × 64 KiB, 32 at a time against the server's 8
+  [turns](api.md#how-many-requests-at-once): all 96 verified in 17 s, none
+  refused. Before requests waited for their turn, the same run verified 8
+  and refused 88 with `capacity_busy`.
 - A credential the server does not know: 3 failures `upload:unauthorized`,
   non-zero exit.
 
@@ -87,10 +89,11 @@ paid for eight checks. Downloads now copy in the reader's 256 KiB window: one
 check per window, the same bound [share links](shares.md) already promise for
 revocation. In back-to-back runs the download p50 fell from 0.27–0.30 s to
 0.12–0.16 s. The earlier 1.9 s was mostly a busier shared machine; the
-measurement is relative, not a performance claim. Second, under
-oversubscription admission keeps the server correct, but a client that does
-not back off gets little done, so clients should retry `capacity_busy` with
-backoff.
+measurement is relative, not a performance claim. Second, a client that sent
+more at once than the server worked on got little done, because everything
+beyond the eighth request was refused at once. Requests now wait up to 5
+seconds for their turn; only a server that is really full answers
+`capacity_busy`, and clients should then wait as `Retry-After` says.
 
 `TestTransferLoadMeasuresThroughputRefusalsAndFailuresSeparately` writes the
 textfile for the quota run and the failure run and checks their numbers; with

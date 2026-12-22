@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -386,3 +387,81 @@ func TestProtocolWritersGrowAndMeetOthersAtTheirPath(t *testing.T) {
 		t.Fatal("finished writers kept places:", left)
 	}
 }
+
+// A piece of a resumable upload arrives in a reserved place of its own. A
+// piece that is cut off, is too long, or no longer belongs when it is here
+// gives that place back and changes nothing; the right one joins the upload.
+func TestAPieceThatDoesNotArriveLeavesNothing(t *testing.T) {
+	f := setup(t)
+	s := *f.service
+	s.MaxFile, s.MaxStored = 4<<20, 8<<20
+	content := bytes.Repeat([]byte("settlement;"), 100_000)
+	created, err := s.CreateUpload(f.ctx, f.a, "pieces", custody.CreateUpload{Path: "/pieces.txt", Size: int64(len(content)), SHA256: secure.Digest(content)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, half := created.Upload.ID, int64(512<<10)
+	nothingLeft := func(when string) {
+		t.Helper()
+		if left := arriving(t, f); len(left) != 0 {
+			t.Fatalf("%s: %v", when, left)
+		}
+		if u, err := s.UploadStatus(f.ctx, f.a, id); err != nil || u.Offset != 0 || u.State != "open" {
+			t.Fatalf("%s: the upload changed: %+v %v", when, u, err)
+		}
+	}
+	broken := errors.New("line broke")
+	if p, err := s.ReceivePiece(f.ctx, f.a, half, io.MultiReader(bytes.NewReader(content[:half/2]), failing{broken})); p != nil || !errors.Is(err, broken) {
+		t.Fatal("a broken line:", p, err)
+	}
+	nothingLeft("a broken line")
+	if p, err := s.ReceivePiece(f.ctx, f.a, half, bytes.NewReader(content[:half+1])); p != nil || !errors.Is(err, custody.ErrInput) {
+		t.Fatal("a piece longer than allowed:", p, err)
+	}
+	nothingLeft("a piece longer than allowed")
+	// What arrived before the line ended is offered, never added by itself.
+	cut, err := s.ReceivePiece(f.ctx, f.a, half, io.MultiReader(bytes.NewReader(content[:half/2]), failing{io.ErrUnexpectedEOF}))
+	if !errors.Is(err, io.ErrUnexpectedEOF) || cut == nil || cut.Size != half/2 || cut.SHA256 != secure.Digest(content[:half/2]) {
+		t.Fatal("a piece cut short:", cut, err)
+	}
+	cut.Discard()
+	nothingLeft("a piece cut short")
+	misplaced, err := s.ReceivePiece(f.ctx, f.a, half, bytes.NewReader(content[half:2*half]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arriving(t, f)) != 1 {
+		t.Fatal("the piece has no place of its own")
+	}
+	if _, err = s.AppendPiece(f.ctx, f.a, id, "misplaced", half, misplaced, false); !errors.Is(err, store.ErrRevision) {
+		t.Fatal("a piece at the wrong place:", err)
+	}
+	nothingLeft("a piece at the wrong place")
+
+	for offset := int64(0); offset < int64(len(content)); offset += half {
+		part := content[offset:min(offset+half, int64(len(content)))]
+		p, err := s.ReceivePiece(f.ctx, f.a, int64(len(part)), bytes.NewReader(part))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.AppendPiece(f.ctx, f.a, id, "piece-"+strconv.FormatInt(offset, 10), offset, p, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done, err := s.CompleteUpload(f.ctx, f.a, id, "pieces-complete")
+	if err != nil || done.File == nil {
+		t.Fatal("completing:", err)
+	}
+	_, data, err := s.Download(f.ctx, f.a, done.File.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer data.Close()
+	if got, err := io.ReadAll(data); err != nil || !bytes.Equal(got, content) {
+		t.Fatal("the assembled file differs", len(got), err)
+	}
+}
+
+type failing struct{ err error }
+
+func (f failing) Read([]byte) (int, error) { return 0, f.err }

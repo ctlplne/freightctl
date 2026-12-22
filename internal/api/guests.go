@@ -170,10 +170,9 @@ func (s *Server) guests(w http.ResponseWriter, r *http.Request) {
 // redeemInvitation turns a correct invitation link and passcode into the
 // guest's credential. It shares the bounded slots of share-link requests.
 func (s *Server) redeemInvitation(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in invitationRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil {

@@ -209,25 +209,10 @@ func (s *Server) exportFormSubmissions(w http.ResponseWriter, r *http.Request, s
 	}
 }
 
-// formSlot bounds concurrent submitter requests. Byte uploads hold a slot
-// for their whole transfer, so they use their own smaller pool and never
-// starve share and package recipients.
-func (s *Server) formSlot(w http.ResponseWriter, slots chan struct{}) bool {
-	select {
-	case slots <- struct{}{}:
-		return true
-	default:
-		w.Header().Set("Retry-After", "5")
-		fail(w, 503, "form_capacity_busy")
-		return false
-	}
-}
-
 func (s *Server) viewForm(w http.ResponseWriter, r *http.Request) {
-	if !s.formSlot(w, s.shareSlots) {
+	if !smallTurn(w, r, s.guestTurns, "form_capacity_busy") {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in formViewRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil {
@@ -250,10 +235,9 @@ func (s *Server) viewForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
-	if !s.formSlot(w, s.shareSlots) {
+	if !smallTurn(w, r, s.guestTurns, "form_capacity_busy") {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in formSubmitRequest
 	if boundedControlInput(w, r, 32<<10, &in) != nil {
@@ -284,10 +268,9 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 // on them under the owner's authority. Retrying after a lost reply returns
 // the same result without storing a second copy.
 func (s *Server) uploadFormFile(w http.ResponseWriter, r *http.Request) {
-	if !s.formSlot(w, s.formSlots) {
+	if !smallTurn(w, r, s.formTurns, "form_capacity_busy") {
 		return
 	}
-	defer func() { <-s.formSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	scope, err := s.Service.FormScope(r.Context(), r.PathValue("tenant"), r.PathValue("partner"), r.PathValue("form"), r.Header.Get(formSecretHeader))
 	if err != nil {

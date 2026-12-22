@@ -23,11 +23,7 @@ func (s *Server) createActivityReportDefinition(w http.ResponseWriter, r *http.R
 		fail(w, 400, "invalid_activity_report_definition")
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	d, err := s.Service.DB.CreateActivityReportDefinition(r.Context(), identity, *input)
@@ -56,11 +52,7 @@ func (s *Server) listActivityReportDefinitions(w http.ResponseWriter, r *http.Re
 		fail(w, 400, "invalid_activity_report_page")
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	page, err := s.Service.DB.ActivityReportDefinitions(r.Context(), identity, r.URL.Query().Get("after"), limit)
@@ -106,11 +98,7 @@ func (s *Server) exportActivityReportDefinition(w http.ResponseWriter, r *http.R
 		fail(w, 400, "invalid_activity_report_definition_export")
 		return
 	}
-	select {
-	case s.auditSlots <- struct{}{}:
-		defer func() { <-s.auditSlots }()
-	default:
-		fail(w, 503, "audit_capacity_busy")
+	if !s.auditTurn(w, r) {
 		return
 	}
 	if s.Audit == nil {

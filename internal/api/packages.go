@@ -147,10 +147,9 @@ func (s *Server) packages(w http.ResponseWriter, r *http.Request) {
 // packageContents shows the recipient this package's list after a correct
 // passcode. It uses no download.
 func (s *Server) packageContents(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in packageContentsRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil {
@@ -169,10 +168,9 @@ func (s *Server) packageContents(w http.ResponseWriter, r *http.Request) {
 // secret also comes back as a short-lived HttpOnly cookie scoped to the
 // retrieval path, so the browser's native download can present it.
 func (s *Server) admitPackageMember(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in packageRetrievalRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil || in.Member < 1 {

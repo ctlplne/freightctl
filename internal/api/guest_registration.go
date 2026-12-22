@@ -135,10 +135,9 @@ func (s *Server) guestRegistrations(w http.ResponseWriter, r *http.Request) {
 // viewGuestRegistration shows an open form to whoever holds its link. It
 // shares the bounded slots of share-link requests.
 func (s *Server) viewGuestRegistration(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in registrationViewRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil {
@@ -161,10 +160,9 @@ func (s *Server) viewGuestRegistration(w http.ResponseWriter, r *http.Request) {
 // submitGuestRegistration records one request for access and returns its
 // claim once. Asking grants nothing.
 func (s *Server) submitGuestRegistration(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in registrationSubmitRequest
 	if boundedControlInput(w, r, 8<<10, &in) != nil {
@@ -199,10 +197,9 @@ func (s *Server) submitGuestRegistration(w http.ResponseWriter, r *http.Request)
 // still waiting, was declined or expired, or was approved; once approved it
 // names the invitation the claim now opens.
 func (s *Server) guestRegistrationStatus(w http.ResponseWriter, r *http.Request) {
-	if !s.shareSlot(w) {
+	if !s.guestTurn(w, r) {
 		return
 	}
-	defer func() { <-s.shareSlots }()
 	w.Header().Set("Cache-Control", "no-store")
 	var in registrationStatusRequest
 	if boundedControlInput(w, r, 1<<10, &in) != nil {

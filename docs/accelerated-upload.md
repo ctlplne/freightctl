@@ -39,7 +39,7 @@ once per second:
 | --- | --- |
 | Queueing delay above the target (the larger of 10 ms and a fifth of the base RTT) | Remove one lane; above twice the target, halve the lanes. |
 | RTT swings over the last 20 seconds by more than the target | Same as a queue. A loss-based competitor that was there first saws its window up and down, so the queue it builds swings even when the true minimum RTT is hidden. |
-| Server answers `upload_capacity_busy` or `upload_lanes_busy` | Remove one lane. |
+| Server answers `upload_lanes_busy` or `capacity_busy` | Remove one lane. |
 | Calm path for 10 seconds, and the last added lane bought at least a quarter of an average lane's throughput | Add one lane, up to `--max-lanes` (at most 8). |
 | Calm path, but 5 to 15 seconds after adding it the last lane still bought nothing (limited by CPU, disk or the server) | Give that lane back and wait longer before probing again. |
 | Fewer segments remain than lanes (the end of the file) | Hold: an idle lane says nothing about the path. |
@@ -108,18 +108,17 @@ retries and the accepted file ID.
 
 ## Server protection
 
-Upload bodies (both segmented and ordinary `PATCH` chunks) wait in their own
-pool of 16 slots. They never occupy the 8 slots of the general control API,
-so slow WAN lanes cannot stop status reads, approvals or sign-in. One
-credential holds at most 8 bodies at once. A ninth is answered
+A segment on its way holds [a place in the server but no turn](api.md#how-many-requests-at-once),
+so slow WAN lanes cannot stop status reads, approvals, sign-in or anybody
+else's uploads, however many there are. One credential sends at most 8
+segments (or ordinary `PATCH` or tus chunks) at once. A ninth is answered
 `503 upload_lanes_busy` with `Retry-After: 1`, and the sender sheds a lane.
 
 The server checks authority, the open session and the segment's exact place
-before reading any body byte. It then reads the body (at most 8 MiB) at
-network speed with no database lock held. Only after that does it stage the
-bytes under the custody locks. Before this change, an ordinary `PATCH`
-streamed its body while holding the storage-capacity lock, so one slow sender
-could pause every other upload on the server.
+before reading any body byte. It then receives the body (at most 8 MiB) at
+network speed, with no lock held, into a private file whose room is reserved
+first; up to 256 KiB is received in memory. One short transaction then
+checks everything again and adds the segment to its upload.
 
 tus, SFTP and FTPS keep their contiguous-offset contract and refuse segmented
 sessions (`tus_requires_contiguous_upload`, and a state error for the

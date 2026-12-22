@@ -100,9 +100,12 @@ forwarding, no listing and no authority to run it.
   older than 60 seconds, and a `completed` retrieval whose byte count is not
   the file size. A recipient can read a share row only by presenting its
   secret digest; creators see only their own links.
-- **Bounded:** at most 8 share downloads stream at once per server
-  (`503 share_capacity_busy` beyond that). Request bodies and every field
-  are size-limited.
+- **Bounded:** people without an account get at most 6 of the server's 8
+  [turns](api.md#how-many-requests-at-once), so they never keep signed-in
+  accounts waiting (`503 share_capacity_busy` after 5 seconds without one).
+  A recipient on a slow line holds no turn while the file is being sent, so
+  slow downloads do not stop other recipients. Request bodies and every
+  field are size-limited.
 
 ## In the browser
 

@@ -195,9 +195,11 @@ marks each answer that needs attention, and shows a receipt.
 | `PUT /v1/shared/{tenant}/{partner}/forms/{form}/submissions/{submission}/file` | the submitter, with the secret in `X-Freightctl-Form-Secret` and the raw bytes |
 
 The submitter routes ignore any session cookie. A submission request is at
-most 32 KiB. Submitter requests share a bounded pool, and file uploads have
-their own smaller one, so a slow upload never starves share-link recipients
-(`form_capacity_busy`, retry after 5 seconds).
+most 32 KiB. Submitters get at most 6 of the server's 8
+[turns](api.md#how-many-requests-at-once), and at most 4 of their files are
+being stored at once (`form_capacity_busy` after 5 seconds without a turn,
+retry after 5 more). A file that is still arriving holds no turn, so slow
+submitters, however many, hold up neither each other nor anyone else.
 
 **CLI**, with the same store and workflow calls and database checks:
 

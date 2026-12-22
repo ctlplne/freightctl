@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1050",
+  "observed_at": "2026-12-22",
+  "base_candidate": "532837c8",
+  "qualification_claim": false,
+  "scope": "GOAL section 10 (separate bounded pools, per-tenant fairness; a slow recipient or busy partner must not exhaust unrelated transfers) and D217: eight slow requests, from anyone on the network and without an account, stopped the whole HTTPS server.",
+  "first_failures": [
+    "A probe against build 532837c8: eight connections that each sent one byte of a sign-in and then stopped made the server answer 503 to everybody, its own health check included, for as long as they stayed (up to 90 seconds each). Eight slow uploads, eight slow downloads, or eight people who stopped reading the page's script did the same.",
+    "Cause: a request held one of eight slots from its first header to the last byte of its answer, so the slots counted clients' lines instead of the server's work. Share, form and audit pools had the same rule, and resumable pieces were held in memory (up to 8 MiB each), which kept their pool small.",
+    "tus pieces had no limit per account, unlike the ordinary ones.",
+    "Two existing tests failed on busy or fast machines, in CI too: the resume tests cut a download after some seconds, and the exit journey allowed five seconds to move a workspace. They now cut by bytes received and allow thirty seconds."
+  ],
+  "contract": "A request holds a place from start to end (256, serve --max-requests; at most a quarter for one address, half for one tenant) and one of 8 turns only while the server works for it: not while its body arrives, nor once its answer goes out; a download takes a turn for each part it reads. It waits up to 5 seconds for a turn, then 503 capacity_busy with Retry-After. People without an account get at most 6 turns. /healthz, /readyz and /metrics need neither. Pieces of resumable uploads arrive in a reserved private file, at most 8 per account at once, tus included. upload_capacity_busy and download_capacity_busy are gone; the acceleration clients already treated capacity_busy the same way.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) under a load average of 15 to 65 from other work; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; on-disk custody; stock curl 8.23.0 and OpenSSH 10.5p1. No inference.",
+    "stock_clients": "scripts/qualify-slow-senders.py now adds a crowd: 40 strangers with one byte, 40 who stop reading the page, 40 stock curl uploads and 40 stock curl downloads at 1 KB/s. Beside each, the health check, another tenant's account and its upload are answered in 0.08 to 1.13 seconds. The previous build answers all twelve with 503.",
+    "crowd": "TestACrowdOfSlowClientsHoldsUpNobody: eight kinds of slow client, up to twelve at once (one byte and stop, files, files at a path, pieces, tus pieces, downloads, guests' downloads, the page). Each time all are inside and none has a turn; the health and readiness checks, an account, another tenant's upload and a guest are served; the slow uploads then finish.",
+    "full": "TestAFullServerStillServesOthersAndAnswersProbes and TestRequestsWaitForTheirTurn: an address at its share gets 503 with Retry-After while a second address is served; probes and the scrape answer; waiting requests are served when a turn is free and refused after five seconds; guests at their limit do not delay an account; a download stalls without a turn and ends exact.",
+    "load": "freightctl transfer-load, 96 files of 64 KiB, 32 at a time: all 96 verified in 17 seconds, none refused; before, 8 verified and 88 refused. Accelerated upload of 256 MiB, four alternating runs: median 29.7 MiB/s before and 29.9 after.",
+    "neighbours": "The API, custody, command and workflow suites pass, except for what this Mac lacks: XLSX sources and the pinned stock lftp profile. Six more tests ran into their time limits while the load average was 45 to 94 and pass when rerun; those tried on the previous code behave the same there.",
+    "red": "Eleven break checks, none editing the shared tree: the turn kept while a body arrives, or after the answer starts; no turn after the body; queueing with a turn in hand; no address share; no tenant share; probes needing a place; guests taking any turn; a download reading without a turn; a piece arriving under the storage lock; a stopped piece keeping its place. One did not fail at first because the test waited for the end instead of for a standstill; it was corrected.",
+    "stock_runs": {
+      "after": {
+        "reference": "evidence/raw/slow-senders-d0baf93227074d938bd3fb1183ad0f92/manifest.json",
+        "sha256": "d9713a85c82b3e7b3a50500ddf9a563fcd329560b74a597b7d4bbddfad0b31eb"
+      },
+      "before": {
+        "reference": "evidence/raw/slow-senders-5b98900402ab4e2282938886569e38b2/manifest.json",
+        "sha256": "f3d02f07dab17ac61f0805d88f9f3249e15ea09cfa2502c3524e14892066245f"
+      }
+    },
+    "logs": {
+      "api_and_custody": {
+        "sha256": "5ecf30d7f2703eb64302a741f9f70ae1267613d13f7f9e860c8b288d5d9801e7",
+        "bytes": 3363
+      },
+      "commands_and_workflow": {
+        "sha256": "17489bedd672a572fbac2592dc89d5051b1c1d34670c2684855a5e674d1867f2",
+        "bytes": 2642
+      },
+      "reds": {
+        "sha256": "6f7dc4afd97b0004bb07664f3026026f9f5ff0b4e1cb2124cccb14dcba0c82bf",
+        "bytes": 1483
+      }
+    },
+    "contracts": "All refusal codes are documented, capacity_busy for the first time; the browser has words for it. 450 web tests pass."
+  },
+  "limits": "A flood from many addresses can still fill all places; that is left to the network in front. Behind a proxy all requests share one address, so its quarter applies to everyone there. Requests that make the server wait for another server (a directory, a mail relay, a partner) still keep their turn meanwhile; that is the next change. SFTP and FTPS still allow two open writers by default. Native Linux and Windows runs are owed by CI."
+}

@@ -182,9 +182,11 @@ shared layers, so any route may give them:
 | `storage_reopened_retry` | 503 | Storage was reopened while answering; nothing was done | Retry the same request |
 | `commit_outcome_unknown_retry_same_key` | 503 | The database lost the commit's outcome | Retry with the same `Idempotency-Key`: a finished command replays |
 | `database_isolation_unavailable` | 503 | PostgreSQL's per-tenant row security could not be confirmed; nothing was done | Operator: check the database |
+| `capacity_busy` | 503 | The server is full, or one address or tenant holds its whole share; nothing was done ([how many at once](#how-many-requests-at-once)) | Wait the seconds in `Retry-After`, then repeat the same request |
 | `operation_unavailable` | 503 | An unexpected failure; nothing is reported as done | Retry later and check readiness |
 | `browser_session_configuration_invalid` | 503 | The server's browser session settings are invalid | Operator: fix the configuration |
 | `metrics_configuration_invalid` | 503 | The server's metrics token setting is invalid | Operator: fix the configuration |
+| `request_limit_configuration_invalid` | 503 | The server's limit of requests at once is invalid | Operator: fix the configuration |
 | `storage_full` | 507 | The storage volume is full | Operator: free space |
 | `database_storage_full` | 507 | PostgreSQL's data volume is full, so nothing was recorded or acknowledged | Operator: free space or add storage; retry the same request |
 | `database_unavailable` | 503 | PostgreSQL could not be reached or the connection to it dropped, so nothing after that was recorded or acknowledged | Retry once it is reachable; operator: check `/readyz` and the database |
@@ -199,6 +201,38 @@ The HTTPS suite fails any refusal whose code is neither named in its route's
 contract nor in this table (`checkResponseContract`), and
 `TestEveryRefusalCodeIsDocumented` fails for any code the server can send
 that is named nowhere.
+
+### How many requests at once
+
+Think of a post office. Everybody inside has a place to stand, and there are
+many places. Only the few people at a counter are being served. Whoever
+still has to fill in a form, or is reading the answer, steps aside, and the
+counter is free for the next person. `serve` works the same way:
+
+- A request has a **place** from its first header to the last byte of its
+  answer. There are 256 (`serve --max-requests`, 16 to 8192). One address
+  may hold a quarter of them (an IPv6 address counts by its /64 network)
+  and one tenant half, so neither a single machine nor one busy tenant can
+  fill the room.
+- It has a **turn** only while the server works for it. There are 8, as many
+  as `serve` has PostgreSQL connections. A request gives its turn back while
+  its body is still arriving and as soon as its answer starts to go out,
+  because those take as long as the client's line does. A file being
+  downloaded takes a turn again for each part it reads.
+
+So slow lines, and clients who stop half way on purpose, cost places and
+never turns. A request waits up to 5 seconds for its turn. When none comes,
+or there is no place for it, the answer is `503 capacity_busy` with
+`Retry-After: 1`, and nothing was done. People without an account (share
+links, packages, forms, guest sign-up) have at most 6 of the 8 turns, so
+they cannot keep signed-in accounts waiting. `/healthz`, `/readyz` and
+`/metrics` need neither, so a busy server is not taken for a dead one and
+restarted.
+
+Behind a reverse proxy or the freightctl gateway every request comes from
+that one address, which may hold a quarter of the places, so raise
+`--max-requests` there. A flood from many addresses can still fill all
+places; stopping that is a job for the network in front of the server.
 
 ### Every keyed command is replayed
 

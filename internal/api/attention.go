@@ -56,11 +56,9 @@ func (s *Server) readAttention(w http.ResponseWriter, r *http.Request) (*store.A
 			return nil, false
 		}
 	}
-	release, ok := s.reportAuditSlot(w)
-	if !ok {
+	if !s.auditTurn(w, r) {
 		return nil, false
 	}
-	defer release()
 	out, err := s.Service.DB.Attention(r.Context(), identity, time.Duration(seconds)*time.Second)
 	if err != nil {
 		failure(w, err)

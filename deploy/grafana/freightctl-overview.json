@@ -90,8 +90,8 @@
     {
       "id": 3,
       "type": "gauge",
-      "title": "Admission slots in use",
-      "description": "Share of request slots busy. At 100% new requests get 503 capacity_busy.",
+      "title": "Turns and places in use",
+      "description": "Turns: requests the server works on now. Places: everybody inside, including clients on slow lines (serve --max-requests). At 100% further requests get 503 capacity_busy.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -106,7 +106,12 @@
         {
           "refId": "A",
           "expr": "freightctl_http_in_flight / freightctl_http_capacity",
-          "legendFormat": ""
+          "legendFormat": "turns"
+        },
+        {
+          "refId": "B",
+          "expr": "freightctl_http_places_in_use / freightctl_http_places",
+          "legendFormat": "places"
         }
       ],
       "fieldConfig": {

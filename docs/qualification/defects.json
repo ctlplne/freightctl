@@ -3489,6 +3489,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json"
       ]
+    },
+    {
+      "id": "D217",
+      "severity": "Availability: anyone who could reach the HTTPS port, without an account, could stop the whole server with eight idle connections",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "532837c8",
+      "journey": "scripts/qualify-slow-senders.py (the crowd) and TestACrowdOfSlowClientsHoldsUpNobody",
+      "title": "Slow clients used up the slots meant for work",
+      "first_failure": "With eight connections that each sent one byte of a sign-in and stopped, the health check, other accounts and other tenants' uploads all got 503.",
+      "cause": "Each request held one of eight slots until its answer was fully sent, so a slot could wait on a client's line for up to 90 seconds.",
+      "resolution": "Requests hold one of many places, shared out by address and tenant, and one of eight turns only while the server works for them. Probes and scrapes need neither.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json"
+      ]
     }
   ]
 }

@@ -60,8 +60,8 @@ The tick uses the median of the last three probes, so one lost probe packet
 a whole tick counts as at least its wait so far. Throughput is simply the
 bytes read from the lanes. Bytes a receiver has read have crossed the path,
 so no kernel queue correction is needed. The decisions are the same table as
-for uploads; a server busy answer is `download_capacity_busy` or
-`download_lanes_busy`.
+for uploads; a server busy answer is `download_lanes_busy` or
+`capacity_busy`.
 
 ## Running it
 
@@ -82,14 +82,13 @@ delay seen.
 
 ## Server protection
 
-Ranged reads of a file (`GET …/files/{id}` with a `Range` header) wait in
-their own pool of 16 slots, never in the 8 slots of the general control API.
-Eight slow WAN lanes therefore cannot stop status reads, approvals or
-sign-in. One credential holds at most 8 ranged reads at once. A ninth is
+A download being sent holds [a place in the server but no turn](api.md#how-many-requests-at-once);
+it takes a turn only to read each next 256 KiB. Slow lanes therefore cannot
+stop status reads, approvals or sign-in. One credential holds at most 8
+ranged reads (`GET …/files/{id}` with a `Range` header) at once. A ninth is
 answered `503 download_lanes_busy` with `Retry-After: 1`, and the receiver
 sheds a lane. Every 256 KiB read within a range still rechecks the caller's
 current authority and the file's release state, as for every download.
-Whole-file reads keep the ordinary path.
 
 ## Proof
 

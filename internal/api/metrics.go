@@ -32,21 +32,27 @@ func validDigest(v string) bool {
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
+	turn   *turn // ends when the answer starts to go out
 }
 
 func (r *statusRecorder) WriteHeader(code int) {
+	if code >= 200 {
+		r.turn.answer()
+	}
 	if r.status == 0 {
 		r.status = code
 	}
 	r.ResponseWriter.WriteHeader(code)
 }
 func (r *statusRecorder) Write(b []byte) (int, error) {
+	r.turn.answer()
 	if r.status == 0 {
 		r.status = http.StatusOK
 	}
 	return r.ResponseWriter.Write(b)
 }
 func (r *statusRecorder) ReadFrom(src io.Reader) (int64, error) {
+	r.turn.answer()
 	if r.status == 0 {
 		r.status = http.StatusOK
 	}
@@ -97,8 +103,10 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gauges := []telemetry.Gauge{
-		{Name: "freightctl_http_in_flight", Help: "Admitted HTTPS requests now running.", Value: float64(len(s.slots))},
-		{Name: "freightctl_http_capacity", Help: "HTTPS admission slots; further requests get 503 capacity_busy.", Value: float64(cap(s.slots))},
+		{Name: "freightctl_http_in_flight", Help: "HTTPS requests the server is working on now, not counting those that wait for their client's line.", Value: float64(len(s.turns))},
+		{Name: "freightctl_http_capacity", Help: "HTTPS requests worked on at once; a request that waits too long for its turn gets 503 capacity_busy.", Value: float64(cap(s.turns))},
+		{Name: "freightctl_http_places_in_use", Help: "HTTPS requests inside, including those whose body is still arriving or whose answer is still being sent.", Value: float64(s.door.count())},
+		{Name: "freightctl_http_places", Help: "HTTPS requests inside at once (--max-requests); one address may hold a quarter and one tenant half.", Value: float64(s.door.limit)},
 		{Name: "freightctl_audit_in_flight", Help: "Audit export or report requests now running.", Value: float64(len(s.auditSlots))},
 		{Name: "freightctl_readiness_last_probe", Help: "Last /readyz result: 1 ready, 0 not ready, -1 never probed. Ready is not proof that a partner transfer completes.", Value: float64(s.lastReady.Load())},
 	}
