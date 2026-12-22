@@ -30,6 +30,7 @@ func runPeSITPull(args []string, stdout, stderr io.Writer) error {
 	requestFile := f.String("request-file", "", "protected PeSIT pull JSON (destination, identities, password reference, file, folder)")
 	maxFile := f.Int64("max-file-bytes", 64<<20, "largest file to read")
 	maxStored := f.Int64("max-stored-bytes", 1<<30, "total custody quota, including retained orphans")
+	storedObjects(f)
 	if err := f.Parse(args); err != nil {
 		return err
 	}

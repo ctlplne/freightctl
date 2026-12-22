@@ -26,3 +26,16 @@ func fileHeld(f *os.File) (bool, error) {
 	}
 	return false, unix.Flock(int(f.Fd()), unix.LOCK_UN)
 }
+
+// heldElsewhere says holdFile failed because somebody else holds the file.
+func heldElsewhere(err error) bool {
+	return errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EINTR)
+}
+
+// noFileLocks says holdFile failed because the storage cannot lock files.
+func noFileLocks(err error) bool {
+	return errors.Is(err, unix.ENOLCK) || errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EINVAL)
+}
+
+// releaseHold ends this handle's hold without closing it.
+func releaseHold(f *os.File) error { return unix.Flock(int(f.Fd()), unix.LOCK_UN) }

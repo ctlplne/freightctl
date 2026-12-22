@@ -62,6 +62,7 @@ func runServeSMTPS(ctx context.Context, o smtpsOptions) error {
 		return err
 	}
 	defer disk.Close()
+	defer tendStore(ctx, disk, slog.New(logs))()
 	server, err := smtpd.New(cfg, &custody.Service{DB: db, Disk: disk, MaxFile: o.MaxFile, MaxStored: o.MaxStored, NamespaceMaxEntries: o.NamespaceMax}, slog.New(logs))
 	if err != nil {
 		return err

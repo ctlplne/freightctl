@@ -87,7 +87,7 @@ PostgreSQL holds the server to this. A new ticket must carry an end within those
 
 ## What happens to the pieces
 
-Each piece is sealed on disk as its own object. That is why a broken connection costs at most one piece, but it also means a 1 GiB file sent in 1 MiB pieces is 1,024 objects while it uploads, and the store holds at most 10,000. So when an upload ends, its pieces go, like packing boxes once the furniture is in place:
+Each piece is sealed on disk as its own object. That is why a broken connection costs at most one piece, but it also means a 1 GiB file sent in 1 MiB pieces is 1,024 objects while it uploads, and each counts toward the store's ceiling (`--max-stored-objects`, a million by default). So when an upload ends, its pieces go, like packing boxes once the furniture is in place:
 
 | The upload ended because | Its pieces are |
 | --- | --- |

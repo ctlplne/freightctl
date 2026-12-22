@@ -195,6 +195,7 @@ func run(args []string) error {
 	storage := f.String("storage", ".private/custody", "private custody directory")
 	maxFile := f.Int64("max-file-bytes", 64<<20, "maximum upload bytes")
 	maxStored := f.Int64("max-stored-bytes", 1<<30, "total custody quota, including retained orphans")
+	storedObjects(f)
 	reconcileBytes := f.Int64("reconcile-max-bytes", 64<<20, "maximum bytes hashed per read-only reconciliation")
 	auditKey := f.String("audit-key-file", "", "protected Ed25519 audit signing identity reference")
 	auditPublic := f.String("audit-public-file", ".private/audit-signing.pub", "public audit verification identity output")
@@ -913,7 +914,8 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service := &custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, ReconcileMaxBytes: *reconcileBytes}
+		// Nobody waits at the other end of a web request here.
+		service := &custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, ReconcileMaxBytes: *reconcileBytes, ReconcileTimeout: 12 * time.Hour}
 		report, err := service.Reconcile(ctx, scope)
 		if err != nil {
 			return err
@@ -971,6 +973,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
+		defer tendStore(ctx, disk, slog.New(slog.NewJSONHandler(os.Stderr, nil)))()
 		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: proxyFrom, ActiveRelay: *ftpsActiveRelay})
 		if err != nil {
 			return err
@@ -1015,6 +1018,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
+		defer tendStore(ctx, disk, slog.New(slog.NewJSONHandler(os.Stderr, nil)))()
 		service, err := sftpd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, sftpd.Limits{Connections: *sshConnections, Writers: *sshWriters})
 		if err != nil {
 			return err
@@ -1100,6 +1104,7 @@ func run(args []string) error {
 		default:
 			return errors.New("log format must be json, text or off")
 		}
+		defer tendStore(ctx, disk, slog.New(logs))()
 		var handler http.Handler
 		switch args[0] {
 		case "serve-as2":

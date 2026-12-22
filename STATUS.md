@@ -5,6 +5,13 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1055](docs/qualification/evidence/F1055-a-store-holds-a-million-files.json)
+removes a wall for the whole server (D223): at 10,000 stored objects, all
+tenants together, every upload was refused. The store now keeps a tally and
+takes a million objects by default. Uploads beside a million files, the
+recount after a restart and a storage check of a million files were measured
+on the built server.
+
 [F1054](docs/qualification/evidence/F1054-forms-with-held-files.json)
 makes secure forms work where new files are held for checks (D221): until now
 every submission there failed. It also ends a way to strand a submission for

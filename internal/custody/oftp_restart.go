@@ -37,7 +37,10 @@ const (
 func (d *Disk) openPrivate(name string, create bool) (*os.File, error) {
 	f, err := d.root().OpenFile(name, os.O_RDWR, 0)
 	if errors.Is(err, fs.ErrNotExist) && create {
-		return protectedfs.CreateAt(d.root(), name)
+		if uncounted(name) {
+			return protectedfs.CreateAt(d.root(), name)
+		}
+		return d.create(name, 0, unlimited, nil)
 	}
 	if err != nil {
 		return nil, err
@@ -92,8 +95,7 @@ func (d *Disk) recordSynced(name string, partial *os.File, n int64) error {
 }
 
 func (d *Disk) removePartial(name string) {
-	_ = d.root().Remove(name + oftpPartialSuffix)
-	_ = d.root().Remove(name + oftpSyncedSuffix)
+	_ = d.unlink(name+oftpPartialSuffix, name+oftpSyncedSuffix)
 	_ = d.sync()
 }
 
@@ -125,7 +127,8 @@ func (s *Service) OFTPRestartPoint(ctx context.Context, scope store.Scope, b sto
 	if err != nil {
 		return 0, err
 	}
-	held := min(st.Size(), s.Disk.synced(name)) / 1024
+	counted := st.Size()
+	held := min(counted, s.Disk.synced(name)) / 1024
 	point := min(requested, held)
 	if point == 0 {
 		partial.Close()
@@ -135,17 +138,21 @@ func (s *Service) OFTPRestartPoint(ctx context.Context, scope store.Scope, b sto
 	if err = partial.Truncate(point * 1024); err != nil {
 		return 0, err
 	}
+	if err = s.Disk.grew(partial, &counted); err != nil {
+		return 0, err
+	}
 	return point, s.Disk.recordSynced(name, partial, point*1024)
 }
 
-// syncingWriter appends to the partial and records the synced length
-// every MiB.
+// syncingWriter appends to the partial, and records the synced length and
+// counts the bytes toward the quota every MiB.
 type syncingWriter struct {
 	d       *Disk
 	name    string
 	f       *os.File
 	written int64
 	last    int64
+	counted int64
 }
 
 func (w *syncingWriter) Write(p []byte) (int, error) {
@@ -154,6 +161,7 @@ func (w *syncingWriter) Write(p []byte) (int, error) {
 	if err == nil && w.written-w.last >= oftpSyncEvery {
 		if err = w.d.recordSynced(w.name, w.f, w.written); err == nil {
 			w.last = w.written
+			err = w.d.grew(w.f, &w.counted)
 		}
 	}
 	return n, err
@@ -182,6 +190,7 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 	if err != nil {
 		return nil, err
 	}
+	w := &syncingWriter{d: s.Disk, name: name, f: partial, written: offset, last: offset, counted: st.Size()}
 	if offset == 0 && st.Size() != 0 {
 		// A fresh start over an old partial: begin again.
 		if err = partial.Truncate(0); err != nil {
@@ -193,8 +202,10 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 	if _, err = partial.Seek(offset, io.SeekStart); err != nil {
 		return nil, err
 	}
-	w := &syncingWriter{d: s.Disk, name: name, f: partial, written: offset, last: offset}
 	n, err := io.Copy(w, io.LimitReader(data, bound-offset+1))
+	if failed := s.Disk.grew(partial, &w.counted); err == nil {
+		err = failed
+	}
 	if err == nil && offset+n > bound {
 		partial.Close()
 		s.Disk.removePartial(name)

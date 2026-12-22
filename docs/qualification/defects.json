@@ -3579,6 +3579,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1054-forms-with-held-files.json"
       ]
+    },
+    {
+      "id": "D223",
+      "severity": "Availability for every tenant: the server refused all files once the store held 10,000 objects",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "0798a903",
+      "journey": "TestAStoreHoldsMoreThanTenThousandObjects and scripts/qualify-store-scale.py",
+      "title": "The quota check listed the whole store at every upload, under a ceiling of 10,000 objects in all",
+      "first_failure": "300 of 300 uploads answered 507 with 9,500 other objects in the store; the storage check refused the same store.",
+      "cause": "Usage was recomputed from the directory each time, and the ceiling kept that bearable.",
+      "resolution": "A tally kept with every change, recounted in the background; a configurable ceiling of a million by default; a paged storage check.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1055-a-store-holds-a-million-files.json"
+      ]
     }
   ]
 }

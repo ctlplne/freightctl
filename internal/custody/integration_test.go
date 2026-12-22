@@ -544,14 +544,21 @@ func TestReconciliationSeesUploadsOnTheirWay(t *testing.T) {
 	if report, err = f.service.Reconcile(f.ctx, f.a); err != nil || !report.Consistent || report.Counts["verified"] != 1 || len(report.Counts) != 1 {
 		t.Fatal("completed upload was not reconciled", report, err)
 	}
-	// The check itself still honours its deadline while another storage step
-	// holds the lock.
+	// While another storage step holds the lock, a check that finds nothing
+	// amiss does not need it, and one that wants a second look still honours
+	// its deadline.
 	unlock, err := f.db.CustodyLock(f.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unlock()
-	ctx, cancel = context.WithTimeout(f.ctx, 100*time.Millisecond)
+	if report, err = f.service.Reconcile(f.ctx, f.a); err != nil || !report.Consistent {
+		t.Fatal("a check with nothing amiss waited for the storage lock:", report, err)
+	}
+	if err = os.WriteFile(filepath.Join(f.root, custody.Name(f.a.Tenant, f.a.Partner, secure.NewID())), []byte("stray"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel = context.WithTimeout(f.ctx, 300*time.Millisecond)
 	defer cancel()
 	if _, err = f.service.Reconcile(ctx, f.a); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("a storage check ignored its deadline:", err)

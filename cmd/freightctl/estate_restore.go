@@ -564,6 +564,7 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 	storage := f.String("storage", ".private/custody", "private destination custody root")
 	maxFile := f.Int64("max-file-bytes", 64<<20, "maximum upload bytes")
 	maxStored := f.Int64("max-stored-bytes", 1<<30, "total custody quota, including retained orphans")
+	storedObjects(f)
 	input := f.String("input", "", "estate archive from estate-export")
 	bindingsFile := f.String("bindings-file", "", "protected destination bindings for that archive")
 	// The exchange settings, as the exchange commands take them: restoring

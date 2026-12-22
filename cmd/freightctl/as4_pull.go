@@ -31,6 +31,7 @@ func runAS4Pull(args []string, stdout, stderr io.Writer) error {
 	requestFile := f.String("request-file", "", "protected AS4 agreement JSON with a pull block")
 	maxFile := f.Int64("max-file-bytes", 64<<20, "largest file one message may carry")
 	maxStored := f.Int64("max-stored-bytes", 1<<30, "total custody quota, including retained orphans")
+	storedObjects(f)
 	interval := f.Duration("interval", 30*time.Second, "wait after an empty channel, 5s to 1h")
 	once := f.Bool("once", false, "stop at the first empty or failed pull instead of waiting")
 	maxMessages := f.Int("max-messages", 1000, "most messages to collect before stopping, 1 to 100000")

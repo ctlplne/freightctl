@@ -33,3 +33,18 @@ func fileHeld(f *os.File) (bool, error) {
 	}
 	return false, windows.UnlockFileEx(h, 0, 1, 0, holdRange())
 }
+
+// heldElsewhere says holdFile failed because somebody else holds the file.
+func heldElsewhere(err error) bool {
+	return errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_IO_PENDING)
+}
+
+// noFileLocks says holdFile failed because the storage cannot lock files.
+func noFileLocks(err error) bool {
+	return errors.Is(err, windows.ERROR_NOT_SUPPORTED) || errors.Is(err, windows.ERROR_INVALID_FUNCTION)
+}
+
+// releaseHold ends this handle's hold without closing it.
+func releaseHold(f *os.File) error {
+	return windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, holdRange())
+}

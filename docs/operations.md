@@ -89,8 +89,11 @@ test checks that every one exists.
   certificate's expiry to a textfile with `--metrics-file`
   ([certificates](receiver-certificates.md#warning-before-a-certificate-expires)).
 - `serve` bounds every file (`-max-file-bytes`), the stored total
-  (`-max-stored-bytes`) and each namespace; refusals name the bound that was
-  reached.
+  (`-max-stored-bytes` and `-max-stored-objects`) and each namespace;
+  refusals name the bound that was reached. How full the store is costs the
+  same to ask with ten files as with a million
+  ([how](development.md)). `/metrics` shows both totals beside
+  their limits, so an alarm can warn long before one is reached.
 
 ## Uninstall
 

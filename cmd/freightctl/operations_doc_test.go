@@ -42,13 +42,24 @@ func TestOperationsDocNamesRealCommandsAndPages(t *testing.T) {
 			t.Errorf("docs/operations.md names freightctl %s, which this binary does not list", m[1])
 		}
 	}
-	main, err := os.ReadFile("main.go")
+	sources, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var defined strings.Builder
+	for _, name := range sources {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defined.Write(source)
+	}
 	for _, flag := range regexp.MustCompile("`-([a-z][a-z-]+)`").FindAllStringSubmatch(doc, -1) {
-		if !strings.Contains(string(main), `"`+flag[1]+`"`) {
-			t.Errorf("docs/operations.md names flag -%s, which main.go does not define", flag[1])
+		if !strings.Contains(defined.String(), `"`+flag[1]+`"`) {
+			t.Errorf("docs/operations.md names flag -%s, which no command defines", flag[1])
 		}
 	}
 	for _, link := range regexp.MustCompile(`\]\(([a-z0-9-]+\.md)(?:#[a-z0-9-]+)?\)`).FindAllStringSubmatch(doc, -1) {

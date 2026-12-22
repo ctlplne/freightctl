@@ -40,6 +40,7 @@ type PeSITPartial struct {
 	f       *os.File
 	bound   int64
 	written int64
+	counted int64 // of written, toward the storage quota
 	// Point, Bytes and Articles are what the last checkpoint made durable.
 	Point    uint32
 	Bytes    int64
@@ -89,8 +90,7 @@ func (d *Disk) writePeSITNote(name string, partial *os.File, point uint32, bytes
 }
 
 func (d *Disk) removePeSITPartial(name string) {
-	_ = d.root().Remove(name + pesitPartialSuffix)
-	_ = d.root().Remove(name + pesitSyncedSuffix)
+	_ = d.unlink(name+pesitPartialSuffix, name+pesitSyncedSuffix)
 	_ = d.sync()
 }
 
@@ -131,7 +131,11 @@ func (s *Service) OpenPeSITPartial(ctx context.Context, scope store.Scope, actor
 		err = ErrIntegrity
 	}
 	if err == nil {
+		p.counted = st.Size()
 		err = f.Truncate(p.Bytes)
+	}
+	if err == nil {
+		err = s.Disk.grew(f, &p.counted)
 	}
 	if err == nil {
 		_, err = f.Seek(p.Bytes, io.SeekStart)
@@ -163,6 +167,9 @@ func (p *PeSITPartial) Checkpoint(point uint32, articles int64) error {
 	if err := p.s.Disk.writePeSITNote(p.name, p.f, point, p.written, articles); err != nil {
 		return err
 	}
+	if err := p.s.Disk.grew(p.f, &p.counted); err != nil {
+		return err
+	}
 	p.Point, p.Bytes, p.Articles = point, p.written, articles
 	return nil
 }
@@ -170,6 +177,9 @@ func (p *PeSITPartial) Checkpoint(point uint32, articles int64) error {
 // Rewind cuts the partial back to its last checkpoint.
 func (p *PeSITPartial) Rewind() error {
 	if err := p.f.Truncate(p.Bytes); err != nil {
+		return err
+	}
+	if err := p.s.Disk.grew(p.f, &p.counted); err != nil {
 		return err
 	}
 	if _, err := p.f.Seek(p.Bytes, io.SeekStart); err != nil {
@@ -185,6 +195,9 @@ func (p *PeSITPartial) Seal(ctx context.Context, scope store.Scope, actor string
 	if err := p.f.Sync(); err != nil {
 		return nil, err
 	}
+	if err := p.s.Disk.grew(p.f, &p.counted); err != nil {
+		return nil, err
+	}
 	if _, err := p.f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -198,10 +211,13 @@ func (p *PeSITPartial) Seal(ctx context.Context, scope store.Scope, actor string
 
 // Close leaves the partial for a restart (only what a checkpoint noted
 // counts); Discard removes it.
-func (p *PeSITPartial) Close() { p.f.Close() }
+func (p *PeSITPartial) Close() {
+	_ = p.s.Disk.grew(p.f, &p.counted)
+	p.f.Close()
+}
 
 func (p *PeSITPartial) Discard() {
-	p.f.Close()
+	p.Close()
 	p.s.Disk.removePeSITPartial(p.name)
 }
 

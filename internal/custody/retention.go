@@ -19,10 +19,7 @@ func (d *Disk) remove(name string) (err error) {
 	if !validName(name) {
 		return errors.New("invalid custody identity")
 	}
-	if err := d.root().Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
+	return d.unlink(name)
 }
 
 func (d *Disk) absent(name string) (_ bool, err error) {

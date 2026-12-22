@@ -11,6 +11,7 @@ import (
 )
 
 const StorageIdentityName = ".freightctl-storage-id"
+const pendingIdentityPrefix = ".freightctl-storage-pending-"
 
 var ErrStorageIdentity = errors.New("storage identity is missing or differs from the upload's recorded store")
 
@@ -47,7 +48,7 @@ func initializeIdentity(root *os.Root) (string, error) {
 	} else if !os.IsNotExist(err) {
 		return "", ErrStorageIdentity
 	}
-	name := ".freightctl-storage-pending-" + secure.NewID()
+	name := pendingIdentityPrefix + secure.NewID()
 	id := secure.NewID()
 	f, err := protectedfs.CreateAt(root, name)
 	if err != nil {

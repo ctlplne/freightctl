@@ -1,6 +1,7 @@
 package custody
 
 import (
+	"errors"
 	"io"
 	"os"
 
@@ -28,4 +29,19 @@ func fileHeld(f *os.File) (bool, error) {
 		return false, err
 	}
 	return mark.Type != unix.F_UNLCK, nil
+}
+
+// heldElsewhere says holdFile failed because somebody else holds the file.
+func heldElsewhere(err error) bool { return errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EACCES) }
+
+// noFileLocks says holdFile failed because the storage cannot lock files.
+func noFileLocks(err error) bool {
+	return errors.Is(err, unix.ENOLCK) || errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EINVAL)
+}
+
+// releaseHold ends this handle's hold without closing it.
+func releaseHold(f *os.File) error {
+	mark := holdRange()
+	mark.Type = unix.F_UNLCK
+	return unix.FcntlFlock(f.Fd(), unix.F_OFD_SETLK, mark)
 }

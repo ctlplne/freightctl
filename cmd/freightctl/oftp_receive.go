@@ -64,6 +64,7 @@ func runServeOFTP2(ctx context.Context, o oftpReceiveOptions) error {
 		return err
 	}
 	defer disk.Close()
+	defer tendStore(ctx, disk, slog.New(slog.NewJSONHandler(os.Stderr, nil)))()
 	service := &custody.Service{DB: db, Disk: disk, MaxFile: o.MaxFile, MaxStored: o.MaxStored, NamespaceMaxEntries: o.NamespaceMax}
 	server, err := configureOFTPReceiver(ctx, service, o.Tenant, o.Partner, o.Token, o.Config)
 	if err != nil {

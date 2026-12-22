@@ -61,7 +61,7 @@
             }
           }
         },
-        "description": "Named refusal, as {\"error\": code}. 400 invalid_partner_command (a malformed registration or page); 401 unauthorized; 403 permission_denied; 404 not_found; 409 partner_exists or idempotency_conflict; 413 evidence_bound_exceeded; 503 audit_capacity_busy (retry shortly), audit_signing_unconfigured (the server has no audit signing key) or storage_reopened_retry."
+        "description": "Named refusal, as {\"error\": code}. 400 invalid_partner_command (a malformed registration or page); 401 unauthorized; 403 permission_denied; 404 not_found; 409 partner_exists or idempotency_conflict; 413 evidence_bound_exceeded; 503 audit_capacity_busy (retry shortly), audit_signing_unconfigured (the server has no audit signing key), storage_check_too_long (too many files to compare within a request; use freightctl reconcile) or storage_reopened_retry."
       }
     },
     "schemas": {
@@ -686,7 +686,7 @@
             "$ref": "#/components/responses/Refusal"
           }
         },
-        "summary": "Compare custody records with the stored bytes, changing nothing"
+        "summary": "Compare custody records with the stored bytes, changing nothing and holding nobody up. counts covers everything; entries names at most 200, problems first; not_checked_budget entries matched by size but were not read"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/events": {

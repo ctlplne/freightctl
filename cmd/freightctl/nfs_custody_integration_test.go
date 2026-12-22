@@ -573,7 +573,8 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	// as in use; over NFS that mark is a lock the server keeps. A storage
 	// check must see a slow upload as on its way, and must see at once that
 	// its receiver is gone after the daemon is killed: only a mark that
-	// works tells the two apart. A later upload then clears the place.
+	// works tells the two apart. The recount at a later start then clears
+	// the place, and the tally it keeps is locked over NFS as well.
 	storageCheck := func() (bool, map[string]int) {
 		t.Helper()
 		must("exec", client, "rm", "-f", "/run/client/response.json")
@@ -604,20 +605,24 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	if consistent, counts := storageCheck(); consistent || counts["receiving"] != 0 || counts["unreferenced_bytes"] != 1 {
 		t.Fatal("a storage check after the receiver was killed", consistent, counts)
 	}
+	if a := upload(newPayload("beside.bin", 300<<10)); a.Code != 201 {
+		t.Fatal("upload beside a dead receiver's place", a.Code, a.Body)
+	}
 	onServer("touch -d '10 minutes ago' custody/recv_*")
-	clearing := 0
+	must("exec", client, "sh", "-c", "kill $(cat /run/freightctl/serve.pid)")
+	time.Sleep(time.Second)
+	start()
 	poll("clearing the dead receiver's place", func() bool {
-		clearing++
-		if a := upload(newPayload("after-"+strconv.Itoa(clearing)+".bin", 300<<10)); a.Code != 201 {
-			t.Fatal("upload beside a dead receiver's place", a.Code, a.Body)
-		}
 		consistent, counts := storageCheck()
 		return consistent && counts["unreferenced_bytes"] == 0
 	})
+	if line := onServer("cat custody/.freightctl-usage"); !strings.HasPrefix(line, "freightctl-usage-v1 bytes ") {
+		t.Fatal("the store keeps no tally over NFS:", line)
+	}
 	if n := filesWith(slow.SHA256); n != 0 {
 		t.Fatal("the killed upload was recorded", n)
 	}
-	t.Log("a slow receiver is recognised over NFS, and so is a dead one; its place was cleared by upload", clearing)
+	t.Log("a slow receiver is recognised over NFS, and so is a dead one; the next start's recount cleared its place")
 	if runtime.GOOS != "linux" {
 		t.Log("host", runtime.GOOS, "drove a Linux", arch, "daemon")
 	}

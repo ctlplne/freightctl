@@ -12,7 +12,6 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
-	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
 // Bytes from a network can take minutes to arrive, and one server-wide lock
@@ -60,7 +59,7 @@ func (d *Disk) reserve(name string, bound, maximum int64) (_ *incoming, err erro
 	if !validName(name) || bound < 0 {
 		return nil, errors.New("invalid custody identity or length")
 	}
-	if err = d.Capacity(bound, maximum); err != nil {
+	if err = d.CheckIdentity(); err != nil {
 		return nil, err
 	}
 	if _, err = d.root().Lstat(name); err == nil {
@@ -68,28 +67,21 @@ func (d *Disk) reserve(name string, bound, maximum int64) (_ *incoming, err erro
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	f, err := protectedfs.CreateAt(d.root(), incomingPrefix+name)
-	if err != nil {
-		return nil, err
-	}
-	in := &incoming{disk: d, name: name, data: f, digest: secure.NewDigest(), discardable: true}
-	defer func() {
-		if err != nil {
-			in.discard()
-		}
-	}()
-	if err = f.Truncate(bound); err != nil {
-		return nil, err
-	}
-	in.bound = bound
+	in := &incoming{disk: d, name: name, bound: bound, digest: secure.NewDigest(), discardable: true}
 	// The hold is a second handle: closing the data handle must not end it,
 	// and a network storage server that loses a lock while it is away must
 	// not fail the bytes. Storage without file locks only loses the quick
 	// clean-up of a dead receiver's file.
-	if in.hold, err = d.root().OpenFile(incomingPrefix+name, os.O_RDWR, 0); err != nil {
+	in.data, err = d.create(incomingPrefix+name, bound, maximum, func(*os.File) error {
+		var err error
+		if in.hold, err = d.root().OpenFile(incomingPrefix+name, os.O_RDWR, 0); err == nil {
+			_ = holdFile(in.hold)
+		}
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
-	_ = holdFile(in.hold)
 	return in, nil
 }
 
@@ -99,10 +91,7 @@ func (in *incoming) grow(bound, maximum int64) (err error) {
 	if bound <= in.bound {
 		return nil
 	}
-	if err = in.disk.Capacity(bound-in.bound, maximum); err != nil {
-		return err
-	}
-	if err = in.data.Truncate(bound); err != nil {
+	if err = in.disk.resize(in.data, bound, maximum); err != nil {
 		return err
 	}
 	in.bound = bound
@@ -148,8 +137,11 @@ func (in *incoming) sum() string { return hex.EncodeToString(in.digest.Sum(nil))
 // Sealing flushes whatever is left.
 func (in *incoming) settle(size int64) (err error) {
 	defer in.disk.heal(&err)
-	if err = in.data.Truncate(size); err != nil {
-		return err
+	if size != in.bound {
+		if err = in.disk.resize(in.data, size, unlimited); err != nil {
+			return err
+		}
+		in.bound = size
 	}
 	if size > smallBody {
 		if err = in.data.Sync(); err != nil {
@@ -181,19 +173,22 @@ func (in *incoming) publish(size int64, digest string) (err error) {
 		return errors.New("incoming object is not ready to publish")
 	}
 	root := in.disk.root()
-	if _, err = root.Lstat(in.name); err == nil {
-		return fs.ErrExist
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if in.hold != nil {
-		_ = in.hold.Close()
-		in.hold = nil
-	}
-	if err = root.Rename(incomingPrefix+in.name, in.name); err != nil {
+	if err = in.disk.tallied(false, func(l *ledger) error {
+		if _, err := root.Lstat(in.name); err == nil {
+			return fs.ErrExist
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		in.release()
+		err := root.Rename(incomingPrefix+in.name, in.name)
 		if errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%w (%v)", ErrStorageStale, err)
 		}
+		if err == nil {
+			l.noted(size, 1)
+		}
+		return err
+	}); err != nil {
 		return err
 	}
 	in.published = true
@@ -228,15 +223,22 @@ func (in *incoming) discard() {
 	}
 	in.discardable = false
 	_ = in.data.Close()
-	if in.hold != nil {
-		_ = in.hold.Close()
-	}
 	name := incomingPrefix + in.name
 	if in.published {
 		name = in.name
 	}
-	_ = in.disk.root().Remove(name)
+	_ = in.disk.unlinkAfter(in.release, name)
 	_ = in.disk.sync()
+}
+
+// release ends the mark that says a receiver is alive. It happens together
+// with what comes next, the object's name or the file's end, so a file
+// without that mark has lost its receiver.
+func (in *incoming) release() {
+	if in.hold != nil {
+		_ = in.hold.Close()
+		in.hold = nil
+	}
 }
 
 // receivingNow says an incoming file's receiver is alive, as far as the
@@ -252,6 +254,21 @@ func (d *Disk) receivingNow(info fs.FileInfo) bool {
 	defer f.Close()
 	held, err := fileHeld(f)
 	return held || err != nil && time.Since(info.ModTime()) < unheldIncoming
+}
+
+// lost says an incoming file has no receiver any more. Receivers make their
+// file, name it and remove it in one change with the mark that they are
+// alive, so whoever looks between two changes is never wrong about that.
+func (d *Disk) lost(info fs.FileInfo) (lost bool, err error) {
+	err = d.tallied(false, func(*ledger) error {
+		now, err := d.root().Lstat(info.Name())
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		lost = err == nil && os.SameFile(info, now) && !d.receivingNow(now)
+		return err
+	})
+	return lost, err
 }
 
 // abandoned says an incoming file's receiver is gone. The caller holds the

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/durablefs"
@@ -27,6 +26,8 @@ type Disk struct {
 	path     string
 	reopen   sync.Mutex
 	identity string
+	tally    tallyHandle
+	objects  int64 // this store's own object ceiling; zero for the process's
 }
 
 // root is the current handle on the storage directory. It changes only when
@@ -159,107 +160,11 @@ func verifiedRoot(r *os.Root) (string, error) {
 	return readIdentity(r)
 }
 
-func (d *Disk) Close() error { return d.root().Close() }
-
-// Caller holds the database custody lock. Retained orphans count against capacity.
-func (d *Disk) Capacity(incoming, maximum int64) (err error) {
-	defer d.heal(&err)
-	if err := d.CheckIdentity(); err != nil {
-		return err
-	}
-	f, err := d.root().Open(".")
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	remaining := maximum - incoming
-	if remaining < 0 {
-		return ErrCapacity
-	}
-	count, now := 0, time.Now()
-	for {
-		entries, err := f.ReadDir(128)
-		if err != nil && err != io.EOF {
-			return err
-		}
-		for _, e := range entries {
-			if e.Name() == StorageIdentityName {
-				continue
-			}
-			count++
-			if count >= MaxObjects {
-				return ErrCapacity
-			}
-			st, err := e.Info()
-			if err != nil {
-				return err
-			}
-			if !st.Mode().IsRegular() {
-				return errors.New("unexpected non-file in custody root")
-			}
-			// A dead receiver's file holds bytes nobody will finish.
-			if d.abandoned(st, now) {
-				if err = d.root().Remove(e.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					return err
-				}
-				count--
-				continue
-			}
-			if st.Size() > remaining {
-				return ErrCapacity
-			}
-			remaining -= st.Size()
-		}
-		if err == io.EOF {
-			return nil
-		}
-	}
+func (d *Disk) Close() error {
+	d.tally.close()
+	return d.root().Close()
 }
 
-// MaxObjects is the custody root's object ceiling; Capacity refuses new
-// bytes at it.
-const MaxObjects = 10000
-
-// Usage reports stored bytes and objects under the same bounds Capacity
-// enforces. It reads directory metadata only, never file contents, and stops
-// counting one past MaxObjects.
-func (d *Disk) Usage() (bytes, objects int64, err error) {
-	defer d.heal(&err)
-	if err = d.CheckIdentity(); err != nil {
-		return 0, 0, err
-	}
-	f, err := d.root().Open(".")
-	if err != nil {
-		return 0, 0, err
-	}
-	defer f.Close()
-	for {
-		entries, readErr := f.ReadDir(128)
-		if readErr != nil && readErr != io.EOF {
-			return 0, 0, readErr
-		}
-		for _, e := range entries {
-			if e.Name() == StorageIdentityName {
-				continue
-			}
-			st, err := e.Info()
-			if err != nil {
-				return 0, 0, err
-			}
-			if !st.Mode().IsRegular() {
-				return 0, 0, errors.New("unexpected non-file in custody root")
-			}
-			objects++
-			bytes += st.Size()
-			if objects > MaxObjects {
-				return bytes, objects, nil
-			}
-		}
-		if readErr == io.EOF {
-			return bytes, objects, nil
-		}
-	}
-}
 func (d *Disk) sync() error { return syncRoot(d.root()) }
 func syncRoot(r *os.Root) error {
 	f, err := r.Open(".")
@@ -302,22 +207,33 @@ func (d *Disk) stage(name string, src io.Reader, size int64, digest string, reta
 	if !validName(name) || size < 0 || size == int64(^uint64(0)>>1) {
 		return errors.New("invalid custody identity or length")
 	}
-	f, err := protectedfs.CreateAt(d.root(), name)
+	// The caller checked, under the custody lock, that it fits.
+	f, err := d.create(name, size, unlimited, nil)
 	if err != nil {
 		return err
 	}
 	finished := false
+	var n int64
 	defer func() {
+		if !finished && retainInterrupted {
+			_ = d.resize(f, min(n, size), unlimited)
+		}
 		_ = f.Close()
 		if !finished && !retainInterrupted {
-			_ = d.root().Remove(name)
+			_ = d.unlink(name)
 			_ = d.sync()
 		}
 	}()
 	h := secure.NewDigest()
 	buf := make([]byte, 32*1024)
-	n, err := io.CopyBuffer(io.MultiWriter(f, h), io.LimitReader(src, size+1), buf)
+	n, err = io.CopyBuffer(io.MultiWriter(f, h), io.LimitReader(src, size), buf)
 	if err != nil {
+		return err
+	}
+	// Whatever follows is too much. It is looked at, never written.
+	if extra, err := io.ReadFull(src, buf[:1]); extra > 0 {
+		return ErrIntegrity
+	} else if err != io.EOF {
 		return err
 	}
 	if n != size || hex.EncodeToString(h.Sum(nil)) != digest {

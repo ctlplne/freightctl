@@ -30,10 +30,14 @@ func Acceptance(file *store.File) string {
 }
 
 type Service struct {
-	DB                    *store.Store
-	Disk                  *Disk
-	MaxFile, MaxStored    int64
+	DB                 *store.Store
+	Disk               *Disk
+	MaxFile, MaxStored int64
+	// ReconcileMaxBytes is how much a storage check reads to verify SHA-256;
+	// zero means 64 MiB. ReconcileTimeout ends a check that takes longer;
+	// zero means what a web request allows.
 	ReconcileMaxBytes     int64
+	ReconcileTimeout      time.Duration
 	UploadCheckpointBytes int
 	// UploadExpiry is how long a new resumable upload may stay unfinished;
 	// zero means DefaultUploadExpiry.

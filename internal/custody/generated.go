@@ -99,7 +99,9 @@ func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, g
 	if err := d.CheckIdentity(); err != nil {
 		return 0, "", err
 	}
-	f, err := protectedfs.CreateAt(d.root(), name)
+	// Its size is only known at the end, so it takes all the room it may use
+	// and gives back the rest. The caller checked that this fits.
+	f, err := d.create(name, maximum, unlimited, nil)
 	if err != nil {
 		return 0, "", err
 	}
@@ -107,7 +109,7 @@ func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, g
 	defer func() {
 		_ = f.Close()
 		if !sealed {
-			_ = d.root().Remove(name)
+			_ = d.unlink(name)
 			_ = d.sync()
 		}
 	}()
@@ -117,6 +119,9 @@ func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, g
 		return 0, "", err
 	}
 	if err = ctx.Err(); err != nil {
+		return 0, "", err
+	}
+	if err = d.resize(f, writer.count, unlimited); err != nil {
 		return 0, "", err
 	}
 	if err = d.sealObject(f, name, writer.count, hex.EncodeToString(h.Sum(nil))); err != nil {

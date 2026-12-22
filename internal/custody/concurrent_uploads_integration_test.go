@@ -241,7 +241,7 @@ func TestAnUploadIsJudgedWhenItsBytesHaveArrived(t *testing.T) {
 	}
 }
 
-// A receiver that dies leaves its reserved place behind. The next upload
+// A receiver that dies leaves its reserved place behind. The next recount
 // clears it, but never one a live receiver still holds, however quiet.
 func TestADeadReceiversPlaceIsCleared(t *testing.T) {
 	f := setup(t)
@@ -262,8 +262,11 @@ func TestADeadReceiversPlaceIsCleared(t *testing.T) {
 		_, _, err := f.service.Accept(f.ctx, f.a, "quiet", int64(len(data)), secure.Digest(data), h)
 		return err
 	})
+	if undecided, err := f.service.Disk.Recount(f.ctx); err != nil || undecided != 1 {
+		t.Fatal("undecided", undecided, err)
+	}
 	if _, err := os.Lstat(dead); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("a dead receiver's place survived the next upload:", err)
+		t.Fatal("a dead receiver's place survived the next recount:", err)
 	}
 	if _, err := os.Lstat(fresh); err != nil {
 		t.Fatal("a place written a moment ago was cleared:", err)
@@ -281,7 +284,7 @@ func TestADeadReceiversPlaceIsCleared(t *testing.T) {
 	if err = os.Chtimes(quiet, old, old); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = f.service.Accept(f.ctx, f.c, "another", 1<<20, secure.Digest(bytes.Repeat([]byte("x"), 1<<20)), bytes.NewReader(bytes.Repeat([]byte("x"), 1<<20))); err != nil {
+	if _, err = f.service.Disk.Recount(f.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err = finish(); err != nil {

@@ -188,6 +188,7 @@ shared layers, so any route may give them:
 | `metrics_configuration_invalid` | 503 | The server's metrics token setting is invalid | Operator: fix the configuration |
 | `request_limit_configuration_invalid` | 503 | The server's limit of requests at once is invalid | Operator: fix the configuration |
 | `storage_full` | 507 | The storage volume is full | Operator: free space |
+| `storage_check_too_long` | 503 | A partner's files could not all be compared in the 75 seconds a web request has | Run `freightctl reconcile`, which may take longer |
 | `database_storage_full` | 507 | PostgreSQL's data volume is full, so nothing was recorded or acknowledged | Operator: free space or add storage; retry the same request |
 | `database_unavailable` | 503 | PostgreSQL could not be reached or the connection to it dropped, so nothing after that was recorded or acknowledged | Retry once it is reachable; operator: check `/readyz` and the database |
 | `storage_quota_reached` | 507 | The partner's stored-bytes quota is reached | Delete files or raise the quota |

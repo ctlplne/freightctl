@@ -191,11 +191,7 @@ func TestUploadMismatchConcurrencyAndAbort(t *testing.T) {
 		t.Fatal("aborted upload resumed", err)
 	}
 	// Existing checkpoint bytes remain sealed for auditable recovery/retention.
-	entries, err := os.ReadDir(f.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
+	for _, entry := range payloadEntries(t, f.root) {
 		st, err := os.Stat(filepath.Join(f.root, entry.Name()))
 		if err != nil || st.Mode().Perm() != 0400 {
 			t.Fatal("checkpoint not sealed", err)
@@ -238,6 +234,13 @@ func payloadEntries(t *testing.T, path string) []os.DirEntry {
 			st, err := entry.Info()
 			if err != nil || st.Size() != 36 || st.Mode().Perm() != 0400 {
 				t.Fatal("invalid storage identity", err)
+			}
+			continue
+		}
+		if entry.Name() == custody.UsageName {
+			st, err := entry.Info()
+			if err != nil || st.Size() != 256 || st.Mode().Perm() != 0600 {
+				t.Fatal("invalid storage tally", err)
 			}
 			continue
 		}

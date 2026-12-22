@@ -11,7 +11,6 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
-	"github.com/ctlplne/freightctl/internal/custody"
 	telemetry "github.com/ctlplne/freightctl/internal/metrics"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 )
@@ -190,8 +189,8 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 			gauges = append(gauges,
 				telemetry.Gauge{Name: "freightctl_custody_stored_bytes", Help: "Bytes held in the shared custody root, staged and published.", Value: float64(stored)},
 				telemetry.Gauge{Name: "freightctl_custody_quota_bytes", Help: "Custody byte quota (--max-stored-bytes); new bytes are refused at it.", Value: float64(s.Service.MaxStored)},
-				telemetry.Gauge{Name: "freightctl_custody_objects", Help: "Objects in the custody root (counting stops one past the limit).", Value: float64(objects)},
-				telemetry.Gauge{Name: "freightctl_custody_object_limit", Help: "Custody object ceiling; new bytes are refused at it.", Value: float64(custody.MaxObjects)},
+				telemetry.Gauge{Name: "freightctl_custody_objects", Help: "Objects in the custody root.", Value: float64(objects)},
+				telemetry.Gauge{Name: "freightctl_custody_object_limit", Help: "Custody object ceiling (--max-stored-objects); new bytes are refused at it.", Value: float64(s.Service.Disk.ObjectLimit())},
 			)
 		}
 		// The filesystem under the custody root, as the operating system
