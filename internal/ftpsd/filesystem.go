@@ -265,21 +265,13 @@ func (f *filesystem) GetHandle(name string, flags int, offset int64) (ftp.FileTr
 	}
 	t := &transfer{fs: f}
 	if route != nil {
-		// The whole message stays in memory until it is verified, so only
-		// very few may arrive at once.
 		leave, err := f.driver.server.openUpload(f.scope.Tenant, f.actor)
 		if err != nil {
 			return nil, err
 		}
-		as3 := f.driver.server.as3
-		select {
-		case as3 <- struct{}{}:
-		default:
-			leave()
-			return nil, errUploadsFull
-		}
-		t.leave = func() { <-as3; leave() }
-		t.as3 = &as3Upload{view: route}
+		held := f.driver.server.as3.Hold()
+		t.leave = func() { held.Release(); leave() }
+		t.as3 = &as3Upload{view: route, held: held}
 		f.open[t] = struct{}{}
 		return t, nil
 	}
@@ -508,7 +500,8 @@ func (t *transfer) closeAS3() error {
 	t.as3.data = nil
 	defer secure.Clear(data)
 	if t.failure != nil {
-		if AS3RefusalReason(t.failure) != "" {
+		var reply storageReply
+		if AS3RefusalReason(t.failure) != "" || errors.As(t.failure, &reply) {
 			return t.failure
 		}
 		return errSession

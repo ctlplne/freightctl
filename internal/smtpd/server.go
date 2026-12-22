@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -36,9 +37,9 @@ type Server struct {
 	log       *slog.Logger
 	routes    map[string]string
 	as1       map[string]*AS1Route
-	sessions  chan struct{}
+	door      *admission.Door // sessions; a quarter at most from one address
 	refusing  chan struct{}
-	receiving chan struct{}
+	memory    *admission.Memory // what messages hold between them, as they arrive
 	reconcile Reconciler
 }
 
@@ -55,7 +56,7 @@ func New(cfg *Config, service *custody.Service, log *slog.Logger) (*Server, erro
 		return nil, ErrConfiguration
 	}
 	s := &Server{cfg: cfg, custody: service, log: log, routes: map[string]string{}, as1: map[string]*AS1Route{},
-		sessions: make(chan struct{}, cfg.MaxSessions), refusing: make(chan struct{}, 64), receiving: make(chan struct{}, cfg.MaxReceiving)}
+		door: admission.NewDoor(cfg.MaxSessions), refusing: make(chan struct{}, 64), memory: admission.NewMemory(int64(cfg.MaxReceiving) * cfg.MaxMessageBytes)}
 	for _, r := range cfg.Routes {
 		s.routes[r.Name] = r.Directory
 		if r.AS1 != nil {
@@ -94,7 +95,8 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			}
 			return err
 		}
-		if !take(s.sessions) {
+		leave, _ := s.door.Enter(s.door.Peer(c.RemoteAddr().String()))
+		if leave == nil {
 			s.log.Warn("mail drop at capacity", "event", "mail_capacity")
 			if !take(s.refusing) {
 				c.Close()
@@ -113,7 +115,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer func() { <-s.sessions }()
+			defer leave()
 			sess := &session{s: s, c: c, r: bufio.NewReaderSize(c, 4096), w: bufio.NewWriter(c), id: secure.NewID()}
 			stop := context.AfterFunc(ctx, func() { c.SetDeadline(time.Now()) })
 			defer stop()
@@ -443,18 +445,15 @@ func (ss *session) data(ctx context.Context, arg string) error {
 	if ss.route == "" && len(ss.secureTo) == 0 {
 		return ss.reply(503, "5.5.1", "RCPT first")
 	}
-	if !take(ss.s.receiving) {
-		ss.s.log.Warn("mail drop receive slots full", "event", "mail_capacity", "session", ss.id)
-		return ss.reply(451, "4.3.2", "mail drop busy, try again later")
-	}
-	defer func() { <-ss.s.receiving }()
+	held := ss.s.memory.Hold()
+	defer held.Release()
 	route, secureTo := ss.route, ss.secureTo
 	ss.mail, ss.route, ss.secureTo = false, "", nil
 	if err := ss.reply(354, "", "end data with <CRLF>.<CRLF>"); err != nil {
 		return err
 	}
 	ss.c.SetReadDeadline(time.Now().Add(time.Duration(ss.s.cfg.DataTimeoutSeconds) * time.Second))
-	raw, verdict, err := readData(ss.r, ss.s.cfg.MaxMessageBytes)
+	raw, verdict, err := readData(ss.r, ss.s.cfg.MaxMessageBytes, held.Take)
 	if err != nil {
 		if errors.Is(err, errDrain) {
 			ss.reply(552, "5.3.4", "message exceeds the mail drop size limit")
@@ -462,6 +461,10 @@ func (ss *session) data(ctx context.Context, arg string) error {
 		return err
 	}
 	defer secure.Clear(raw)
+	if verdict == errMemoryFull {
+		ss.s.log.Warn("mail drop memory full", "event", "mail_capacity", "session", ss.id)
+		return ss.refused(verdict)
+	}
 	if verdict == nil && len(secureTo) > 0 {
 		var m *message
 		if m, verdict = parseMessage(raw, ss.s.cfg.MaxAttachments, ss.s.custody.MaxFile); verdict == nil {

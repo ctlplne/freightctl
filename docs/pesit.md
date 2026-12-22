@@ -59,6 +59,12 @@ may also have an `"outbox"` folder: see [Serve reads](#serve-reads). The
 checkpoint interval and window are the largest accepted: a partner asking
 for smaller values gets them.
 
+`"max_concurrent"` (1 to 1024, default 32) is how many calls there may be at
+once. One address may have a quarter of them, and at least four; one more is
+closed at once and may call again. A caller has 20 seconds to give its
+identifier and password; a partner that has done so may take its time. So
+callers who connect and say nothing never keep the partners out.
+
 ```sh
 freightctl serve-pesit --tenant "$tenant_id" --partner "$partner_id" \
   --dsn-file .private/pg-runtime.dsn --token-file .private/pesit-writer.token \

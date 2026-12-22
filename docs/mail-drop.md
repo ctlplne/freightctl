@@ -48,7 +48,7 @@ sh scripts/go.sh run ./cmd/freightctl serve-smtps \
   "max_message_bytes": 10485760,
   "max_attachments": 16,
   "max_sessions": 32,
-  "max_receiving": 2,
+  "max_receiving": 8,
   "command_timeout_seconds": 60,
   "data_timeout_seconds": 300
 }
@@ -127,7 +127,7 @@ folder.
 | `550 5.6.0` | No Message-ID, no attachment, malformed MIME, bare CR/LF, line over 1000 octets, unsupported encoding | Fix the message |
 | `554 5.6.0` | Message-ID already used with different content | Use a new Message-ID |
 | `550 5.7.1` | Credential lost write between sign-in and storage | Restore permission |
-| `451 4.3.2` / `421 4.3.2` | Receive slots or sessions full | Retry with backoff |
+| `451 4.3.2` / `421 4.3.2` | Message memory or sessions full | Retry with backoff |
 | `452 4.3.1` | Custody quota or namespace budget reached | Retry after capacity is added |
 | `451 4.3.5` | Route folder missing | Operator creates the folder |
 | `451 4.3.0` | Durable acceptance unavailable | Retry |
@@ -144,9 +144,13 @@ as commands.
 
 Sessions, messages being received, message size, line length (1000 octets),
 MIME parts (128), nesting depth (4), attachments and timeouts are all bounded.
-A message is held in memory while it is stored, so peak memory is about
-`max_receiving x max_message_bytes`. A client that keeps sending past twice the
-size limit is disconnected.
+A message is held in memory until it is stored, but only the part of it that
+has arrived. All messages together may hold `max_receiving x
+max_message_bytes`: that many of the largest, or many more small or slow ones,
+so a sender that stops half way keeps nobody waiting. When there is no memory
+left, a message is answered `451` and may be sent again. One address may have a
+quarter of `max_sessions` open, and at least four. A client that keeps sending
+past twice the size limit is disconnected.
 
 Logs are JSON lines on stderr: `mail_accepted` (route, batch, counts, bytes,
 replays), `mail_refused` (reason), `mail_auth_failed`, `mail_capacity` and

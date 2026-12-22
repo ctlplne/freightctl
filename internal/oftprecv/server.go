@@ -31,6 +31,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/oftp"
@@ -119,11 +120,14 @@ type Server struct {
 	authority int64
 	cfg       Config
 	partners  []Partner
-	slots     chan struct{}
+	door      *admission.Door // calls at once; a quarter at most from one address
 	now       func() time.Time
 	// Timeout bounds each wait for the partner (RFC 5024 suggests minutes
 	// for the inactivity timer; the default is two).
 	Timeout time.Duration
+	// SignIn is how long a caller may take to say who it is and give its
+	// password, so that a silent one does not keep a place for minutes.
+	SignIn time.Duration
 }
 
 var (
@@ -134,7 +138,7 @@ var (
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Server, error) {
 	if cfg.Schema != 1 || !codePattern.MatchString(cfg.StationCode) || !pinPattern.MatchString(cfg.EERPPin) ||
 		cfg.BufferSize != 0 && (cfg.BufferSize < oftp.MinExchangeBuffer || cfg.BufferSize > oftp.MaxExchangeBuffer) ||
-		cfg.Credit < 0 || cfg.Credit > 999 || cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 ||
+		cfg.Credit < 0 || cfg.Credit > 999 || cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 1024 ||
 		service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 || len(cfg.Partners) > MaxPartners ||
 		len(cfg.Partners) > 0 && (cfg.PartnerCode != "" || cfg.PartnerPassword != "" || cfg.Directory != "" || cfg.PartnerSigningCert != "" ||
 			cfg.PartnerSigningPin != "" || cfg.SecureAuthentication || len(cfg.RoutedOriginators) > 0) {
@@ -211,16 +215,17 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	if cfg.Credit == 0 {
 		cfg.Credit = 64
 	}
-	slots := cfg.MaxConcurrent
-	if slots == 0 {
-		slots = 2
+	places := cfg.MaxConcurrent
+	if places == 0 {
+		places = 32
 	}
 	return &Server{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, partners: cfg.partners(),
-		slots: make(chan struct{}, slots), now: time.Now, Timeout: 2 * time.Minute}, nil
+		door: admission.NewDoor(places), now: time.Now, Timeout: 2 * time.Minute, SignIn: 20 * time.Second}, nil
 }
 
-// Serve accepts sessions until ctx ends. A session beyond the concurrency
-// limit is closed at once, before the greeting, so the partner retries.
+// Serve accepts sessions until ctx ends. A session beyond max_concurrent, or
+// beyond its address's quarter of it, is closed at once, before the greeting,
+// so the partner retries.
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { listener.Close() })
 	defer stop()
@@ -236,14 +241,13 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 			}
 			return err
 		}
-		select {
-		case s.slots <- struct{}{}:
-		default:
+		leave, _ := s.door.Enter(s.door.Peer(conn.RemoteAddr().String()))
+		if leave == nil {
 			conn.Close()
 			continue
 		}
 		go func() {
-			defer func() { <-s.slots }()
+			defer leave()
 			defer conn.Close()
 			if err := s.Session(ctx, conn); err != nil {
 				log.Printf("OFTP2 session from %s ended: %v", conn.RemoteAddr(), err)
@@ -277,6 +281,8 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 		}
 	}()
 	var lookupErr error
+	signedIn := admission.SignIn(conn, s.SignIn)
+	defer signedIn()
 	cfg.Partners = func(code string) (*oftp.ResponderPartner, bool) {
 		for i := range s.partners {
 			p := &s.partners[i]
@@ -284,7 +290,13 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 				continue
 			}
 			rp := &oftp.ResponderPartner{
-				Password: func(offered []byte) bool { return secure.EqualDigest(secure.Digest(offered), p.Password) },
+				Password: func(offered []byte) bool {
+					ok := secure.EqualDigest(secure.Digest(offered), p.Password)
+					if ok {
+						signedIn()
+					}
+					return ok
+				},
 				Receiver: &receiver{s: s, p: p},
 			}
 			if p.SecureAuthentication {

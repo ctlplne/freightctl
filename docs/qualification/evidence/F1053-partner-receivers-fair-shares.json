@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "F1053",
+  "observed_at": "2026-12-22",
+  "base_candidate": "b26b0c3a",
+  "qualification_claim": false,
+  "scope": "GOAL section 10 (fairness, admission control; a busy partner must not exhaust unrelated transfers) and D220: the AS2, AS3, AS4, OFTP2, PeSIT and mail receivers took two calls or messages at a time in all, and a slow or silent one kept its place for minutes.",
+  "first_failures": [
+    "Two callers that connected to the OFTP2 or PeSIT listener and said nothing closed it to every other partner, up to 32 of them, for two minutes at a time, since a silent caller had that long before anyone asked who it was.",
+    "Two AS2 or AS4 messages that stopped half way, two slow AS3 uploads or two slow mails did the same to those receivers. F1026 had recorded it for AS2 and its test required it; the test now requires the opposite.",
+    "The first versions of two break checks proved nothing: the mail journey builds the real server from the tree, where the break was not visible, and a cruder break failed too early. Both were corrected."
+  ],
+  "contract": "32 calls or messages at once by default for AS2, AS4, OFTP2, PeSIT and mail sessions (max_concurrent for AS4, OFTP2 and PeSIT, now 1 to 1024), a quarter at most from one address and never less than four. OFTP2 and PeSIT callers have 20 seconds to prove who they are; partners that have may take their time. Messages that can only be checked whole (AS2, AS3, encrypted AS4, mail) hold only the memory their arrived bytes need, from a fixed budget: eight of the largest for AS2, AS3 and mail, 256 MiB for encrypted AS4. One that does not fit is told to come back: AS2 and AS4 503 with Retry-After, AS3 450, mail 451. AS2 checks two messages at a time and lets others wait up to 30 seconds.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64); Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; stock OpenSSL 3, curl 8.23.0, Python smtplib and Brave as peers. No inference.",
+    "as2": "TestNativeAS2InboundCustody with OpenSSL-made messages: beside three senders that stopped after one byte an ordinary message gets its receipt; with an address's share of eight there, one more gets an unsigned 503, and service returns when they leave.",
+    "as4": "TestSlowAS4SendersTakeOnlyTheirShare: four messages stop half way, one more from their address gets 503, three from another address get verified receipts, and the four are stored exactly once they go on.",
+    "oftp2_pesit": "TestSilentOFTP2CallersTakeOnlyTheirShare and TestSilentPeSITCallersTakeOnlyTheirShare: an address's share of silent callers, one more is refused, three partners from another address deliver, the silent ones are gone after the time to sign in, and OFTP2 partners that paused for longer than that after signing in still deliver.",
+    "mail": "The stock-client mail journey, now with two senders that stop half way: a third message is accepted at once and the two are accepted when they go on.",
+    "neighbours": "The AS1 to AS4 journeys with stock OpenSSL and curl, the AS2 replay from a browser, and the OFTP2, PeSIT, mail and FTPS suites pass. In two runs one step of the AS2 sending journeys failed because OpenSSL ended without the server's answer; it then passed in seven runs, on the previous code too. The likely step is a deliberately oversized receipt, refused before it is read, on a busy machine; that is inferred, not proven, and the test now prints what OpenSSL said.",
+    "red": "Fourteen break checks, none editing the shared tree: receivers without shares, memory not counted or not given back, silent callers kept, signed-in partners cut off, any number of AS2 checks at once, and the old rule of two for AS2 and mail.",
+    "logs": {
+      "suites": {
+        "sha256": "c07ed145732a21eb1cd470b0036eac21ae8071adc552c0743d04e71767bcf7bd",
+        "bytes": 25914
+      },
+      "reds": {
+        "sha256": "8163e6660af7606821035884673d5da5794fb2d747fce0f1f16633f616681837",
+        "bytes": 1699
+      }
+    }
+  },
+  "limits": "Behind a gateway or proxy all callers share one address, so max_concurrent should be raised there; mail sessions and AS2 keep their fixed or configured totals. A partner is not limited by its identity, only by its address. Runs against the stock partner servers (Holodeck, Mendelson, Waarp, Postfix, Exim) need their containers and are owed by CI."
+}

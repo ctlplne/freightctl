@@ -14,57 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission/admissiontest"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/sftpd"
 	"github.com/ctlplne/freightctl/internal/store"
 )
-
-// twoAddresses is one server reached at two addresses.
-type twoAddresses struct {
-	net.Listener
-	second net.Listener
-	conns  chan net.Conn
-}
-
-func listenAtTwoAddresses(t *testing.T) *twoAddresses {
-	t.Helper()
-	first, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := net.Listen("tcp", "[::1]:0")
-	if err != nil {
-		t.Fatal("this journey needs the IPv6 loopback address too:", err)
-	}
-	l := &twoAddresses{Listener: first, second: second, conns: make(chan net.Conn)}
-	for _, one := range []net.Listener{first, second} {
-		go func() {
-			for {
-				c, err := one.Accept()
-				if err != nil {
-					return
-				}
-				l.conns <- c
-			}
-		}()
-	}
-	return l
-}
-func (l *twoAddresses) Accept() (net.Conn, error) {
-	c, ok := <-l.conns
-	if !ok {
-		return nil, net.ErrClosed
-	}
-	return c, nil
-}
-func (l *twoAddresses) Close() error {
-	l.second.Close()
-	err := l.Listener.Close()
-	defer func() { _ = recover() }() // closed twice at most, by the server and the test
-	close(l.conns)
-	return err
-}
 
 // arrivals says how many of a partner's files are on their way.
 func arrivals(t *testing.T, service *custody.Service, scope store.Scope) int {
@@ -106,7 +61,7 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := listenAtTwoAddresses(t)
+	listener := admissiontest.Listen(t)
 	ctx, stop := context.WithCancel(t.Context())
 	served := make(chan error, 1)
 	go func() {
@@ -115,7 +70,7 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 	t.Cleanup(func() { stop(); listener.Close(); <-served })
 	port := func(l net.Listener) string { _, p, _ := net.SplitHostPort(l.Addr().String()); return p }
 	known := filepath.Join(dir, "known_hosts")
-	if err = os.WriteFile(known, []byte("[127.0.0.1]:"+port(listener.Listener)+" "+string(hostWire)+"[::1]:"+port(listener.second)+" "+string(hostWire)), 0o600); err != nil {
+	if err = os.WriteFile(known, []byte("[127.0.0.1]:"+port(listener.First)+" "+string(hostWire)+"[::1]:"+port(listener.Second)+" "+string(hostWire)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -189,7 +144,7 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 			"-oIdentitiesOnly=yes", "-oIdentityAgent=none", "-oProxyCommand=none", "-oConnectTimeout=10", "-i", p.key}, extra...)
 		return exec.CommandContext(ctx, "sftp", append(args, p.name+"@"+host)...)
 	}
-	here := port(listener.Listener)
+	here := port(listener.First)
 	mustPut := func(who string, p person, host, port string) {
 		t.Helper()
 		if out, err := put(p, host, port, small).CombinedOutput(); err != nil {
@@ -230,7 +185,7 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 	// Strangers at one address: they connect and say nothing.
 	var silent []net.Conn
 	for range 32 / 4 {
-		c, err := net.Dial("tcp", listener.Listener.Addr().String())
+		c, err := net.Dial("tcp", listener.First.Addr().String())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -241,7 +196,7 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 	if out, err := put(other, "127.0.0.1", here, small).CombinedOutput(); err == nil {
 		t.Fatalf("an address got more than its share of connections: %s", out)
 	}
-	mustPut("a client at another address", other, "[::1]", port(listener.second))
+	mustPut("a client at another address", other, "[::1]", port(listener.Second))
 	// They are gone after the time a sign-in may take.
 	_ = silent[0].SetReadDeadline(time.Now().Add(15 * time.Second))
 	if _, err := silent[0].Read(make([]byte, 64)); err == nil {

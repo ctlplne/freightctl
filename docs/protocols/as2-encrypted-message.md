@@ -505,8 +505,11 @@ placement. The listener accepts the selected bounded envelope format
 with a single signed binary MIME payload, a valid Date and Message-ID,
 and a synchronous signed SHA-256 MDN request. It verifies the inner sender
 signature before reading the payload for acceptance. CBC padding alone cannot
-prove who sent a message. There are two active
-requests per listener and the configured file and storage limits apply.
+prove who sent a message. Up to 32 messages may be on their way at once, a
+quarter of them from one address; each holds only the memory of the bytes
+that have arrived, and two at a time are checked and stored. So a sender
+that is slow or stops half way keeps nobody else waiting. One more than fits
+gets `503` with `Retry-After`. The configured file and storage limits apply.
 The route fixes the filename to `as2-in-<message-binding-hash>.bin` and sets
 mode 0600. The peer cannot select a path.
 

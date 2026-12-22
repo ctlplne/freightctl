@@ -223,14 +223,14 @@ func TestAS4ReceiveCustodyDuplicatesAndRefusals(t *testing.T) {
 	cfg.SenderCert, cfg.SenderPin = partner.certPath, partner.pin
 	var err error
 	for name, bad := range map[string]func(*as4recv.Config){
-		"same pins":        func(c *as4recv.Config) { c.ReceiptPin = c.SenderPin },
-		"same party":       func(c *as4recv.Config) { c.To.ID = c.From.ID },
-		"relative key":     func(c *as4recv.Config) { c.ReceiptKey = "receipt.p8" },
-		"key is cert":      func(c *as4recv.Config) { c.ReceiptKey = c.ReceiptCert },
-		"control path":     func(c *as4recv.Config) { c.Directory = "/.freightctl" },
-		"blank action":     func(c *as4recv.Config) { c.Action = "" },
-		"upper-case pin":   func(c *as4recv.Config) { c.SenderPin = strings.ToUpper(c.SenderPin) },
-		"too many workers": func(c *as4recv.Config) { c.MaxConcurrent = 9 },
+		"same pins":                 func(c *as4recv.Config) { c.ReceiptPin = c.SenderPin },
+		"same party":                func(c *as4recv.Config) { c.To.ID = c.From.ID },
+		"relative key":              func(c *as4recv.Config) { c.ReceiptKey = "receipt.p8" },
+		"key is cert":               func(c *as4recv.Config) { c.ReceiptKey = c.ReceiptCert },
+		"control path":              func(c *as4recv.Config) { c.Directory = "/.freightctl" },
+		"blank action":              func(c *as4recv.Config) { c.Action = "" },
+		"upper-case pin":            func(c *as4recv.Config) { c.SenderPin = strings.ToUpper(c.SenderPin) },
+		"too many messages at once": func(c *as4recv.Config) { c.MaxConcurrent = 1025 },
 	} {
 		c := cfg
 		bad(&c)

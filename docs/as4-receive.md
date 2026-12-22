@@ -123,7 +123,7 @@ lock key travels in a small envelope only freightctl can open.
 | Seal does not verify, wrong signer, out-of-profile message, attachment digest differs | HTTP 200, ebMS error `EBMS:0101` without `RefToMessageId` | Records a failure |
 | Wrong parties, agreement, service or action | HTTP 200, ebMS error `EBMS:0010` | Records a failure |
 | A used message id with different content or a different agreement, or a different file already at the message's path | HTTP 200, ebMS error `EBMS:0004` | Records a failure |
-| Database, storage, signing key or authority temporarily unavailable, or all receive slots busy | HTTP 503 with `Retry-After`, nothing committed | Resends later (reception awareness) |
+| Database, storage, signing key or authority temporarily unavailable, or as many messages on their way as allowed | HTTP 503 with `Retry-After`, nothing committed | Resends later (reception awareness) |
 
 An error for a message whose seal failed does not name that message:
 freightctl never echoes an identifier it could not authenticate. Errors are
@@ -195,7 +195,7 @@ never key material.
   "payload_decryption_certificate_reference": "/etc/freightctl/as4-decrypt.der",
   "payload_decryption_key_reference": "/etc/freightctl/as4-decrypt.p8",
   "payload_decryption_certificate_sha256": "<sha256 of that certificate file>",
-  "max_concurrent": 2
+  "max_concurrent": 32
 }
 ```
 
@@ -221,8 +221,12 @@ never key material.
   claiming a sender no agreement has is `EBMS:0101`; a verified message
   outside its agreement is `EBMS:0010`. Routes and folders differ between
   agreements.
-- `max_concurrent` (1 to 8, default 2) bounds messages processed at once;
-  more get a 503.
+- `max_concurrent` (1 to 1024, default 32) is how many messages may be on
+  their way at once. One address may have a quarter of them, and at least
+  four, so a slow or silent sender never shuts the other partners out; more
+  get a 503 with `Retry-After`. A payload goes straight to the disk. Only an
+  encrypted one is held in memory, and only the part that has arrived;
+  together such messages may hold 256 MiB, and one more is told to come back.
 
 Run the listener with a root-scoped account that has `write`:
 

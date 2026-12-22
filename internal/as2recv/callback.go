@@ -3,7 +3,6 @@ package as2recv
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"time"
 
@@ -17,14 +16,14 @@ type CallbackHandler struct {
 	delivery *delivery.Service
 	scope    store.Scope
 	target   delivery.AS2CallbackTarget
-	slots    chan struct{}
+	arrivals
 }
 
 func NewCallback(ctx context.Context, service *delivery.Service, scope store.Scope, target delivery.AS2CallbackTarget) (*CallbackHandler, error) {
 	if err := service.CheckAS2CallbackTarget(ctx, scope, target); err != nil {
 		return nil, err
 	}
-	return &CallbackHandler{delivery: service, scope: scope, target: target, slots: make(chan struct{}, 2)}, nil
+	return &CallbackHandler{delivery: service, scope: scope, target: target, arrivals: newArrivals(maxMessages * as2.MaxSignedMDN)}, nil
 }
 
 func (h *CallbackHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -47,26 +46,12 @@ func (h *CallbackHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "AS2 receipt exceeds its limit", http.StatusRequestEntityTooLarge)
 		return
 	}
-	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
-	default:
-		http.Error(w, "AS2 receipt endpoint busy", http.StatusServiceUnavailable)
-		return
-	}
-	body := http.MaxBytesReader(w, r.Body, as2.MaxSignedMDN)
-	defer body.Close()
-	wire, err := io.ReadAll(body)
-	defer secure.Clear(wire)
+	wire, done, err := h.receive(w, r, as2.MaxSignedMDN)
 	if err != nil {
-		var limit *http.MaxBytesError
-		if errors.As(err, &limit) {
-			http.Error(w, "AS2 receipt exceeds its limit", http.StatusRequestEntityTooLarge)
-		} else {
-			http.Error(w, "incomplete AS2 receipt", http.StatusBadRequest)
-		}
+		refuseBody(w, err, "AS2 receipt endpoint busy", "AS2 receipt exceeds its limit", "incomplete AS2 receipt")
 		return
 	}
+	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	err = h.delivery.AcceptAS2Callback(ctx, h.scope, h.target, headers, wire)

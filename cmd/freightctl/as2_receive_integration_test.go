@@ -248,31 +248,42 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	if err != nil || !bytes.Equal(exact, payload) {
 		t.Fatal("ordinary custody returned bytes other than the signed payload", err)
 	}
-	// Two slow TLS senders can occupy the bounded receive slots without
-	// completing a body. A third sender must get an immediate, unsigned busy
-	// response; closing the slow connections must restore ordinary service.
+	// Slow TLS senders that stop after one byte take only their address's
+	// share of the receiver. With three of them there, more than it works on
+	// at once, an ordinary message is answered with its receipt. Only a
+	// sender beyond the share gets an immediate, unsigned busy response;
+	// when the slow ones leave, service is restored.
 	var slow []net.Conn
-	for range 2 {
-		conn, err := secure.NativeProofDialTLS(ctx, server, path("server.pem"))
-		if err != nil {
-			t.Fatal("slow sender could not authenticate the AS2 listener", err)
-		}
-		t.Cleanup(func() { conn.Close() })
-		slow = append(slow, conn)
-		request := new(bytes.Buffer)
-		fmt.Fprintf(request, "POST /as2 HTTP/1.1\r\nHost: %s\r\n", server)
-		if err := headersFor("<slow@stock.example>", len(envelope)).Write(request); err != nil {
-			t.Fatal(err)
-		}
-		request.WriteString("\r\n")
-		request.WriteByte(envelope[0])
-		if err := conn.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.Copy(conn, request); err != nil {
-			t.Fatal("slow sender could not write its incomplete request", err)
+	stopHalfWay := func(n int) {
+		t.Helper()
+		for range n {
+			conn, err := secure.NativeProofDialTLS(ctx, server, path("server.pem"))
+			if err != nil {
+				t.Fatal("slow sender could not authenticate the AS2 listener", err)
+			}
+			t.Cleanup(func() { conn.Close() })
+			slow = append(slow, conn)
+			request := new(bytes.Buffer)
+			fmt.Fprintf(request, "POST /as2 HTTP/1.1\r\nHost: %s\r\n", server)
+			if err := headersFor("<slow@stock.example>", len(envelope)).Write(request); err != nil {
+				t.Fatal(err)
+			}
+			request.WriteString("\r\n")
+			request.WriteByte(envelope[0])
+			if err := conn.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.Copy(conn, request); err != nil {
+				t.Fatal("slow sender could not write its incomplete request", err)
+			}
 		}
 	}
+	stopHalfWay(3)
+	time.Sleep(300 * time.Millisecond)
+	if beside, besideBody := send(id, envelope, nil); beside.StatusCode != http.StatusOK || !bytes.Equal(besideBody, firstBody) {
+		t.Fatal("an ordinary message had to wait for slow senders:", beside.StatusCode)
+	}
+	stopHalfWay(32/4 - 3)
 	busy := false
 	probeCtx, finishProbe := context.WithTimeout(ctx, 3*time.Second)
 	defer finishProbe()
@@ -291,7 +302,7 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 		}
 	}
 	if !busy || lookup("<busy-probe@stock.example>") != nil {
-		t.Fatal("two slow senders did not bound admission without creating an inbound receipt")
+		t.Fatal("slow senders did not bound their address's share without creating an inbound receipt")
 	}
 	t.Logf("stock TLS client saw AS2 busy after %d probe(s) in %s", probes, time.Since(probeStart))
 	for _, conn := range slow {
@@ -564,7 +575,12 @@ func as2OpenSSLTLS(ctx context.Context, address, ca, path string, headers http.H
 	c.Stdin = request
 	raw, err := c.Output()
 	if err != nil {
-		return nil, nil, fmt.Errorf("stock TLS client did not complete the request: %w", err)
+		var said []byte
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			said = exit.Stderr[max(0, len(exit.Stderr)-600):]
+		}
+		return nil, nil, fmt.Errorf("stock TLS client did not complete the request: %w; it had read %d bytes and said %q", err, len(raw), said)
 	}
 	response, err := http.ReadResponse(bufio.NewReader(bytes.NewReader(raw)), &http.Request{Method: http.MethodPost})
 	if err != nil {

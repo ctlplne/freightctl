@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1053](docs/qualification/evidence/F1053-partner-receivers-fair-shares.json)
+does the same for the AS2, AS3, AS4, OFTP2, PeSIT and mail receivers (D220),
+which two silent callers could close to all partners. Callers prove who they
+are within 20 seconds, and a message holds only the memory of what arrived.
+
 [F1052](docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json)
 shares SFTP and FTPS out between addresses, accounts and tenants (D219). Two
 slow uploads of one account used to make everybody else's fail, and sixteen

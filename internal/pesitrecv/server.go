@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/pesit"
@@ -87,10 +88,13 @@ type Server struct {
 	actor     string
 	authority int64
 	cfg       Config
-	slots     chan struct{}
+	door      *admission.Door // calls at once; a quarter at most from one address
 	// Timeout bounds each wait inside a transfer; Idle the wait between
 	// transfers.
 	Timeout, Idle time.Duration
+	// SignIn is how long a caller may take to say who it is and give its
+	// password, so that a silent one does not keep a place for minutes.
+	SignIn time.Duration
 }
 
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Server, error) {
@@ -102,7 +106,7 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	}
 	if cfg.Schema != 1 || !idPattern.MatchString(cfg.ServerID) || len(cfg.Partners) < 1 || len(cfg.Partners) > MaxPartners ||
 		cfg.SyncIntervalKB < 4 || cfg.SyncIntervalKB > 65534 || cfg.SyncWindow < 1 || cfg.SyncWindow > 16 ||
-		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 || service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
+		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 1024 || service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 {
 		return nil, ErrConfiguration
 	}
 	ids, folders := map[string]bool{}, map[string]bool{}
@@ -145,16 +149,17 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 			log.Printf("PeSIT receive removed %d abandoned restart partials", n)
 		}
 	}
-	slots := cfg.MaxConcurrent
-	if slots == 0 {
-		slots = 2
+	places := cfg.MaxConcurrent
+	if places == 0 {
+		places = 32
 	}
 	return &Server{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
-		slots: make(chan struct{}, slots), Timeout: 2 * time.Minute, Idle: 5 * time.Minute}, nil
+		door: admission.NewDoor(places), Timeout: 2 * time.Minute, Idle: 5 * time.Minute, SignIn: 20 * time.Second}, nil
 }
 
-// Serve accepts connections until ctx ends. A connection beyond the
-// concurrency limit is closed at once, so the partner retries later.
+// Serve accepts connections until ctx ends. A connection beyond
+// max_concurrent, or beyond its address's quarter of it, is closed at once,
+// so the partner retries later.
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { listener.Close() })
 	defer stop()
@@ -170,14 +175,13 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 			}
 			return err
 		}
-		select {
-		case s.slots <- struct{}{}:
-		default:
+		leave, _ := s.door.Enter(s.door.Peer(conn.RemoteAddr().String()))
+		if leave == nil {
 			conn.Close()
 			continue
 		}
 		go func() {
-			defer func() { <-s.slots }()
+			defer leave()
 			defer conn.Close()
 			if err := s.Session(ctx, conn); err != nil {
 				log.Printf("PeSIT connection from %s ended: %v", conn.RemoteAddr(), err)
@@ -188,6 +192,8 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 
 // Session runs one server connection.
 func (s *Server) Session(ctx context.Context, conn net.Conn) error {
+	signedIn := admission.SignIn(conn, s.SignIn)
+	defer signedIn()
 	cfg := pesit.ResponderConfig{
 		ServerID: s.cfg.ServerID, MaxEntity: pesit.MaxFPDU, SyncIntervalKB: s.cfg.SyncIntervalKB, SyncWindow: s.cfg.SyncWindow,
 		Timeout: s.Timeout, Idle: s.Idle, MaxArticles: uint64(s.custody.MaxFile), Restart: s.cfg.Restart,
@@ -197,7 +203,11 @@ func (s *Server) Session(ctx context.Context, conn net.Conn) error {
 				if p.RequesterID == requester {
 					rp := &pesit.ResponderPartner{
 						Password: func(offered []byte) bool {
-							return len(offered) >= 1 && secure.EqualDigest(secure.Digest(offered), p.Password)
+							ok := len(offered) >= 1 && secure.EqualDigest(secure.Digest(offered), p.Password)
+							if ok {
+								signedIn()
+							}
+							return ok
 						},
 						Receiver: &receiver{s: s, p: p},
 					}

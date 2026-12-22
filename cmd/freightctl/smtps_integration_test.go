@@ -77,6 +77,30 @@ elif mode == "capacity":
         greetings.append(c.makefile("rb").readline().decode().rstrip("\r\n"))
         held.append(c)
     out(greetings)
+elif mode == "slow":
+    # Two messages whose senders stop half way until they are told to go on.
+    rcpt, path = sys.argv[6], sys.argv[7]
+    body = open(path, "rb").read()
+    senders = []
+    for i in range(2):
+        s = smtplib.SMTP_SSL(host, port, context=ctx, timeout=60)
+        s.ehlo("slow%d.partner.example" % i)
+        s.login(user, token)
+        s.mail("sender@partner.example")
+        s.rcpt(rcpt)
+        s.putcmd("data")
+        s.getreply()
+        mine = body.replace(b"slow-message", b"slow-message-%d" % i)
+        s.sock.sendall(mine[:len(mine) // 2])
+        senders.append((s, mine))
+    print("half way", flush=True)
+    sys.stdin.readline()
+    replies = []
+    for s, mine in senders:
+        s.sock.sendall(mine[len(mine) // 2:] + b".\r\n")
+        replies.append(s.getreply()[0])
+        s.quit()
+    out(replies)
 elif mode == "plain":
     c = socket.create_connection((host, port), timeout=10)
     c.sendall(b"EHLO plain.example\r\n")
@@ -414,6 +438,45 @@ func TestSMTPSMailDropAcceptsStockClientsIntoCustody(t *testing.T) {
 	}
 	if err := json.Unmarshal(pythonRun(nil, "plain", host, port, cert, user), &plain); err != nil || plain.Greeting {
 		t.Fatalf("plaintext client: %+v %v", plain, err)
+	}
+
+	// 6b. Two senders stop half way through their messages. A message holds
+	// only the memory its bytes need so far, so a third is accepted at once,
+	// and the two are accepted too when they go on.
+	slowMail := filepath.Join(dir, "slow.eml")
+	if err := os.WriteFile(slowMail, buildMail("<slow-message@partner.example>", attachmentPart("slow.csv", "text/csv", bytes.Repeat([]byte("1,2,3\n"), 2000))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	slow := exec.CommandContext(ctx, python, "-I", script, "slow", host, port, cert, user, "invoices@files.example.net", slowMail)
+	goOn, err := slow.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	said, err := slow.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = slow.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = goOn.Write(append(append([]byte{}, token.Bytes...), '\n')); err != nil {
+		t.Fatal(err)
+	}
+	slowSays := bufio.NewScanner(said)
+	if !slowSays.Scan() || slowSays.Text() != "half way" {
+		t.Fatal("the slow senders did not get half way:", slowSays.Text())
+	}
+	if code, reply := pythonSend("invoices@files.example.net", buildMail("<beside-slow@partner.example>", attachmentPart("beside.csv", "text/csv", []byte("4,5,6\n")))); code != 250 {
+		t.Fatalf("a message beside two slow ones: %d %s", code, reply)
+	}
+	if _, err = goOn.Write([]byte("go on\n")); err != nil {
+		t.Fatal(err)
+	}
+	if !slowSays.Scan() || slowSays.Text() != "[250, 250]" {
+		t.Fatal("the slow messages, once complete:", slowSays.Text())
+	}
+	if err = slow.Wait(); err != nil {
+		t.Fatal(err)
 	}
 
 	// 7. Capacity: with three sessions open the fourth is told 421.

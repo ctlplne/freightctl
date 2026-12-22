@@ -664,7 +664,8 @@
         "docs/qualification/evidence/F588-as2-stock-mendelson-sender.json",
         "docs/qualification/evidence/F589-as2-stock-mendelson-async-mdn.json",
         "docs/qualification/evidence/F590-as2-stock-negative-async-mdn.json",
-        "docs/qualification/evidence/F592-as2-stock-exact-sync-retry.json"
+        "docs/qualification/evidence/F592-as2-stock-exact-sync-retry.json",
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -794,7 +795,8 @@
       "acceptance_journey": "J02",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F693-as3-receive.json"
+        "docs/qualification/evidence/F693-as3-receive.json",
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -896,7 +898,8 @@
         "docs/qualification/evidence/F754-as4-receive-several-agreements.json",
         "docs/qualification/evidence/F756-as4-pull-encrypted.json",
         "docs/qualification/evidence/F761-as4-pull-username-token.json",
-        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json"
+        "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json",
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -992,7 +995,8 @@
         "docs/qualification/evidence/F762-pesit-receive-stock-waarp.json",
         "docs/qualification/evidence/F764-pesit-restart-stock-waarp.json",
         "docs/qualification/evidence/F765-pesit-read-stock-waarp.json",
-        "docs/qualification/evidence/F770-pesit-acknowledgement-stock-waarp.json"
+        "docs/qualification/evidence/F770-pesit-acknowledgement-stock-waarp.json",
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison",
@@ -1075,7 +1079,8 @@
       "acceptance_journey": "J02",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F685-smtps-mail-drop.json"
+        "docs/qualification/evidence/F685-smtps-mail-drop.json",
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -2430,7 +2435,8 @@
       "acceptance_journey": "J02",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F691-as1-receive.json"
+        "docs/qualification/evidence/F691-as1-receive.json",
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized MOVEit Automation installation and exact edition/version for observed comparison"
@@ -3060,7 +3066,8 @@
         "docs/qualification/evidence/F758-oftp2-clearing-centre-routing.json",
         "docs/qualification/evidence/F759-oftp2-nerp-to-stock-sender.json",
         "docs/qualification/evidence/F768-ci-oftp2-as4-peer-runs.json",
-        "docs/qualification/evidence/F778-cbc-damage-claims.json"
+        "docs/qualification/evidence/F778-cbc-damage-claims.json",
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized JSCAPE by Redwood installation and exact edition/version for observed comparison",

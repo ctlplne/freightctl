@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	"github.com/ctlplne/freightctl/internal/as2"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
@@ -58,8 +59,8 @@ const (
 	AS3MDNName     = "as3-mdn.mime"
 	as3PayloadName = "as3-payload.bin"
 	// maxAS3Message bounds the memory one AS3 upload may hold: the largest
-	// envelope freightctl opens plus room for headers. At most
-	// maxAS3Uploads are open at once.
+	// envelope freightctl opens plus room for headers. as3Memory bounds
+	// what all of them hold together.
 	maxAS3Message   = secure.MaxAS2Envelope + 64<<10
 	as3FolderPrefix = "as3-"
 )
@@ -475,6 +476,7 @@ func as3StoreRefusal(err error) error {
 type as3Upload struct {
 	view *as3View
 	data []byte
+	held *admission.Held
 }
 
 func (u *as3Upload) WriteAt(p []byte, offset int64) (int, error) {
@@ -483,6 +485,9 @@ func (u *as3Upload) WriteAt(p []byte, offset int64) (int, error) {
 	}
 	if len(u.data)+len(p) > maxAS3Message {
 		return 0, refuseAS3("as3_message_too_big")
+	}
+	if u.held.Take(len(p)) != nil {
+		return 0, errUploadsFull
 	}
 	u.data = append(u.data, p...)
 	return len(p), nil

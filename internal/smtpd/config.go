@@ -42,8 +42,8 @@ type Config struct {
 	// MaxMessageBytes bounds the whole message as sent (after dot-unstuffing).
 	MaxMessageBytes int64 `json:"max_message_bytes,omitempty"`
 	MaxAttachments  int   `json:"max_attachments,omitempty"`
-	// MaxSessions bounds open connections; MaxReceiving bounds messages being
-	// read and stored at once (each holds up to MaxMessageBytes in memory).
+	// MaxSessions bounds open connections; MaxReceiving times MaxMessageBytes
+	// is the memory all messages may hold while they arrive and are stored.
 	MaxSessions           int `json:"max_sessions,omitempty"`
 	MaxReceiving          int `json:"max_receiving,omitempty"`
 	CommandTimeoutSeconds int `json:"command_timeout_seconds,omitempty"`
@@ -209,12 +209,12 @@ func ParseConfig(r io.Reader) (*Config, error) {
 	}
 	def(&c.MaxAttachments, 16)
 	def(&c.MaxSessions, 32)
-	def(&c.MaxReceiving, 2)
+	def(&c.MaxReceiving, 8)
 	def(&c.CommandTimeoutSeconds, 60)
 	def(&c.DataTimeoutSeconds, 300)
 	if c.Schema != 1 || len(c.Domain) > 253 || !domainName.MatchString(c.Domain) || len(c.Routes) < 1 || len(c.Routes) > 64 ||
 		c.MaxMessageBytes < 1<<10 || c.MaxMessageBytes > 64<<20 || c.MaxAttachments < 1 || c.MaxAttachments > 64 ||
-		c.MaxSessions < 1 || c.MaxSessions > 1024 || c.MaxReceiving < 1 || c.MaxReceiving > 16 ||
+		c.MaxSessions < 1 || c.MaxSessions > 1024 || c.MaxReceiving < 1 || c.MaxReceiving > 64 ||
 		c.CommandTimeoutSeconds < 5 || c.CommandTimeoutSeconds > 600 || c.DataTimeoutSeconds < 10 || c.DataTimeoutSeconds > 1800 {
 		return nil, ErrConfiguration
 	}

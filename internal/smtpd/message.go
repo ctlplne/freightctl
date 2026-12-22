@@ -46,6 +46,7 @@ var (
 	errAttachments  = refuse(552, "5.3.4", "too many attachments or MIME parts", "too_many_attachments")
 	errEncoding     = refuse(550, "5.6.0", "unsupported Content-Transfer-Encoding", "unsupported_encoding")
 	errFileTooBig   = refuse(552, "5.3.4", "an attachment exceeds the custody file limit", "attachment_too_big")
+	errMemoryFull   = refuse(451, "4.3.2", "mail drop busy, try again later", "memory_full")
 )
 
 // errDrain means the client kept sending far past the limit; the session
@@ -57,7 +58,9 @@ var errDrain = errors.New("data exceeded the drain bound")
 // exploits) and lines over 1000 octets. Only CRLF "." CRLF ends the body.
 // Bytes past max are counted and discarded so the reply can still be sent,
 // but a client that keeps going past twice the limit loses the connection.
-func readData(r *bufio.Reader, max int64) ([]byte, *refusal, error) {
+// take asks for the memory each line needs; when there is none the message
+// is refused for now, in the same way.
+func readData(r *bufio.Reader, max int64, take func(int) error) ([]byte, *refusal, error) {
 	var body bytes.Buffer
 	var verdict *refusal
 	var drained int64
@@ -100,7 +103,11 @@ func readData(r *bufio.Reader, max int64) ([]byte, *refusal, error) {
 		if int64(body.Len()+len(chunk)) > max {
 			verdict = first(verdict, errTooBig)
 		} else if verdict == nil {
-			body.Write(chunk)
+			if take(len(chunk)) != nil {
+				verdict = errMemoryFull
+			} else {
+				body.Write(chunk)
+			}
 		}
 		lineStart = complete
 		if complete {

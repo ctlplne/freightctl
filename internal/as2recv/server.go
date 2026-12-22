@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	"github.com/ctlplne/freightctl/internal/as2"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
@@ -57,7 +58,72 @@ type Handler struct {
 	signing              as2.ReceiptSigningPolicy
 	previousMessageUntil time.Time
 	callback             *custody.AS2InboundCallbackRoute
-	slots                chan struct{}
+	arrivals
+}
+
+// arrivals keeps slow senders and working time apart (internal/admission).
+// AS2 can only check a complete message, so a message is held in memory
+// while it arrives, but only the part that has arrived.
+type arrivals struct {
+	door   *admission.Door   // messages on their way; a quarter at most from one address
+	memory *admission.Memory // what they hold between them
+	work   admission.Pool    // those being checked and stored
+}
+
+const (
+	maxMessages = 32
+	// Eight of the largest messages, or many small and slow ones.
+	messageMemory  = 8 * secure.MaxAS2Envelope
+	messagesAtWork = 2
+	workWait       = 30 * time.Second
+)
+
+func newArrivals(memory int64) arrivals {
+	return arrivals{door: admission.NewDoor(maxMessages), memory: admission.NewMemory(memory), work: admission.NewPool(messagesAtWork)}
+}
+
+// errBusy asks the sender to try again; nothing was kept of its message.
+var errBusy = errors.New("receiver busy")
+
+// receive reads one body of at most limit bytes and waits for its turn to be
+// worked on. The caller calls done when it does not need the body any more.
+func (a arrivals) receive(w http.ResponseWriter, r *http.Request, limit int64) (body []byte, done func(), err error) {
+	leave, _ := a.door.Enter(a.door.Peer(r.RemoteAddr))
+	if leave == nil {
+		return nil, nil, errBusy
+	}
+	held, turn := a.memory.Hold(), admission.NewTurn(a.work)
+	source := http.MaxBytesReader(w, r.Body, limit)
+	done = func() {
+		turn.GiveBack()
+		secure.Clear(body)
+		held.Release()
+		_ = source.Close()
+		leave()
+	}
+	body, err = io.ReadAll(held.Reader(source))
+	if errors.Is(err, admission.ErrMemory) || err == nil && !turn.Take(r.Context(), workWait) {
+		err = errBusy
+	}
+	if err != nil {
+		done()
+		return nil, nil, err
+	}
+	return body, done, nil
+}
+
+// refuseBody answers a body that could not be received.
+func refuseBody(w http.ResponseWriter, err error, busy, tooLarge, incomplete string) {
+	var limit *http.MaxBytesError
+	switch {
+	case errors.Is(err, errBusy):
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, busy, http.StatusServiceUnavailable)
+	case errors.As(err, &limit):
+		http.Error(w, tooLarge, http.StatusRequestEntityTooLarge)
+	default:
+		http.Error(w, incomplete, http.StatusBadRequest)
+	}
 }
 
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Handler, error) {
@@ -110,7 +176,7 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		return nil, err
 	}
 	h := &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg,
-		signing: signing, previousMessageUntil: receiveUntil, slots: make(chan struct{}, 2)}
+		signing: signing, previousMessageUntil: receiveUntil, arrivals: newArrivals(messageMemory)}
 	if cfg.AsyncReceipt != nil {
 		h.callback = &custody.AS2InboundCallbackRoute{Destination: *cfg.AsyncReceipt, Actor: t.Actor, Authority: t.AuthorityRevision,
 			From: cfg.From, To: cfg.To, Signing: signing}
@@ -168,26 +234,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "AS2 message exceeds the receive limit", http.StatusRequestEntityTooLarge)
 		return
 	}
-	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
-	default:
-		http.Error(w, "AS2 receiver busy", http.StatusServiceUnavailable)
-		return
-	}
-	body := http.MaxBytesReader(w, r.Body, secure.MaxAS2Envelope)
-	defer body.Close()
-	envelope, err := io.ReadAll(body)
-	defer secure.Clear(envelope)
+	envelope, done, err := h.receive(w, r, secure.MaxAS2Envelope)
 	if err != nil {
-		var limit *http.MaxBytesError
-		if errors.As(err, &limit) {
-			http.Error(w, "AS2 message exceeds the receive limit", http.StatusRequestEntityTooLarge)
-		} else {
-			http.Error(w, "incomplete AS2 request", http.StatusBadRequest)
-		}
+		refuseBody(w, err, "AS2 receiver busy", "AS2 message exceeds the receive limit", "incomplete AS2 request")
 		return
 	}
+	defer done()
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	signed, observed, receiveUntil, err := h.open(ctx, envelope)

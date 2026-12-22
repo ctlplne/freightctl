@@ -23,7 +23,6 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/pesit"
 	"github.com/ctlplne/freightctl/internal/pesitrecv"
-	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -36,76 +35,6 @@ func docker(ctx context.Context, stdin []byte, args ...string) (string, error) {
 	}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
-}
-
-func protectedFile(t *testing.T, path string, data []byte) {
-	t.Helper()
-	f, err := protectedfs.CreateExclusive(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.Write(data); err != nil {
-		t.Fatal(err)
-	}
-	if err = f.Close(); err != nil {
-		t.Fatal(err)
-	}
-}
-
-type fixture struct {
-	dir                string
-	db                 *store.Store
-	service            *custody.Service
-	scope, writerScope store.Scope
-}
-
-func newFixture(t *testing.T, ctx context.Context, maxFile int64) *fixture {
-	t.Helper()
-	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
-	if adminRef == "" || runtimeRef == "" {
-		t.Fatal("task-owned PostgreSQL is required")
-	}
-	dir := filepath.Join(t.TempDir(), "freightctl-pesit-receive")
-	if f, err := protectedfs.CreateDirectoryExclusive(dir); err != nil {
-		t.Fatal(err)
-	} else if err = f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	token := func(name string) (string, string) {
-		value := strings.ReplaceAll(secure.NewID()+secure.NewID(), "-", "")
-		path := filepath.Join(dir, name+".token")
-		protectedFile(t, path, []byte(value))
-		return path, secure.Digest([]byte(value))
-	}
-	adminToken, adminHash := token("admin")
-	_, writerHash := token("writer")
-	fx := &fixture{dir: dir}
-	fx.scope = store.Scope{Tenant: secure.NewID(), Partner: secure.NewID(), TokenHash: adminHash}
-	fx.writerScope = store.Scope{Tenant: fx.scope.Tenant, Partner: fx.scope.Partner, TokenHash: writerHash}
-	if err := store.Provision(ctx, adminRef, fx.scope.Tenant, fx.scope.Partner, adminToken); err != nil {
-		t.Fatal(err)
-	}
-	var err error
-	if fx.db, err = store.Open(ctx, runtimeRef); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(fx.db.Pool.Close)
-	if _, err = fx.db.ChangeAccount(ctx, fx.scope, "pesit-inbound-writer", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: writerHash,
-		Policy: &store.AccountPolicy{Label: "PeSIT inbound actor", Root: "/", Permissions: []string{"read", "write"}}}); err != nil {
-		t.Fatal(err)
-	}
-	disk, err := custody.Open(filepath.Join(dir, "storage"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { disk.Close() })
-	fx.service = &custody.Service{DB: fx.db, Disk: disk, MaxFile: maxFile, MaxStored: 16 * maxFile, NamespaceMaxEntries: 100}
-	for _, p := range []string{"/inbound", "/inbound/waarp"} {
-		if _, err = fx.service.PathCommand(ctx, fx.writerScope, "mkdir"+strings.ReplaceAll(p, "/", "-"), store.PathCommand{Operation: "mkdir", Path: p}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return fx
 }
 
 func (fx *fixture) records(t *testing.T, ctx context.Context) []store.PeSITInbound {

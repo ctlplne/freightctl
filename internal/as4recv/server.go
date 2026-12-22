@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -134,7 +135,9 @@ type Handler struct {
 	authority  int64
 	cfg        Config
 	agreements []Agreement
-	slots      chan struct{}
+	door       *admission.Door   // messages on their way; a quarter at most from one address
+	memory     *admission.Memory // what encrypted ones hold between them, as they arrive
+	pulls      admission.Pool
 	callbacks  chan struct{}
 	now        func() time.Time
 }
@@ -144,6 +147,12 @@ var pinPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 func validPin(value string) bool { return pinPattern.MatchString(value) }
 
 func token(value string) bool { return secure.ValidAS4Token(value) }
+
+// encryptedMemory is what encrypted messages may hold between them while
+// they arrive and are opened: two of the largest, each as ciphertext and
+// plaintext, or many small and slow ones. Other payloads go straight to the
+// disk.
+const encryptedMemory = 4 * secure.MaxAS4EncryptedPayload
 
 func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg Config) (*Handler, error) {
 	if len(cfg.Agreements) > MaxAgreements || len(cfg.Agreements) > 0 && (cfg.From != (secure.AS4Party{}) || cfg.To != (secure.AS4Party{}) ||
@@ -168,7 +177,7 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 		senders[a.SenderCert] = true
 	}
 	if cfg.Schema != 1 || !validPin(cfg.ReceiptPin) ||
-		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 8 || cfg.Pull != nil && !cfg.Pull.valid() ||
+		cfg.MaxConcurrent < 0 || cfg.MaxConcurrent > 1024 || cfg.Pull != nil && !cfg.Pull.valid() ||
 		cfg.ReceiptCallback != nil && !cfg.ReceiptCallback.Valid() ||
 		(cfg.DecryptionCert == "") != (cfg.DecryptionPin == "") || (cfg.DecryptionCert == "") != (cfg.DecryptionKey == "") ||
 		cfg.DecryptionPin != "" && (!validPin(cfg.DecryptionPin) || cfg.DecryptionPin == cfg.SenderPin) ||
@@ -212,12 +221,12 @@ func New(ctx context.Context, service *custody.Service, scope store.Scope, cfg C
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	slots := cfg.MaxConcurrent
-	if slots == 0 {
-		slots = 2
+	places := cfg.MaxConcurrent
+	if places == 0 {
+		places = 32
 	}
 	return &Handler{custody: service, scope: scope, actor: t.Actor, authority: t.AuthorityRevision, cfg: cfg, agreements: cfg.agreements(),
-		slots: make(chan struct{}, slots), callbacks: make(chan struct{}, 16), now: time.Now}, nil
+		door: admission.NewDoor(places), memory: admission.NewMemory(encryptedMemory), pulls: admission.NewPool(2), callbacks: make(chan struct{}, 16), now: time.Now}, nil
 }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
@@ -261,13 +270,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "AS4 message exceeds the receive limit", http.StatusRequestEntityTooLarge)
 		return
 	}
-	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
-	default:
+	leave, _ := h.door.Enter(h.door.Peer(r.RemoteAddr))
+	if leave == nil {
 		unavailable(w)
 		return
 	}
+	defer leave()
 	body := http.MaxBytesReader(w, r.Body, r.ContentLength)
 	defer body.Close()
 	request, err := secure.OpenAS4Request(r.Header.Get("Content-Type"), body)
@@ -382,7 +390,9 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 	// the signature covers.
 	var decrypted *secure.AS4Decrypted
 	if encrypted {
-		if decrypted, err = h.decrypt(request); err != nil {
+		held := h.memory.Hold()
+		defer held.Release()
+		if decrypted, err = h.decrypt(request, held); err != nil {
 			if errors.Is(err, secure.ErrAS4Decryption) {
 				return refused(m.MessageID, "EBMS:0102", "FailedDecryption")
 			}
@@ -455,16 +465,19 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 
 // decrypt reads the encrypted payload part (bounded) and opens it with this
 // receiver's decryption key, read for every message.
-func (h *Handler) decrypt(request *secure.AS4Request) (*secure.AS4Decrypted, error) {
+func (h *Handler) decrypt(request *secure.AS4Request, held *admission.Held) (*secure.AS4Decrypted, error) {
 	// The ciphertext is not secret; the plaintext is opened into protected
 	// memory of exactly its size.
 	limit := min(h.custody.MaxFile, secure.MaxAS4EncryptedPayload) + 28
-	sealed, err := io.ReadAll(io.LimitReader(request.Attachment, limit+1))
+	sealed, err := io.ReadAll(held.Reader(io.LimitReader(request.Attachment, limit+1)))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(sealed)) > limit {
 		return nil, secure.ErrAS4Decryption
+	}
+	if err = held.Take(len(sealed)); err != nil { // for the plaintext
+		return nil, err
 	}
 	cert, err := secure.ReadSecret(h.cfg.DecryptionCert, secure.MaxAS2Certificate)
 	if err != nil {

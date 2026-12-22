@@ -100,13 +100,14 @@ type Server struct {
 	// client is slow, so there can be many; shares keep one address, one
 	// account or one tenant from taking them all.
 	connections, sessions, writers *admission.Door
-	// as3 bounds the AS3 messages held in memory until they are complete.
-	as3 admission.Pool
+	// as3 is what AS3 messages hold between them as they arrive: each stays
+	// in memory until it is complete and verified.
+	as3 *admission.Memory
 }
 
-// maxAS3Uploads is how many AS3 messages, each up to maxAS3Message, may be
-// in memory at once.
-const maxAS3Uploads = 2
+// as3Memory is enough for eight of the largest AS3 messages, or for many
+// small and slow ones.
+const as3Memory = 8 * maxAS3Message
 
 var errSession = errors.New("FTPS session refused")
 
@@ -161,7 +162,7 @@ func New(service *custody.Service, options Options) (*Server, error) {
 		}
 	}
 	return &Server{custody: service, options: options, connections: admission.NewDoor(options.MaxConnections), sessions: admission.NewDoor(options.MaxConnections),
-		writers: admission.NewDoor(options.MaxWriters), as3: admission.NewPool(min(maxAS3Uploads, options.MaxWriters))}, nil
+		writers: admission.NewDoor(options.MaxWriters), as3: admission.NewMemory(as3Memory)}, nil
 }
 
 // openUpload counts one more file open for upload.

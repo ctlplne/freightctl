@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,7 @@ import (
 func data(t *testing.T, wire string, max int64) ([]byte, *refusal, string) {
 	t.Helper()
 	r := bufio.NewReaderSize(strings.NewReader(wire), 4096)
-	body, verdict, err := readData(r, max)
+	body, verdict, err := readData(r, max, unlimited)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -53,7 +54,7 @@ func TestDataBoundsLineLengthAndSizeButDrainsToTheEnd(t *testing.T) {
 		t.Fatalf("size: %v %q", verdict, rest)
 	}
 	r := bufio.NewReaderSize(strings.NewReader(strings.Repeat("w\r\n", 400000)+".\r\n"), 4096)
-	if _, _, err := readData(r, 1024); err != errDrain {
+	if _, _, err := readData(r, 1024, unlimited); err != errDrain {
 		t.Fatalf("a client far past the limit keeps the connection: %v", err)
 	}
 }
@@ -126,7 +127,7 @@ func nested(depth int) string {
 
 func TestConfigDefaultsAndBounds(t *testing.T) {
 	c, err := ParseConfig(strings.NewReader(`{"schema_version":1,"domain":"files.example.net","routes":[{"name":"invoices","directory":"/inbound/mail"}]}`))
-	if err != nil || c.MaxMessageBytes != 10<<20 || c.MaxAttachments != 16 || c.MaxSessions != 32 || c.MaxReceiving != 2 {
+	if err != nil || c.MaxMessageBytes != 10<<20 || c.MaxAttachments != 16 || c.MaxSessions != 32 || c.MaxReceiving != 8 {
 		t.Fatalf("%+v %v", c, err)
 	}
 	for _, bad := range []string{
@@ -198,5 +199,28 @@ func TestHTMLBodyBecomesAPlainNote(t *testing.T) {
 	)
 	if m, _ = parseMessage([]byte(both), 16, 1<<20); m.note != "plain words" {
 		t.Fatalf("with both bodies the note is %q", m.note)
+	}
+}
+
+func unlimited(int) error { return nil }
+
+// When other messages hold all the memory, a message is refused for now. The
+// rest of it is read and dropped, so the session goes on.
+func TestDataWithoutMemoryIsRefusedForNow(t *testing.T) {
+	left := 20
+	take := func(n int) error {
+		if n > left {
+			return errors.New("none left")
+		}
+		left -= n
+		return nil
+	}
+	r := bufio.NewReader(strings.NewReader("first line\r\nsecond line\r\nthird line\r\n.\r\nQUIT\r\n"))
+	body, verdict, err := readData(r, 1<<20, take)
+	if body != nil || verdict != errMemoryFull || verdict.code != 451 || err != nil {
+		t.Fatal(string(body), verdict, err)
+	}
+	if next, _ := r.ReadString('\n'); next != "QUIT\r\n" {
+		t.Fatalf("the session is out of step: %q", next)
 	}
 }

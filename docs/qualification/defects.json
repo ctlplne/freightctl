@@ -3534,6 +3534,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json"
       ]
+    },
+    {
+      "id": "D220",
+      "severity": "Availability across partners: two silent or slow callers closed an AS2, AS3, AS4, OFTP2, PeSIT or mail receiver to everybody else",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "b26b0c3a",
+      "journey": "TestSilentOFTP2CallersTakeOnlyTheirShare and its siblings for PeSIT, AS2, AS4 and mail",
+      "title": "Partner receivers took two calls at a time in all",
+      "first_failure": "With two slow AS2 senders there, a third sender got 503 (recorded by F1026 as a bound); on OFTP2 and PeSIT two connections that said nothing held both places for two minutes.",
+      "cause": "Limits of two for messages held in memory, applied to calls that had sent nothing yet, without shares by address or a time to sign in.",
+      "resolution": "Many calls at once, a quarter at most from one address; memory counted by the bytes that have arrived; 20 seconds to sign in.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
+      ]
     }
   ]
 }

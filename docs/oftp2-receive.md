@@ -273,7 +273,7 @@ secret values.
   "eerp_certificate_sha256": "<sha256 of that certificate file>",
   "buffer_size": 4096,
   "credit": 64,
-  "max_concurrent": 2,
+  "max_concurrent": 32,
   "partner_signing_certificate_reference": "/etc/freightctl/oftp-partner-sign.der",
   "partner_signing_certificate_sha256": "<sha256 of that certificate file>",
   "accept_encrypted_files": true,
@@ -310,9 +310,13 @@ secret values.
   Codes differ, and no partner's folder lies inside another's; a file
   whose originator is not the calling partner is refused (SFNA invalid
   origin) as before.
-- `buffer_size` (128 to 99999), `credit` (1 to 999) and `max_concurrent` (1
-  to 8, default 2) bound one session's memory and the number of sessions;
-  a call beyond `max_concurrent` is closed before the greeting.
+- `buffer_size` (128 to 99999) and `credit` (1 to 999) bound one session's
+  memory, and `max_concurrent` (1 to 1024, default 32) the number of
+  sessions. One address may have a quarter of the sessions, and at least
+  four. A call beyond that is closed before the greeting. A caller has 20
+  seconds to give its code and password; a partner that has done so may
+  take its time. So callers who connect and say nothing never keep the
+  partners out.
 
 Run the listener with a root-scoped account that has `write`:
 

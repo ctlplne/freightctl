@@ -68,8 +68,8 @@ func (h *Handler) PullOnce(ctx context.Context) (*PullResult, error) {
 		return nil, ErrPullConfiguration
 	}
 	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
+	case h.pulls <- struct{}{}:
+		defer func() { <-h.pulls }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
