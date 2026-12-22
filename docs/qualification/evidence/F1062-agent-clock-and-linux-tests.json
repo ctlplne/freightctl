@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "F1062",
+  "observed_at": "2026-12-23",
+  "base_candidate": "bac3c793",
+  "qualification_claim": false,
+  "scope": "D229, and three of this month's tests that could not pass on GitHub's Linux hosts.",
+  "first_failures": [
+    "agent presence is written by the live agent, in order, at database time (SQLSTATE 23514): an agent whose host's clock is ahead was refused until the database's clock passed the agent's start.",
+    "Native Linux run 6edb3178: TestACrowdOfSlowClientsHoldsUpNobody (a whole page fits into Linux's send buffer, so nobody was slow), TestFTPSWaitsWithAClientForABusyFolder (that curl counts the data connection's TLS against its three seconds to connect), TestCustodyOnStockNFSGanesha (Remote I/O error on lookups over NFSv4.2: this kernel asks for directory delegations without showing the setting the test looked at)."
+  ],
+  "contract": "An agent that says it began in the future is recorded as begun now.",
+  "focused_green": {
+    "tests": "TestAgentEnrollmentClaimHeartbeatRotateRevoke reports a start one hour ahead. The two repaired tests still pass here; the NFS test now tries the NFSv4.2 mount and falls back to 4.0, as it already did for kernels that show the setting.",
+    "logs": {
+      "suites": {
+        "sha256": "900dd4993e638c057f1c935315a1c9d834291ad3ef7eddf8708a593c10927495",
+        "bytes": 1820
+      }
+    },
+    "environment": "Development Mac; stock curl 8.23.0 from Homebrew. Apple's curl 8.7.1 cannot resume the control session on the data connection, so the server refuses it, as it should."
+  },
+  "limits": "Whether the three tests pass on Linux is for the next native run to show. The product was not changed for them."
+}
