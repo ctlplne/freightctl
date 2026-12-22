@@ -5,6 +5,9 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from metadata_contract import CURRENT_PROFILE
@@ -94,6 +97,28 @@ class MetadataSummaryContracts(unittest.TestCase):
                 self.summary(manifest)
         with self.assertRaises(module.EvidenceError):
             module.summarize([], {}, b"{}")
+
+    def test_refusal_names_only_the_exercises_own_fixed_text(self):
+        source = Path(module.EXERCISE).read_text()
+        fixed = re.findall(r'raise (?:RuntimeError|ValueError)\("([^"]+)"\)', source)
+        self.assertGreater(len(fixed), 10)
+        for text in fixed + ["original-before-rows failed; inspect its protected native output"]:
+            self.assertEqual(module.refusal(module.EvidenceError("metadata_exercise_failed"), {"failure": text})["exercise_failure"], text)
+        for text in ["Command '['docker', 'exec', '0123456789abcdef']' timed out after 45 seconds", "/private/restore.dump",
+                     "freightctl_metadata_restore_0123 failed; inspect its protected native output", "x" * 200, None, 7]:
+            line = module.refusal(module.EvidenceError("metadata_exercise_failed"), {"failure": text})
+            self.assertEqual(sorted(line), ["reason", "scope", "state"])
+        self.assertNotIn("exercise_failure", module.refusal("metadata_exercise_failed", ["failure"]))
+
+    def test_command_line_prints_the_fixed_reason(self):
+        with tempfile.TemporaryDirectory(prefix="freightctl-ci-metadata-") as tmp:
+            path = Path(tmp) / "result.json"
+            path.write_text(json.dumps({"state": "failed", "failure": "retained database changed during its metadata restore exercise",
+                                        "manifest": ".private/retained-metadata-" + "0" * 32 + "/manifest.json", "manifest_sha256": "0" * 64}))
+            run = subprocess.run([sys.executable, str(module.ROOT / "scripts/ci-metadata-summary.py"), "--result", str(path)],
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 1)
+        self.assertEqual(json.loads(run.stdout)["exercise_failure"], "retained database changed during its metadata restore exercise")
 
     def test_evidence_file_must_be_bounded_and_not_a_symlink(self):
         with tempfile.TemporaryDirectory(prefix="freightctl-ci-metadata-") as tmp:

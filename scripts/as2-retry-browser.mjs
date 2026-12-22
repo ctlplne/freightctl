@@ -18,6 +18,7 @@ const browser = await chromium.launch({
   headless: true,
   chromiumSandbox: true,
   ...(process.env.FREIGHTCTL_BROWSER_CHANNEL === "chrome" ? { channel: "chrome" } : {}),
+  ...(process.env.FREIGHTCTL_BROWSER_EXECUTABLE ? { executablePath: process.env.FREIGHTCTL_BROWSER_EXECUTABLE } : {}),
   args: [
     "--ignore-certificate-errors-spki-list=" + spki,
     "--disable-background-networking",

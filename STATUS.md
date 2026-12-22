@@ -1,9 +1,15 @@
 # freightctl status
 
-Updated 2026-12-21. Owner decision S008 resumes the full [GOAL.md](GOAL.md)
-from actual local main `f29cb0d08cb16518f7c88be943d18fd492fea68d`. All 83 whole
+Updated 2026-12-22. Owner decision S009 resumes the full [GOAL.md](GOAL.md)
+from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
+
+[F1046](docs/qualification/evidence/F1046-ci-security-checks-run-again.json)
+gets three security checks in CI running again. A stale route list had
+skipped the whole PostgreSQL suite, which holds the tenant-isolation tests,
+and the check that a restored backup keeps every access rule refused every
+current database (D214, D215). Both pass locally; their native CI run is owed.
 
 [F1045](docs/qualification/evidence/F1045-native-audit-history-browser.json)
 drives the served audit-history screen in sandboxed Chromium over real

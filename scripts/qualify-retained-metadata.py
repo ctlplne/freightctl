@@ -15,9 +15,13 @@ import resource
 import subprocess
 import time
 import uuid
+from metadata_contract import profile
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 512 * 1024 * 1024
+# Checkpoints older than the recorded profiles (schema 34 and earlier) have no
+# exact table count; for them this only bounds the size of the comparison.
+UNPROFILED_TABLE_LIMIT = 128
 
 
 def digest(path):
@@ -78,6 +82,22 @@ def verify_migrations(ledger):
     for index, entry in enumerate(ledger):
         if entry != {"version": index + 1, "digest": digest(paths[index])}:
             raise RuntimeError("retained migration checksum differs from source")
+
+
+def verify_inventory(tables, version):
+    """Require the exact table count recorded for this database's own schema
+    version, so a missing or extra table stops the exercise. A checkpoint with
+    no recorded profile only keeps an upper bound."""
+    if not tables or any(not re.fullmatch(r"[a-z_][a-z_0-9]*", t) for t in tables):
+        raise RuntimeError("unexpected retained metadata table inventory")
+    try:
+        expected = profile(version)["metadata_tables"]
+    except ValueError:
+        if len(tables) > UNPROFILED_TABLE_LIMIT:
+            raise RuntimeError("retained metadata has too many tables for a schema without a recorded profile") from None
+        return
+    if len(tables) != expected:
+        raise RuntimeError("retained metadata table count differs from its recorded schema profile")
 
 
 class Exercise:
@@ -153,11 +173,13 @@ class Exercise:
 
     def snapshot(self, label, database="freightctl", exclude_columns=None):
         # No persistent functions or helper tables are installed in the retained database.
+        ledger = json.loads(self.sql(label + "-ledger", "SELECT json_agg(json_build_object('version',version,"
+                                    "'digest',digest) ORDER BY version) FROM freightctl_schema;", database))
+        verify_migrations(ledger)
         tables = json.loads(self.sql(label + "-tables", "SELECT json_agg(relname ORDER BY relname) "
                             "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
                             "WHERE n.nspname='public' AND relkind='r';", database))
-        if not tables or len(tables) > 128 or any(not re.fullmatch(r"[a-z_][a-z_0-9]*", t) for t in tables):
-            raise RuntimeError("unexpected retained metadata table inventory")
+        verify_inventory(tables, len(ledger))
         unsupported = self.sql(label + "-scope", "SELECT "
                                "(SELECT count(*) FROM pg_largeobject_metadata)+"
                                "(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
@@ -192,7 +214,10 @@ SELECT jsonb_build_object(
     a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid)) ORDER BY c.relname,a.attnum)
     FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
     LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
-    WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped),
+    -- An index keeps the column label it was built with after a later column
+    -- rename; a restore builds it with the current name. 'indexes' below
+    -- compares every index by its full definition instead.
+    WHERE n.nspname='public' AND c.relkind NOT IN ('i','I') AND a.attnum>0 AND NOT a.attisdropped),
  'constraints',(SELECT jsonb_agg(jsonb_build_array(c.relname,k.conname,pg_get_constraintdef(k.oid))
     ORDER BY c.relname,k.conname) FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid
     JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'),
@@ -231,9 +256,6 @@ SELECT jsonb_build_object(
                 raise RuntimeError("unexpected sequence identifier")
             sequence_values.append([name, self.sql(label + "-sequence-" + str(index),
                                                   'SELECT last_value,is_called FROM public."' + name + '";', database)])
-        ledger = json.loads(self.sql(label + "-ledger", "SELECT json_agg(json_build_object('version',version,"
-                                    "'digest',digest) ORDER BY version) FROM freightctl_schema;", database))
-        verify_migrations(ledger)
         rls = int(self.sql(label + "-rls", "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
                            "WHERE n.nspname='public' AND relkind='r' AND relrowsecurity AND relforcerowsecurity;", database))
         runtime_safe = self.sql(label + "-runtime", "SELECT count(*)=1 AND bool_and(NOT rolsuper AND NOT rolbypassrls "
@@ -282,15 +304,19 @@ SELECT jsonb_build_object(
             if old == new:
                 continue
             table, policy = old[:2]
+            # A policy has USING and WITH CHECK only for the commands it limits:
+            # a SELECT policy has no WITH CHECK, reported as null. A clause that
+            # appears or disappears in the restore changes who may read or write.
             if (old[:5] != new[:5] or any(not re.fullmatch(r"[a-z_][a-z_0-9]*", name) for name in (table, policy))
-                    or not all(isinstance(value, str) for value in old[5:] + new[5:])):
+                    or any(value is not None and not isinstance(value, str) for value in old[5:] + new[5:])
+                    or [value is None for value in old[5:]] != [value is None for value in new[5:]]):
                 raise RuntimeError("restored row-security policy authority differs")
             # pg_dump emits SQL, which PostgreSQL parses again on restore. Reparse
             # the original expressions in the isolated restored database, then
             # compare its own deparse output exactly. Do not strip parentheses or
             # simplify predicates ourselves. Roll back every temporary ALTER.
-            queries.append('ALTER POLICY "' + policy + '" ON public."' + table + '" USING (' + old[5]
-                           + ') WITH CHECK (' + old[6] + ');')
+            clauses = "".join(" " + clause + " (" + text + ")" for clause, text in (("USING", old[5]), ("WITH CHECK", old[6])) if text is not None)
+            queries.append('ALTER POLICY "' + policy + '" ON public."' + table + '"' + clauses + ";")
             queries.append("SELECT jsonb_build_array(tablename,policyname,permissive,roles,cmd,qual,with_check) "
                            "FROM pg_policies WHERE schemaname='public' AND tablename='" + table
                            + "' AND policyname='" + policy + "';")

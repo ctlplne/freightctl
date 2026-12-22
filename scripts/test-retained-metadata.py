@@ -84,6 +84,23 @@ class MaintenanceBoundaries(unittest.TestCase):
             with self.subTest(ledger=bad), self.assertRaises(RuntimeError):
                 module.verify_migrations(bad)
 
+    def test_table_count_must_match_the_databases_own_schema_profile(self):
+        def names(count):
+            return ["table_" + str(i) for i in range(count)]
+        # The current schema outgrew a fixed cap of 128 tables, which refused
+        # every current database before anything was compared.
+        module.verify_inventory(names(155), 190)
+        module.verify_inventory(names(90), 87)
+        module.verify_inventory(names(60), 33)
+        for tables, version in [(names(154), 190), (names(156), 190), (names(155), 87)]:
+            with self.assertRaisesRegex(RuntimeError, "recorded schema profile"):
+                module.verify_inventory(tables, version)
+        with self.assertRaisesRegex(RuntimeError, "without a recorded profile"):
+            module.verify_inventory(names(129), 33)
+        for tables in [None, [], names(154) + ["bad-name"], names(154) + ['x"; DROP TABLE y']]:
+            with self.assertRaisesRegex(RuntimeError, "unexpected"):
+                module.verify_inventory(tables, 190)
+
     def test_policy_parser_comparison_refuses_changed_data_grants_authority_and_predicates(self):
         # These are comparison/refusal contracts, not PostgreSQL runtime evidence.
         with tempfile.TemporaryDirectory(prefix="freightctl-policy-refusal-") as tmp:
@@ -126,6 +143,40 @@ class MaintenanceBoundaries(unittest.TestCase):
             permissive = save_actual({**new_catalog, "policies": [canonical[:5] + ["true", "true"]]})
             with self.assertRaises(RuntimeError):
                 exercise.compare_restore(original, permissive)
+
+    def test_policies_reparse_only_the_clauses_they_have_and_refuse_a_changed_one(self):
+        # Comparison contracts, not PostgreSQL runtime evidence. PostgreSQL
+        # reports the clause a policy's command cannot use as null.
+        def compare(old, new):
+            with tempfile.TemporaryDirectory(prefix="freightctl-policy-clause-") as tmp:
+                exercise = module.Exercise.__new__(module.Exercise)
+                exercise.private = Path(tmp)
+                exercise.restore_name = "freightctl_metadata_restore_" + "b" * 32
+                exercise.manifest = {}
+                queries = []
+                def catalog(label, policy):
+                    wire = json.dumps({"policies": [policy], "constraints": []})
+                    (exercise.private / (label + "-catalog.stdout")).write_text(wire + "\n")
+                    return {"tables": [], "catalog_sha256": hashlib.sha256(wire.encode()).hexdigest()}
+                def parse(label, query, database):
+                    queries.append(query)
+                    return json.dumps(new)
+                exercise.sql = parse
+                exercise.compare_restore(catalog("original-before", old), catalog("restored", new))
+                return queries[0]
+        read = ["example", "read_scope", "RESTRICTIVE", ["public"], "SELECT", "((tenant_id = 'x'))", None]
+        query = compare(read, read[:5] + ["(tenant_id = 'x')", None])
+        self.assertIn('ALTER POLICY "read_scope" ON public."example" USING (((tenant_id = \'x\')));', query)
+        self.assertNotIn("WITH CHECK", query)
+        write = ["example", "write_scope", "PERMISSIVE", ["public"], "INSERT", None, "((tenant_id = 'x'))"]
+        query = compare(write, write[:6] + ["(tenant_id = 'x')"])
+        self.assertIn('ALTER POLICY "write_scope" ON public."example" WITH CHECK (((tenant_id = \'x\')));', query)
+        self.assertNotIn("USING", query)
+        both = ["example", "scope", "PERMISSIVE", ["public"], "ALL", "((tenant_id = 'x'))", None]
+        for restored in [both[:5] + ["(tenant_id = 'x')", "(tenant_id = 'x')"], both[:5] + ["(tenant_id = 'x')", "true"],
+                         both[:5] + [None, "(tenant_id = 'x')"], both[:5] + [7, None]]:
+            with self.assertRaisesRegex(RuntimeError, "authority differs"):
+                compare(both, restored)
 
     def test_check_parser_requires_the_original_constraint_identity_and_definition(self):
         exercise = module.Exercise.__new__(module.Exercise)

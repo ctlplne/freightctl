@@ -127,5 +127,7 @@ jobs:
         if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.postgres.outcome == 'success' }}
         run: |
           umask 077
+          # This test uses the shared database, not a fresh one of its own.
+          sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -p 1 -race -timeout=180s -tags=integration,cmspeer -count=1 -v \
             -run '^TestNativeAS2BrowserReplay$' ./cmd/freightctl

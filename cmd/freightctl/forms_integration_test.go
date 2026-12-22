@@ -140,8 +140,10 @@ func TestFormCLIPublishesExportsStartsAndClosesWithSecretsOffStdout(t *testing.T
 		t.Fatal("a replay wrote a link file")
 	}
 
-	// A submitter answers through the link in production; the same calls here.
-	service := &custody.Service{DB: db}
+	// A submitter answers through the link in production; the same calls here,
+	// with serve's default file limit. A service with no limit stores nothing,
+	// so it would refuse every submission.
+	service := &custody.Service{DB: db, MaxFile: 64 << 20}
 	owner, err := service.FormScope(ctx, scope.Tenant, scope.Partner, issue.Form.ID, issue.Secret)
 	if err != nil {
 		t.Fatal(err)

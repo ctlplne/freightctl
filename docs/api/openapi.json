@@ -7619,6 +7619,57 @@
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/guests/{guest}/recover"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/guests/{guest}/reinvite": {
+      "post": {
+        "operationId": "postGuestsGuestReinvite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "guests"
+        ],
+        "x-freightctl-contract": [
+          "guests.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/guests/{guest}/reinvite"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/guests/{guest}/revoke": {
       "post": {
         "operationId": "postGuestsGuestRevoke",
@@ -12089,6 +12140,57 @@
           "outbound-dispatch.openapi.json"
         ],
         "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/release"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/retry": {
+      "post": {
+        "operationId": "postOutboundDeliveriesDeliveryRetry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Refusals are {\"error\":\"code\"}; the code names the next step."
+          }
+        },
+        "security": [
+          {
+            "credential": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "tags": [
+          "outbound-deliveries"
+        ],
+        "x-freightctl-contract": [
+          "outbound-dispatch.openapi.json"
+        ],
+        "x-freightctl-pattern": "POST /v1/tenants/{tenant}/partners/{partner}/outbound-deliveries/{delivery}/retry"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy": {
@@ -18613,6 +18715,6 @@
       }
     }
   ],
-  "x-freightctl-route-count": 397,
-  "x-freightctl-schema-routes": 397
+  "x-freightctl-route-count": 399,
+  "x-freightctl-schema-routes": 399
 }

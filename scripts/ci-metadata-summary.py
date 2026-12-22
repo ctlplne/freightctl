@@ -9,6 +9,7 @@ import subprocess
 from metadata_contract import CURRENT_PROFILE as PROFILE, migration_ledger
 
 ROOT = Path(__file__).resolve().parents[1]
+EXERCISE = ROOT / "scripts/qualify-retained-metadata.py"
 BOUND = 8 << 20
 
 
@@ -58,6 +59,20 @@ def summarize(result, manifest, data):
             "scope": "synthetic first-run metadata; same-cluster restore; payload/key/clean-host recovery unqualified"}
 
 
+def refusal(error, result=None):
+    """The public failure line. It adds the exercise's own reason only when that
+    text is one of the fixed messages in its source, or a fixed step label that
+    failed. Anything else (a path, an identifier or a database message) stays in
+    the private manifest."""
+    line = {"state": "failed", "reason": str(error), "scope": "metadata qualification failed; raw database records and diagnostics remain private"}
+    failure = result.get("failure") if isinstance(result, dict) else None
+    if isinstance(failure, str) and len(failure) <= 160 and (
+            re.fullmatch(r"[a-z0-9-]+ failed; inspect its protected native output", failure)
+            or '("' + failure + '")' in EXERCISE.read_text()):
+        line["exercise_failure"] = failure
+    return line
+
+
 def read_bounded(path):
     require(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= BOUND, "metadata_evidence_path_or_size_invalid")
     with path.open("rb") as stream:
@@ -73,6 +88,7 @@ def main():
     group.add_argument("--check-binary", type=Path)
     group.add_argument("--result", type=Path)
     args = parser.parse_args()
+    result = None
     try:
         if args.print_schema_version:
             print(PROFILE["schema"])
@@ -89,9 +105,9 @@ def main():
             print(json.dumps(summarize(result, json.loads(data), data)))
         return 0
     except EvidenceError as error:
-        print(json.dumps({"state": "failed", "reason": str(error), "scope": "metadata qualification failed; raw database records and diagnostics remain private"}))
+        print(json.dumps(refusal(error, result)))
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
-        print(json.dumps({"state": "failed", "reason": "metadata_evidence_or_binary_unreadable", "scope": "metadata qualification failed; raw database records and diagnostics remain private"}))
+        print(json.dumps(refusal("metadata_evidence_or_binary_unreadable", result)))
     return 1
 
 

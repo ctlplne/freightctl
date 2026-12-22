@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "id": "F1046",
+  "observed_at": "2026-12-22",
+  "base_candidate": "9d823e64",
+  "qualification_claim": false,
+  "scope": "R011 and row O-REST: three security checks in native CI stopped before checking anything. The PostgreSQL integration suite (tenant isolation, stranger refusal) was skipped, the backup-restore check of row security and grants refused every current database, and the AS2 browser replay proof had no database schema.",
+  "first_failures": [
+    "Native Linux run 50737067317 on bfa29c6f, both architectures: the unit step failed because docs/api/openapi.json lacked two served routes (POST .../guests/{guest}/reinvite and POST .../outbound-deliveries/{delivery}/retry). The step 'All implemented real PostgreSQL integration and migration tests' had no condition of its own, so it was skipped. The unit step's other failure, a test file importing crypto/tls, was already repaired by 6b17a0c1.",
+    "The skip hid a defect from the previous push, cb781ca9 (run 50695360805): TestFormCLIPublishesExportsStartsAndClosesWithSecretsOffStdout fails with 'the file is larger than this server stores'. b77950f3 (F1004) made form intake refuse files over the server's limit; this test builds a service with no limit, which is 0 bytes. Production always sets one (serve refuses --max-file-bytes below 1).",
+    "The same run's metadata restore job, both architectures: 'Back up, restore and verify exact metadata and access controls' reported only metadata_exercise_failed. On a fresh local database migrated to schema 190 the exercise's own code failed three times in turn, each hiding the next: 'unexpected retained metadata table inventory' (a cap of 128 tables; the schema has 155), 'restored schema or grants differ' (an index column label), and 'restored row-security policy authority differs' (a policy with no WITH CHECK clause).",
+    "Native artifact receive browser run 50737067293: TestNativeAS2BrowserReplay stopped at 'relation \"tenants\" does not exist'; its job never ran freightctl init on the shared database."
+  ],
+  "contract": "The route index lists every served route; both new routes need a credential or a browser session. The PostgreSQL integration suite runs whenever PostgreSQL started, even after an earlier step failed; the job still fails on any failed step. The metadata restore exercise requires the exact table count recorded for the database's own schema version (155 at schema 190); a checkpoint older than the recorded profiles keeps the 128 cap. It compares columns of tables only: an index keeps the column label it was built with after a later rename (migration 078 renamed as2_inbound_callbacks.file_id to outcome_id), and every index is still compared by its full definition. A row-security policy's missing USING or WITH CHECK clause must be missing in both copies, and PostgreSQL re-parses only the clauses that exist, so a clause that appears or disappears still fails. CI's one-line refusal adds the exercise's reason only when it is one of the exercise's own fixed messages or a fixed step label; paths, identifiers and database text stay private.",
+  "focused_green": {
+    "environment": "Development Mac; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1, recreated on its existing volume by scripts/dev-db.py because the container was gone; stock OpenSSL 3.6.5; Brave 159.0.8154.113. No inference.",
+    "metadata": "The exercise's own snapshot, pg_dump, pg_restore, comparison and second snapshot on a fresh database that freightctl init migrated to schema 190: 155 tables, 154 with forced row security; 34 check constraints and 15 policies re-parsed by PostgreSQL; the restored copy equals the original and the original is unchanged. Backup 2,320,187 bytes; both databases dropped.",
+    "api": "TestEveryRouteRefusesStrangersOverHTTPS walks every served route, including the two newly indexed ones, on a fresh PostgreSQL database; TestRouteIndexMatchesServedRoutes and TestEveryRefusalCodeIsDocumented pass. 51 of 51 contracts are valid (794 operations).",
+    "form_cli": "The form CLI journey passes with serve's default 64 MiB limit.",
+    "as2_browser": "TestNativeAS2BrowserReplay passes on the migrated database in Brave; the script now also accepts FREIGHTCTL_BROWSER_EXECUTABLE, like the other browser proofs.",
+    "scripts": "98 script tests pass, including new ones for the table count, the policy clauses and what CI may print. actionlint reports only a warning that was already there.",
+    "red": "Four break checks, none editing the shared tree: the committed form test fails at the same line as CI (Go -overlay), and restoring each old metadata rule in a scratch copy brings back exactly its CI-side refusal. The new policy and table-count tests also fail against the committed exercise.",
+    "logs": {
+      "metadata": {
+        "sha256": "e78fdb33f0aba9cb918dda788a54d43eccbe55ec46d05f67b90a30021bdab362",
+        "bytes": 273
+      },
+      "api": {
+        "sha256": "63c327fa5eb70408e77df886f2591f042c06757fb3ac7d2672b21cf55b42b053",
+        "bytes": 309
+      },
+      "contracts": {
+        "sha256": "78fa9f5e9e19a4325fc7577afcb5301af2b13c78c349f0a280e2f69462572641",
+        "bytes": 2612
+      },
+      "form_cli": {
+        "sha256": "0e7bca88b46e3bde0905f070b6343640b8ff6be862c5bbc251870a087da1db7f",
+        "bytes": 143
+      },
+      "as2_browser": {
+        "sha256": "aa2789722f37e1cee5ae799b718133509b305bc279799ed9cdb0609310ec76b2",
+        "bytes": 182
+      },
+      "script_tests": {
+        "sha256": "12eabcb81e2ba22f2ad1d99ae765b23922abc6326b79ca38b16a3e6269c32981",
+        "bytes": 13086
+      },
+      "actionlint": {
+        "sha256": "0720e9ea4b67d8b0077392410f9ea01876c11e663eacdf898731bfe5fa83e6b0",
+        "bytes": 296
+      }
+    },
+    "red_logs": {
+      "form_limit": {
+        "sha256": "469e879e930e60a0720f9b1853d99cf3dc44af1401c684d084cfa31a9c2158b6",
+        "bytes": 145
+      },
+      "table_cap": {
+        "sha256": "fc5a9594fafdaf9d87580d60c3ce64866fbd3acabb222c31f896d863e615f569",
+        "bytes": 73
+      },
+      "index_labels": {
+        "sha256": "43758b14885474d73ec48ddd148d9385f2b75e20859b4c5fab561c1af43bca92",
+        "bytes": 252
+      },
+      "null_clause": {
+        "sha256": "68e3a0e0aa8b63471642b9cd43dbe0fb9a3063242a41d793a16ca0d271b9fc16",
+        "bytes": 221
+      }
+    }
+  },
+  "limits": "The whole maintenance script, with its container stop and start, was not repeated here: the development database is 427 MB against its 60-second dump and restore limits. Native CI runs it on a fresh database; that run is owed. The exercise's catalog evidence is 1.80 MB of its 2 MiB bound, so a later schema will need that bound reviewed. The stock-peer intake-routing journey also failed once on bfa29c6f: one 15-second wait for a routing response ran out (scripts/browser-wire.mjs:12). It passed on the seven pushes before, and no routing code changed, so the next run decides whether it is a defect. The known FTPS, AS1, NFS-Ganesha and receive-browser failures stay deferred under S003."
+}

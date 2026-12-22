@@ -3444,6 +3444,36 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1023-current-metadata-ci-profile.json"
       ]
+    },
+    {
+      "id": "D214",
+      "severity": "CI security qualification coverage: the backup-restore check of row security and grants",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "bfa29c6f",
+      "journey": "Native Linux run 50737067317, metadata restore jobs, step 'Back up, restore and verify exact metadata and access controls'",
+      "title": "The metadata restore check refused every current database",
+      "first_failure": "CI reported only metadata_exercise_failed. Locally the exercise stopped at 'unexpected retained metadata table inventory', then 'restored schema or grants differ', then 'restored row-security policy authority differs', each hiding the next.",
+      "cause": "A fixed cap of 128 tables predated the 155-table schema; the comparison read an index's internal column label, which PostgreSQL keeps from before a column rename; and it treated a policy with no WITH CHECK clause as a changed permission. D213 had already hidden the first of these behind an earlier step.",
+      "resolution": "The exercise uses the exact table count recorded for the database's schema version, compares table columns only (indexes stay compared by full definition), and requires a policy's missing clause to be missing on both sides. CI now names the exercise's own fixed reason.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1046-ci-security-checks-run-again.json"
+      ]
+    },
+    {
+      "id": "D215",
+      "severity": "CI security qualification coverage: tenant-isolation and stranger-refusal tests did not run",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "bfa29c6f",
+      "journey": "Native Linux run 50737067317, step 'All implemented real PostgreSQL integration and migration tests'",
+      "title": "One stale contract file skipped the whole PostgreSQL integration suite",
+      "first_failure": "The route index lacked two served routes, so the unit step failed; the integration suite had no condition of its own and was skipped on both architectures.",
+      "cause": "435e1191 and b8332774 added routes without regenerating docs/api/openapi.json, and the suite's step ran only when every step before it passed.",
+      "resolution": "The index is regenerated, and the suite now runs whenever PostgreSQL started. The job still fails on any failed step. The form CLI test it would have failed next (a service built without a file limit) uses serve's default.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1046-ci-security-checks-run-again.json"
+      ]
     }
   ]
 }

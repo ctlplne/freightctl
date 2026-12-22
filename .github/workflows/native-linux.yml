@@ -190,7 +190,11 @@ jobs:
         run: |
           python3 scripts/check-smb-engine.py
           sh scripts/go.sh -C third_party/go-smb2 test -timeout=0 -p 1 -race -count=1 -v ./...
+      # Runs whenever PostgreSQL started, even if an earlier step failed: this
+      # suite holds the tenant-isolation and stranger-refusal tests, so a stale
+      # contract file must not hide it. The job still fails on any failed step.
       - name: All implemented real PostgreSQL integration and migration tests
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         run: sh scripts/integration.sh -timeout=0 -p 1 -race -v
       - name: Independent OpenSSL signed receipt and encrypted AS2 entity verification
         if: ${{ !cancelled() }}
