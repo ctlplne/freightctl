@@ -3654,6 +3654,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1059-held-files-of-all-accounts.json"
       ]
+    },
+    {
+      "id": "D228",
+      "severity": "Functional: no file could be deleted by retention",
+      "state": "fixed locally before it was pushed; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "2bd56809",
+      "journey": "TestRetentionSeesEverybodysRunningChecks",
+      "title": "A restated row rule left out the retention reader",
+      "first_failure": "ERROR: permission denied for function freightctl_intake_operator",
+      "cause": "Migration 195 restated migration 10's policy; migration 87 had since exempted the retention reader.",
+      "resolution": "Migration 197 binds the rule to the runtime role.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1061-retention-sees-every-check.json"
+      ]
     }
   ]
 }

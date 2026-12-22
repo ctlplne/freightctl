@@ -5,6 +5,9 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1061](docs/qualification/evidence/F1061-retention-sees-every-check.json)
+repairs retention, which F1059 had broken before it was pushed (D228).
+
 [F1060](docs/qualification/evidence/F1060-form-files-in-pieces.json)
 lets a large file sent through a form link go in pieces and continue after a
 broken line or a closed page. Its sender has a day instead of an hour.

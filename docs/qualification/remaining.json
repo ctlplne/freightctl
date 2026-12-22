@@ -1754,7 +1754,8 @@
         "docs/qualification/evidence/F1025-as2-concurrent-conflicting-ciphertext.json",
         "docs/qualification/evidence/F1026-as2-slow-sender-admission.json",
         "docs/qualification/evidence/F1054-forms-with-held-files.json",
-        "docs/qualification/evidence/F1059-held-files-of-all-accounts.json"
+        "docs/qualification/evidence/F1059-held-files-of-all-accounts.json",
+        "docs/qualification/evidence/F1061-retention-sees-every-check.json"
       ],
       "remaining_details": [
         "F679 adds plain FTP as the explicit ftp-plain-compat-v1 option on serve-ftps (P-FTP): off unless both --plain-ftp-compat and canonical client networks are given; only folder-confined read/list/write/manage_paths credentials may log in without TLS, checked in the session's own transaction; a warning greeting, a startup warning and ftp-plain session events; AUTH TLS still available but refused after a plain login. Stock curl passes against real PostgreSQL and custody with six killed security mutations. Owed: lftp and other stock clients, active mode, production listeners and gateways, native CI replay and a licensed GoAnywhere comparison. Plain FTP cannot prove sender intent or integrity in transit.",

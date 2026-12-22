@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "F1061",
+  "observed_at": "2026-12-23",
+  "base_candidate": "86ec662b",
+  "qualification_claim": false,
+  "scope": "D228: migration 195 (F1059, never pushed without this) kept retention from deleting any file.",
+  "first_failures": [
+    "TestFinishedUploadsGiveBackTheirPieces: permission denied for function freightctl_intake_operator, when a file was deleted."
+  ],
+  "contract": "The rule that shows an account only its own checks, or all of them to whoever manages intake, binds the server's own role. The internal role that answers whether a file is still in use is not bound by it, as since migration 87, and still answers with a fixed word and never with rows.",
+  "focused_green": {
+    "tests": "TestRetentionSeesEverybodysRunningChecks asks as three accounts about files of two; the retention and deletion tests of custody.",
+    "red": "The rule for every role instead of the server's: noticed.",
+    "logs": {
+      "suites": {
+        "sha256": "50acec71c1facbfb1b99ee4df18adffbc74c149e36ab1830798fc9d67cda027d",
+        "bytes": 853
+      },
+      "reds": {
+        "sha256": "392d51fd44c6b4dbbf4cf48c04974e0c78e0e982cdd4bb2e58eeebb01d869c2c",
+        "bytes": 141
+      }
+    }
+  },
+  "limits": "The cause was restating a policy from the migration that made it instead of from the database as it is."
+}

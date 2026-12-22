@@ -204,6 +204,50 @@ func TestPostgreSQLKeepsChecksWithTheirOwner(t *testing.T) {
 	}
 }
 
+// TestRetentionSeesEverybodysRunningChecks: a file is not deleted while a
+// check of whichever account reads it, and otherwise nothing about checks
+// stands in the way.
+func TestRetentionSeesEverybodysRunningChecks(t *testing.T) {
+	f := setup(t)
+	s, _, own := policyAndFile(t, f, goodCSV, true)
+	sender := colleague(t, f, "/", "write", "list")
+	theirs := upload(t, f, sender, "/from-sender.csv", goodCSV)
+	inUse := func(as store.Scope, file string) string {
+		t.Helper()
+		x, err := f.wf.Custody.DB.Begin(f.ctx, as)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer x.Tx.Rollback(f.ctx)
+		var why *string
+		if err = x.Tx.QueryRow(f.ctx, `SELECT freightctl_file_in_use($1,$2,$3)`, as.Tenant, as.Partner, file).Scan(&why); err != nil {
+			t.Fatal(err)
+		}
+		if why == nil {
+			return ""
+		}
+		return *why
+	}
+	reader := colleague(t, f, "/", "read", "list")
+	if why := inUse(reader, theirs.ID); why != "" {
+		t.Fatal("a held file is in use:", why)
+	}
+	for _, file := range []*store.File{own, theirs} {
+		x, _, ok := s.operate(f.ctx, f.scope, file.ID, "", store.ErrNotFound)
+		if ok != (file == theirs) {
+			t.Fatal("whose file is it?")
+		}
+		if _, _, _, _, _, err := s.start(f.ctx, x, file.ID, "start-"+file.ID); err != nil {
+			t.Fatal(err)
+		}
+		for who, as := range map[string]store.Scope{"another account": reader, "the sender": sender, "who manages intake": f.scope} {
+			if why := inUse(as, file.ID); why != "check_running" {
+				t.Errorf("%s asks about a file under check: %q", who, why)
+			}
+		}
+	}
+}
+
 // TestAWorkerChecksWhatWaits: one pass checks the held files of all
 // accounts, and releases those that passed only when it was told to.
 func TestAWorkerChecksWhatWaits(t *testing.T) {
