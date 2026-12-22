@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F1051",
+  "observed_at": "2026-12-22",
+  "base_candidate": "42a5811d",
+  "qualification_claim": false,
+  "scope": "GOAL section 10 (a slow recipient, huge archive or failing model must not exhaust unrelated transfers) and D218: a server that a request depends on, when it takes the connection and stays silent, held one of freightctl's 8 turns per waiting request.",
+  "first_failures": [
+    "With a mail relay that takes the connection and says nothing, eight people publishing links took every turn; the ninth request, whoever sent it, got 503 for up to 15 seconds.",
+    "The same rule applied to directory, RADIUS and identity provider sign-ins (the first two at most four at once), and to deliveries, collections, probes, scans and model requests, each with limits of their own but none in common.",
+    "The first version of the relay test measured seconds and failed at a load average of 68 although nothing was held; it now requires the answer itself."
+  ],
+  "contract": "The turn is given back while a directory, a RADIUS server, an identity provider or a mail relay is asked, and taken again for the work that follows. Requests that hold a PostgreSQL connection while somebody else works (delivery, collection, connection probe, arrival probe, scan, model, onward delivery, the MCP tools for them) have 3 turns between them, and requests that read whole files (completing an upload, the two local copies, a storage check) have 3; one more waits up to 5 seconds and gets 503 capacity_busy with Retry-After. The admission code is now its own package, internal/admission, for the other servers to use.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64); Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; silent TCP listeners as the slow servers. No inference.",
+    "relay": "TestASilentMailRelayKeepsNobodyElseWaiting: ten people wait for a silent relay at once, no turn is held, an account is served five times; when the relay goes, every link is recalled with share_mail_failed.",
+    "sign_in": "One test each for LDAP, RADIUS and OIDC with a server that takes the connection and stays silent: no turn is held meanwhile, and it is held again afterwards.",
+    "errands": "TestSlowErrandsKeepTheirOwnTurns: twelve routes; with their pool taken each gets capacity_busy while an account keeps being served, and with free turns none does.",
+    "neighbours": "The API tests for workflows, collections, onboarding, checks, sign-in, mail, exchanges, uploads, reports and metrics pass, except one that needs XLSX sources this Mac lacks; so do the LDAP, RADIUS, OIDC and notification packages.",
+    "red": "Nine break checks, none editing the shared tree: the relay, directory, RADIUS server and provider each waited for with a turn in hand; errands and long reads without their pools; one errand route without it; a turn not taken back; no Retry-After.",
+    "logs": {
+      "suites": {
+        "sha256": "92f8ce8a9405517be5137ba23d77f630ce2fca90cfed8f368923a2f5a133b3b6",
+        "bytes": 757
+      },
+      "reds": {
+        "sha256": "fbbf671f16768710230462f5bc784b9e72cffa2865ad9f16377023dd05fdf5dc",
+        "bytes": 1124
+      }
+    }
+  },
+  "limits": "Tests use silent listeners, not stock servers gone silent; the stock OpenLDAP, FreeRADIUS and Keycloak journeys run in CI and are owed for this change. Work that a scheduled worker does outside HTTPS requests keeps its own slots. SFTP, FTPS, AS2, AS4 and the other receivers do not share places out yet; that is next."
+}

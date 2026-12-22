@@ -38,6 +38,9 @@ func (s *Server) onwardRun(ctx context.Context, scope store.Scope, action onward
 		}
 		return mcpOnwardStatus(view)
 	}
+	if err = s.errand(ctx); err != nil {
+		return nil, err
+	}
 	result, err := service.Work(ctx, scope, action.RunID, key)
 	if err != nil {
 		return nil, err
@@ -72,6 +75,9 @@ func (s *Server) onward(w http.ResponseWriter, r *http.Request) {
 	} else if r.Pattern == "POST /v1/tenants/{tenant}/partners/{partner}/onward/reconcile" {
 		var request workflow.OnwardReconcileRequest
 		if err = workflowInput(w, r, &request); err == nil {
+			err = s.errand(r.Context())
+		}
+		if err == nil {
 			result, err = service.ReconcileOnward(r.Context(), identity, r.Header.Get("Idempotency-Key"), request)
 		}
 	} else if r.Pattern == "POST /v1/tenants/{tenant}/partners/{partner}/onward/status" || r.Pattern == "POST /v1/tenants/{tenant}/partners/{partner}/onward/work" {

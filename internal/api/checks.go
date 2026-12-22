@@ -221,7 +221,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 		data, err = io.ReadAll(r.Body)
 		if err != nil || len(data) != 0 {
 			err = checks.ErrInput
-		} else {
+		} else if err = s.long(r.Context()); err == nil {
 			result, err = s.Checks.CopyRecheck(r.Context(), scope, r.PathValue("recheck"), key)
 		}
 	case "GET /v1/tenants/{tenant}/partners/{partner}/checks/{file}":
@@ -236,7 +236,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) {
 		data, readErr := io.ReadAll(r.Body)
 		if readErr != nil || len(data) != 0 {
 			err = checks.ErrInput
-		} else {
+		} else if err = s.errand(r.Context()); err == nil {
 			result, err = s.Checks.Run(r.Context(), scope, r.PathValue("file"), key)
 		}
 	default:

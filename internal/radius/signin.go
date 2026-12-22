@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delegation"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -396,6 +397,13 @@ func (a *Authenticator) ask(ctx context.Context, username string, password, stat
 	if err != nil {
 		return nil, err
 	}
+	var reply *packet
+	admission.Elsewhere(ctx, func() { reply, err = a.converse(ctx, request, identifier, authenticator) })
+	return reply, err
+}
+
+// converse sends one request to the server and reads its reply.
+func (a *Authenticator) converse(ctx context.Context, request []byte, identifier byte, authenticator []byte) (*packet, error) {
 	// RadSec connections are long-lived (RFC 6614 section 2.1): a finished
 	// exchange hands its connection back to a pool no larger than the work
 	// slots, so freightctl never holds more than four connections however

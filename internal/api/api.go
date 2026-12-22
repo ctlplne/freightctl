@@ -2,7 +2,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	"github.com/ctlplne/freightctl/internal/assistance"
 	"github.com/ctlplne/freightctl/internal/audit"
 	"github.com/ctlplne/freightctl/internal/browser"
@@ -36,10 +36,10 @@ import (
 type Server struct {
 	routes                 []string
 	Service                *custody.Service
-	door                   *door         // who is inside
-	turns                  chan struct{} // who is being worked for
+	door                   *admission.Door // who is inside
+	turns                  admission.Pool  // who is being worked for
 	Audit                  *audit.Service
-	auditSlots             chan struct{}
+	auditSlots             admission.Pool
 	Assistance             *assistance.Service
 	Checks                 *checks.Service
 	BrowserSessionLifetime time.Duration
@@ -53,14 +53,16 @@ type Server struct {
 	spans                  *otlp.Exporter
 	mfaKey                 *secure.MFAKey
 	passkeyOrigin          store.PasskeyOrigin
-	guestTurns             chan struct{}
+	guestTurns             admission.Pool
 	guestResume            *secure.CookieSealer
-	formTurns              chan struct{}
+	formTurns              admission.Pool
+	errandTurns            admission.Pool
+	longTurns              admission.Pool
 	laneMu                 sync.Mutex
 	lanes                  map[string]int
 	oidc                   *oidc.Handler
 	oidcExchange           *oidc.Exchanger
-	exchangeSlots          chan struct{}
+	exchangeSlots          admission.Pool
 	ldap                   *ldap.Authenticator
 	radius                 *radius.Authenticator
 	saml                   *saml.Handler
@@ -147,8 +149,8 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	if places < MinMaxRequests || places > MaxMaxRequests {
 		return nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fail(w, 503, "request_limit_configuration_invalid") })
 	}
-	s := &Server{Service: service, Audit: audits, door: newDoor(places), turns: make(chan struct{}, turnSlots), auditSlots: make(chan struct{}, 1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
-		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, passkeyOrigin: o.PasskeyOrigin, guestTurns: make(chan struct{}, guestTurns), formTurns: make(chan struct{}, formTurns), lanes: map[string]int{}, oidc: o.OIDC, linkMail: o.LinkMail, oidcExchange: o.OIDCExchange, exchangeSlots: make(chan struct{}, 4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
+	s := &Server{Service: service, Audit: audits, door: admission.NewDoor(places), turns: admission.NewPool(turnSlots), auditSlots: admission.NewPool(1), readySlot: make(chan struct{}, 1), BrowserSessionLifetime: lifetime,
+		metrics: metrics.New(), metricsDigest: o.MetricsTokenDigest, certificateNotAfter: o.CertificateNotAfter, metricsSlot: make(chan struct{}, 1), log: o.Logger, spans: o.Spans, mfaKey: o.MFAKey, passkeyOrigin: o.PasskeyOrigin, guestTurns: admission.NewPool(guestTurns), formTurns: admission.NewPool(formTurns), errandTurns: admission.NewPool(errandTurns), longTurns: admission.NewPool(longTurns), lanes: map[string]int{}, oidc: o.OIDC, linkMail: o.LinkMail, oidcExchange: o.OIDCExchange, exchangeSlots: admission.NewPool(4), ldap: o.LDAP, radius: o.RADIUS, saml: o.SAML}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -434,28 +436,30 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 		// Everybody else needs a place, and a turn for the work. A probe
 		// needs neither, or whoever runs the server would restart it just
 		// because it is busy.
-		var work *turn
+		var work *admission.Turn
 		if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
 			busy := func(reason string) {
 				s.reject(r, reason)
-				w.Header().Set("Retry-After", "1")
 				fail(w, http.StatusServiceUnavailable, "capacity_busy")
 			}
-			leave, full := s.door.enter(clientAddress(r.RemoteAddr), pathTenant(r.URL.Path))
+			leave, full := s.door.Enter(requestShares(s.door.Places(), r)...)
 			if leave == nil {
+				if full == admission.Full {
+					full = "capacity_busy"
+				}
 				busy(full)
 				return
 			}
 			defer leave()
-			work = &turn{pools: []chan struct{}{s.turns}}
-			if !work.take(r.Context(), turnWait) {
+			work = admission.NewTurn(s.turns)
+			if !work.Take(r.Context(), turnWait) {
 				busy("capacity_busy")
 				return
 			}
-			defer work.giveBack()
-			r = r.WithContext(context.WithValue(r.Context(), turnKey{}, work))
+			defer work.GiveBack()
+			r = r.WithContext(admission.With(r.Context(), work))
 			if r.Body != nil && r.Body != http.NoBody && r.ContentLength != 0 {
-				r.Body = &arrivingBody{ReadCloser: r.Body, ctx: r.Context(), turn: work, left: r.ContentLength}
+				r.Body = work.Arriving(r.Context(), r.Body, r.ContentLength)
 			}
 		}
 		// The caller's traceparent is untrusted: only a strictly valid one is
@@ -575,6 +579,10 @@ func (s *Server) reconcile(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	if err = s.long(r.Context()); err != nil {
+		failure(w, err)
+		return
+	}
 	report, err := s.Service.Reconcile(r.Context(), identity)
 	if err != nil {
 		failure(w, err)
@@ -607,6 +615,9 @@ func respond(w http.ResponseWriter, code int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 func fail(w http.ResponseWriter, code int, message string) {
+	if message == "capacity_busy" {
+		w.Header().Set("Retry-After", "1")
+	}
 	respond(w, code, map[string]string{"error": message})
 }
 func failure(w http.ResponseWriter, err error) {
@@ -746,6 +757,8 @@ func errorStatus(err error) (int, string) {
 		return 503, "storage_reopened_retry"
 	case errors.Is(err, custody.ErrUploadExpired):
 		return 410, "upload_expired"
+	case errors.Is(err, errBusy):
+		return 503, "capacity_busy"
 	case errors.Is(err, custody.ErrInput):
 		return 400, "invalid_upload_contract"
 	case errors.Is(err, custody.ErrIntegrity):

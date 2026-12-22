@@ -242,15 +242,15 @@ func TestACrowdOfSlowClientsHoldsUpNobody(t *testing.T) {
 				}()
 				clients = append(clients, client{finish, done})
 			}
-			settled := func() bool { return s.door.count() == kind.clients && len(s.turns) == 0 && len(s.guestTurns) == 0 }
+			settled := func() bool { return s.door.Inside() == kind.clients && len(s.turns) == 0 && len(s.guestTurns) == 0 }
 			for deadline := time.Now().Add(20 * time.Second); !settled(); time.Sleep(10 * time.Millisecond) {
 				if time.Now().After(deadline) {
-					t.Fatalf("%d slow clients inside, %d of them holding a turn", s.door.count(), len(s.turns))
+					t.Fatalf("%d slow clients inside, %d of them holding a turn", s.door.Inside(), len(s.turns))
 				}
 			}
 			others(t)
-			if s.door.count() != kind.clients {
-				t.Fatalf("%d of %d slow clients were still there", s.door.count(), kind.clients)
+			if s.door.Inside() != kind.clients {
+				t.Fatalf("%d of %d slow clients were still there", s.door.Inside(), kind.clients)
 			}
 			for i, c := range clients {
 				if c.finish != nil {
@@ -261,9 +261,9 @@ func TestACrowdOfSlowClientsHoldsUpNobody(t *testing.T) {
 				}
 			}
 			leave()
-			for deadline := time.Now().Add(20 * time.Second); s.door.count() != 0; time.Sleep(10 * time.Millisecond) {
+			for deadline := time.Now().Add(20 * time.Second); s.door.Inside() != 0; time.Sleep(10 * time.Millisecond) {
 				if time.Now().After(deadline) {
-					t.Fatal("places are still taken after everybody left:", s.door.count())
+					t.Fatal("places are still taken after everybody left:", s.door.Inside())
 				}
 			}
 			if len(s.turns) != 0 || len(s.guestTurns) != 0 {

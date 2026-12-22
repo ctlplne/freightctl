@@ -17,6 +17,10 @@ func (s *Server) copyExchange(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_exchange_copy")
 		return
 	}
+	if err = s.long(r.Context()); err != nil {
+		failure(w, err)
+		return
+	}
 	result, err := s.Service.CopyReceivedExchange(r.Context(), identity, r.Header.Get("Idempotency-Key"), request)
 	if err != nil {
 		failure(w, err)

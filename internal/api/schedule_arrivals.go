@@ -23,6 +23,9 @@ func (s *Server) scheduleArrival(action string) http.HandlerFunc {
 		case "probe":
 			var x workflow.CollectionWorkRequest
 			if err = workflowInput(w, r, &x); err == nil {
+				err = s.errand(r.Context())
+			}
+			if err == nil {
 				out, err = service.ProbeScheduleArrival(r.Context(), identity, id, key, x)
 			}
 		case "admit", "cancel":

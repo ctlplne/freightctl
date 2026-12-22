@@ -76,9 +76,9 @@ func TestAFullServerStillServesOthersAndAnswersProbes(t *testing.T) {
 			}
 		}()
 	}
-	for deadline := time.Now().Add(10 * time.Second); s.door.count() != share; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); s.door.Inside() != share; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatal("inside:", s.door.count())
+			t.Fatal("inside:", s.door.Inside())
 		}
 	}
 	answer, header := ask(server.Client(), server.URL+identity, account, 503)
@@ -95,9 +95,9 @@ func TestAFullServerStillServesOthersAndAnswersProbes(t *testing.T) {
 	}
 	ask(elsewhere, elsewhereURL+identity, account, 200)
 	leave()
-	for deadline := time.Now().Add(10 * time.Second); s.door.count() != 0; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); s.door.Inside() != 0; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatal("places are still taken:", s.door.count())
+			t.Fatal("places are still taken:", s.door.Inside())
 		}
 	}
 	ask(server.Client(), server.URL+identity, account, 200)

@@ -110,6 +110,9 @@ func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 		var b []byte
 		b, err = io.ReadAll(r.Body)
 		if err == nil && len(b) == 0 {
+			if err = s.errand(r.Context()); err != nil {
+				break
+			}
 			if r.Pattern == "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh" {
 				result, err = service.RefreshRun(r.Context(), identity, r.PathValue("run"), r.Header.Get("Idempotency-Key"))
 			} else {

@@ -81,6 +81,9 @@ func (s *Server) collection(action string) http.HandlerFunc {
 		case "work":
 			var x workflow.CollectionWorkRequest
 			if e = workflowInput(w, r, &x); e == nil {
+				e = s.errand(r.Context())
+			}
+			if e == nil {
 				out, e = service.WorkCollection(r.Context(), identity, r.PathValue("collection"), r.Header.Get("Idempotency-Key"), x)
 			}
 		case "connections":

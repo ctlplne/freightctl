@@ -32,6 +32,9 @@ func (s *Server) onboardingProbe(w http.ResponseWriter, r *http.Request) {
 	} else if id := r.PathValue("probe"); id != "" {
 		var request workflow.OnboardingProbeWorkRequest
 		if err = workflowInput(w, r, &request); err == nil {
+			err = s.errand(r.Context())
+		}
+		if err == nil {
 			result, err = service.WorkOnboardingProbe(r.Context(), identity, id, r.Header.Get("Idempotency-Key"), request)
 		}
 	} else {

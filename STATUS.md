@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1051](docs/qualification/evidence/F1051-slow-servers-leave-turns-free.json)
+does the same for slow servers (D218): a silent mail relay, directory or
+identity provider no longer keeps everybody else waiting, and deliveries,
+scans and long reads have small pools of their own.
+
 [F1050](docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json)
 fixes a more serious defect (D217): eight connections that each sent one byte
 and stopped, from anyone and without an account, took the whole HTTPS server

@@ -234,7 +234,7 @@ func (s *Server) uploadAction(w http.ResponseWriter, r *http.Request, abort bool
 	var result *custody.UploadResult
 	if abort {
 		result, err = s.Service.AbortUpload(r.Context(), identity, r.PathValue("upload"), r.Header.Get("Idempotency-Key"))
-	} else {
+	} else if err = s.long(r.Context()); err == nil {
 		result, err = s.Service.CompleteUpload(r.Context(), identity, r.PathValue("upload"), r.Header.Get("Idempotency-Key"))
 	}
 	if err != nil {

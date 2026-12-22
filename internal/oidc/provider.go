@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
@@ -64,16 +65,25 @@ func (p *provider) fetch(ctx context.Context, target string) ([]byte, error) {
 		return nil, ErrProvider
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return nil, ErrProvider
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDocument+1))
-	if err != nil || resp.StatusCode != http.StatusOK || len(body) > maxDocument {
-		return nil, ErrProvider
-	}
-	return body, nil
+	return p.ask(ctx, req)
+}
+
+// ask sends one request to the provider and returns the body of its 200.
+// Waiting for it takes no turn from other requests.
+func (p *provider) ask(ctx context.Context, req *http.Request) (body []byte, err error) {
+	admission.Elsewhere(ctx, func() {
+		resp, failed := p.client.Do(req)
+		if failed != nil {
+			err = ErrProvider
+			return
+		}
+		defer resp.Body.Close()
+		body, failed = io.ReadAll(io.LimitReader(resp.Body, maxDocument+1))
+		if failed != nil || resp.StatusCode != http.StatusOK || len(body) > maxDocument {
+			body, err = nil, ErrProvider
+		}
+	})
+	return body, err
 }
 
 func httpsURL(s string) bool {
@@ -138,14 +148,9 @@ func (p *provider) exchange(ctx context.Context, clientID string, secret []byte,
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.SetBasicAuth(url.QueryEscape(clientID), url.QueryEscape(string(secret)))
-	resp, err := p.client.Do(req)
+	body, err := p.ask(ctx, req)
 	if err != nil {
-		return "", ErrProvider
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDocument+1))
-	if err != nil || resp.StatusCode != http.StatusOK || len(body) > maxDocument {
-		return "", ErrProvider
+		return "", err
 	}
 	var t struct {
 		IDToken   string `json:"id_token"`

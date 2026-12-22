@@ -2510,7 +2510,8 @@
         "docs/qualification/evidence/F683-transfer-load.json",
         "docs/qualification/evidence/F684-download-authority-window.json",
         "docs/qualification/evidence/F1003-transfer-load-textfile.json",
-        "docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json"
+        "docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json",
+        "docs/qualification/evidence/F1051-slow-servers-leave-turns-free.json"
       ],
       "remaining_details": [
         "F074 repair0c681c7 is pushed; native41879484903 and public41879485022 remain queued. cc05701 actually started and was preserved: ARM761pass/12D155fail/0skip; x86702pass/12D155fail/0skip then600second timeout. D156 untouched rotation/revocation passes both, without qualifying ambiguous recovery. Exact original logs/manifests are retained. Require complete repair suites, template isolation, independent AEAD and all public profiles; retained35, local inference/scanner, external prerequisites and all whole-goal gates remain unchanged.",
@@ -2527,7 +2528,7 @@
         "F683 starts O-LOAD with `freightctl transfer-load`: a bounded repeatable HTTPS workload reporting verified throughput, nearest-rank stage latencies, admission refusals (capacity_busy, storage_quota_reached) and failures separately. First shared-machine measurements: about 314 KB/s verified for 256 KiB files at concurrency 4 with download p50 1.9 s (a slow path to investigate here), exact quota refusals, and 88 of 96 transfers refused capacity_busy with no failures at concurrency 32. Reference hardware, baseline publication, large-file, soak, mixed-protocol and server-side resource measurement remain open.",
         "F684 follows the F683 download finding: each authorized revision read is its own PostgreSQL authority transaction (about 13 ms here regardless of size) and ServeContent copied in 32 KiB pieces, so 256 KiB cost eight checks. HTTPS downloads now copy in the reader's 256 KiB window (the documented revocation bound), still rechecking authority on every read; interleaved runs moved download p50 from 0.27-0.30 s to 0.12-0.16 s, and 83 affected API journeys passed. The 1.9 s figure was mostly shared-machine contention. Reference hardware and other adapters' read sizes remain open.",
         "F1003: transfer-load can write its results as a Prometheus textfile (14 gauges, atomic, closed-word labels), linted by stock promtool. A reference machine, baseline, large files, soak and mixed-protocol runs remain.",
-        "F1050: HTTPS requests hold one of 256 places (a quarter per address, half per tenant) and one of 8 turns only while the server works for them, so slow clients cannot stop it. Still open: turns kept while another server is slow, fair shares for SFTP and FTPS, and a flood from many addresses."
+        "F1050: HTTPS requests hold one of 256 places (a quarter per address, half per tenant) and one of 8 turns only while the server works for them, so slow clients cannot stop it. F1051: turns are given back while another server is asked. Still open: fair shares for SFTP, FTPS, AS2, AS4 and the other receivers, and a flood from many addresses."
       ]
     },
     {

@@ -3504,6 +3504,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json"
       ]
+    },
+    {
+      "id": "D218",
+      "severity": "Availability: an outage of the mail relay could become an outage of the HTTPS server",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "42a5811d",
+      "journey": "TestASilentMailRelayKeepsNobodyElseWaiting",
+      "title": "Requests kept their turn while they waited for another server",
+      "first_failure": "With eight people publishing links through a mail relay that stayed silent, every other request got 503.",
+      "cause": "A request held its turn while it waited for a relay, a directory or an identity provider, for up to 15 or 20 seconds each.",
+      "resolution": "The turn is given back while another server is asked. Requests that must hold a database connection meanwhile, and those that read whole files, have small pools of their own.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1051-slow-servers-leave-turns-free.json"
+      ]
     }
   ]
 }

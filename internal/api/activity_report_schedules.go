@@ -14,7 +14,7 @@ import (
 // auditTurn makes this the one audit request being worked on. Its slot is
 // free again as soon as the answer starts to go out.
 func (s *Server) auditTurn(w http.ResponseWriter, r *http.Request) bool {
-	if turnOf(r).join(r.Context(), s.auditSlots, 0) {
+	if turnOf(r).Join(r.Context(), s.auditSlots, 0) {
 		return true
 	}
 	fail(w, 503, "audit_capacity_busy")

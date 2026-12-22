@@ -122,6 +122,9 @@ func (s *Server) mcpProcessingWorkflowControl(ctx context.Context, scope store.S
 	case "freightctl.inspect_processing_workflow":
 		return mcpProcessingStatus(view, "current-observation")
 	case "freightctl.work_processing_workflow":
+		if err = s.errand(ctx); err != nil {
+			return nil, err
+		}
 		result, err := service.Work(ctx, scope, args.Run, args.Key)
 		if err != nil {
 			return nil, err

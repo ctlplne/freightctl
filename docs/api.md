@@ -229,6 +229,14 @@ they cannot keep signed-in accounts waiting. `/healthz`, `/readyz` and
 `/metrics` need neither, so a busy server is not taken for a dead one and
 restarted.
 
+Other servers can be slow too. While a directory, an identity provider or a
+mail relay is being asked, the request steps aside and somebody else has the
+turn. Requests that keep a PostgreSQL connection while they wait for somebody
+else (a delivery, a collection, a connection probe, a scan, a model) have at
+most 3 turns between them, and so do requests that read whole files
+(completing an upload, a copy, a storage check). Beyond that they wait up to
+5 seconds and then get `capacity_busy`, while everything else is served.
+
 Behind a reverse proxy or the freightctl gateway every request comes from
 that one address, which may hold a quarter of the places, so raise
 `--max-requests` there. A flood from many addresses can still fill all

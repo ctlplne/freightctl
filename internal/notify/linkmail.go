@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -98,7 +99,10 @@ func (m *LinkMail) Domain() string { return store.MailDomain(m.Relay.From) }
 func (m *LinkMail) Send(ctx context.Context, to string, message func(time.Time) []byte) (int, error) {
 	relay := m.Relay
 	relay.To = to
-	return SendMessage(ctx, &relay, message)
+	var status int
+	var err error
+	admission.Elsewhere(ctx, func() { status, err = SendMessage(ctx, &relay, message) })
+	return status, err
 }
 
 // ShareMessage is a share link's email: plain text, the link (with its secret

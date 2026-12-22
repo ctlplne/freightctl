@@ -255,6 +255,9 @@ func (s *Server) callMCPTool(ctx context.Context, scope store.Scope, name string
 			return nil, store.ErrExchangeInput
 		}
 		request := workflow.OnwardReconcileRequest{OnwardLookup: workflow.OnwardLookup{Start: original, ReceiptKey: args.ReceiptKey}, RunID: args.Run, DeliveryID: args.Delivery}
+		if err := s.errand(ctx); err != nil {
+			return nil, err
+		}
 		result, err := (&workflow.Service{Custody: s.Service}).ReconcileOnward(ctx, scope, args.Key, request)
 		if err == workflow.ErrInput {
 			return nil, store.ErrExchangeInput

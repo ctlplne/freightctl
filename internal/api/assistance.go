@@ -55,6 +55,9 @@ func (s *Server) assistance(w http.ResponseWriter, r *http.Request) {
 			err = assistance.ErrInput
 			break
 		}
+		if err = s.errand(r.Context()); err != nil {
+			break
+		}
 		result, err = s.Assistance.Generate(r.Context(), scope, r.PathValue("job"), key)
 	default:
 		var decision assistance.Decision

@@ -158,7 +158,7 @@ func (s *Server) oidcTokenExchange(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_token_exchange_request")
 		return
 	}
-	if !turnOf(r).join(r.Context(), s.exchangeSlots, turnWait) {
+	if !turnOf(r).Join(r.Context(), s.exchangeSlots, turnWait) {
 		fail(w, 503, "oidc_token_exchange_busy")
 		return
 	}

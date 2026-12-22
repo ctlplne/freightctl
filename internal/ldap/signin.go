@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delegation"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -211,6 +212,56 @@ func single(e Entry, attr string) (string, bool) {
 	return v[0], true
 }
 
+// lookUp has the whole conversation with the directory: it finds the person,
+// checks the password and reads the groups.
+func (a *Authenticator) lookUp(ctx context.Context, name, username string, password []byte) (*Entry, []string, error) {
+	conn, err := Dial(ctx, a.cfg.URL, a.ca)
+	if err != nil {
+		return nil, nil, ErrDirectory
+	}
+	defer conn.Close()
+	if conn.Bind(ctx, a.cfg.BindDN, a.bindPW.Bytes) != nil {
+		return nil, nil, ErrDirectory
+	}
+	people, err := conn.Search(ctx, a.cfg.UserBaseDN, And(Equal("objectClass", a.cfg.UserObjectClass), Equal(a.cfg.UsernameAttribute, username)),
+		[]string{a.cfg.IDAttribute, a.cfg.NameAttribute}, 2)
+	switch {
+	case errors.Is(err, ErrTooMany) || (err == nil && len(people) != 1):
+		// Unknown and ambiguous names answer like a wrong password, so the
+		// sign-in form does not reveal who exists.
+		a.record(name, true)
+		return nil, nil, ErrInvalidCredentials
+	case err != nil:
+		return nil, nil, ErrDirectory
+	}
+	person := people[0]
+	if _, ok := single(person, a.cfg.IDAttribute); !ok || !validDN(person.DN) {
+		return nil, nil, ErrDirectory
+	}
+	if err = conn.Bind(ctx, person.DN, password); errors.Is(err, ErrInvalidCredentials) {
+		a.record(name, true)
+		return nil, nil, ErrInvalidCredentials
+	} else if err != nil {
+		return nil, nil, ErrDirectory
+	}
+	a.record(name, false)
+	// Group membership is read with the service account, not the person's
+	// own rights, so a directory ACL cannot hide a membership from the check.
+	if conn.Bind(ctx, a.cfg.BindDN, a.bindPW.Bytes) != nil {
+		return nil, nil, ErrDirectory
+	}
+	entries, err := conn.Search(ctx, a.cfg.GroupBaseDN, And(Equal("objectClass", a.cfg.GroupObjectClass), Equal(a.cfg.GroupMemberAttr, person.DN)),
+		[]string{a.cfg.GroupNameAttr}, 256)
+	if err != nil {
+		return nil, nil, ErrDirectory
+	}
+	var groups []string
+	for _, g := range entries {
+		groups = append(groups, g.Attrs[strings.ToLower(a.cfg.GroupNameAttr)]...)
+	}
+	return &person, groups, nil
+}
+
 // SignIn checks the password with the directory and provisions the person's
 // delegated account. key must be unique per attempt.
 func (a *Authenticator) SignIn(ctx context.Context, username string, password []byte, key string) (*SignIn, error) {
@@ -229,57 +280,20 @@ func (a *Authenticator) SignIn(ctx context.Context, username string, password []
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	conn, err := Dial(ctx, a.cfg.URL, a.ca)
-	if err != nil {
-		return nil, ErrDirectory
-	}
-	defer conn.Close()
-	if conn.Bind(ctx, a.cfg.BindDN, a.bindPW.Bytes) != nil {
-		return nil, ErrDirectory
-	}
-	people, err := conn.Search(ctx, a.cfg.UserBaseDN, And(Equal("objectClass", a.cfg.UserObjectClass), Equal(a.cfg.UsernameAttribute, username)),
-		[]string{a.cfg.IDAttribute, a.cfg.NameAttribute}, 2)
-	switch {
-	case errors.Is(err, ErrTooMany) || (err == nil && len(people) != 1):
-		// Unknown and ambiguous names answer like a wrong password, so the
-		// sign-in form does not reveal who exists.
-		a.record(name, true)
-		return nil, ErrInvalidCredentials
-	case err != nil:
-		return nil, ErrDirectory
-	}
-	person := people[0]
-	subject, ok := single(person, a.cfg.IDAttribute)
-	if !ok || !validDN(person.DN) {
-		return nil, ErrDirectory
-	}
-	if err = conn.Bind(ctx, person.DN, password); errors.Is(err, ErrInvalidCredentials) {
-		a.record(name, true)
-		return nil, ErrInvalidCredentials
-	} else if err != nil {
-		return nil, ErrDirectory
-	}
-	a.record(name, false)
-	// Group membership is read with the service account, not the person's
-	// own rights, so a directory ACL cannot hide a membership from the check.
-	if conn.Bind(ctx, a.cfg.BindDN, a.bindPW.Bytes) != nil {
-		return nil, ErrDirectory
-	}
-	entries, err := conn.Search(ctx, a.cfg.GroupBaseDN, And(Equal("objectClass", a.cfg.GroupObjectClass), Equal(a.cfg.GroupMemberAttr, person.DN)),
-		[]string{a.cfg.GroupNameAttr}, 256)
-	if err != nil {
-		return nil, ErrDirectory
-	}
+	var person *Entry
 	var groups []string
-	for _, g := range entries {
-		groups = append(groups, g.Attrs[strings.ToLower(a.cfg.GroupNameAttr)]...)
+	var err error
+	admission.Elsewhere(ctx, func() { person, groups, err = a.lookUp(ctx, name, username, password) })
+	if err != nil {
+		return nil, err
 	}
+	subject, _ := single(*person, a.cfg.IDAttribute)
 	perms, root, err := delegation.Delegate(a.cfg.Roles, groups)
 	if err != nil {
 		a.accts.Disable(ctx, subject, key)
 		return nil, err
 	}
-	display, _ := single(person, a.cfg.NameAttribute)
+	display, _ := single(*person, a.cfg.NameAttribute)
 	credential, id, err := a.accts.Provision(ctx, subject, a.accts.Label(display, subject), perms, root, key)
 	if err != nil {
 		return nil, err

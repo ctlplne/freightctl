@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -170,8 +171,8 @@ func (s *Server) guestTurn(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // smallTurn joins a smaller pool, or says when to come back.
-func smallTurn(w http.ResponseWriter, r *http.Request, pool chan struct{}, busy string) bool {
-	if turnOf(r).join(r.Context(), pool, turnWait) {
+func smallTurn(w http.ResponseWriter, r *http.Request, pool admission.Pool, busy string) bool {
+	if turnOf(r).Join(r.Context(), pool, turnWait) {
 		return true
 	}
 	w.Header().Set("Retry-After", "5")
@@ -296,8 +297,8 @@ func (s *Server) streamGuest(w http.ResponseWriter, r *http.Request, kind string
 	w.WriteHeader(status)
 	// 256 KiB is the largest bounded read; each read rechecks authority.
 	counter := &countingWriter{w: w}
-	_, _ = io.CopyBuffer(counter, io.NewSectionReader(turnReader{ReaderAt: stream.Reader, ctx: r.Context(), turn: turnOf(r)}, stream.Offset, stream.File.Size-stream.Offset), make([]byte, 256<<10))
-	done := turnOf(r).borrow(r.Context())
+	_, _ = io.CopyBuffer(counter, io.NewSectionReader(turnOf(r).Sending(r.Context(), stream.Reader), stream.Offset, stream.File.Size-stream.Offset), make([]byte, 256<<10))
+	done := turnOf(r).Borrow(r.Context())
 	err = stream.Finish(counter.n)
 	done()
 	if err != nil {
