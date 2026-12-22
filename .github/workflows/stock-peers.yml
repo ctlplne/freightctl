@@ -217,15 +217,15 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
             -run '^TestAgentNativeBrowserWatchesQueuesRotatesAndRevokes$' -v ./internal/api
-      - name: Secure form published, answered with one file and closed in a native browser
+      - name: Secure form published, answered and closed, and its held files checked and released, in a native browser
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
           FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
         run: |
           test "$(uname -m)" = x86_64
-          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
-            -run '^TestFormNativeBrowserPublishesSubmitsStartsExportsAndCloses$' -v ./internal/api
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=300s -count=1 \
+            -run '^TestForm(NativeBrowserPublishesSubmitsStartsExportsAndCloses|ChecksNativeBrowser)$' -v ./internal/api
       - name: Collected stock SFTP artifact through browser custody to stock SFTP
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:

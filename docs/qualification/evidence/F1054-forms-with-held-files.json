@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "F1054",
+  "observed_at": "2026-12-22",
+  "base_candidate": "9f7d7cce",
+  "qualification_claim": false,
+  "scope": "GOAL section 9 (forms create an approved workflow run) together with intake checks, D221 and D222: a secure form did not work where new files are held for checks, and a stop between storing a form's file and recording its submission stranded that submission for good.",
+  "first_failures": [
+    "In a workspace with an active intake policy every form submission failed after its bytes were stored: the submitter got 503 operation_unavailable on each try, the submission stayed received, and its workflow never started, not even after the file was released. PostgreSQL accepted a submission only for a file already in the inbox, which a held one is not.",
+    "In every workspace, a server that stopped between storing the file and recording the submission left it in the inbox with its submission waiting, and refused each retry with path_exists: the no-overwrite condition was judged before the earlier receipt. Code and guide promised the opposite.",
+    "A file sent to a form that had closed meanwhile was refused, but stored in the inbox all the same."
+  ],
+  "contract": "Migration 193: a submission is accepted when its exact bytes are in the inbox, or held by an unreleased check of the form's owner with exactly that place reserved; it starts only once no check holds the file. The file, its place and the acceptance are one transaction. A release starts the one run the form promised and stands even if that run cannot start. Once the bytes are stored the submitter gets a receipt, whatever keeps the workflow from starting; the owner sees file_check (held, running, passed, rejected, failed) and form_submission_held.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64); Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; stock curl 8.23.0 and Brave 159 with Node 26. No inference.",
+    "states": "TestFormSubmissionsWaitForTheirChecks, TestFormSubmissionsSurviveCrashesAroundARelease (a stop between any two steps, and an acceptance beside a release, always end in exactly one run), TestAFormFileIsStoredWithItsSubmissionOrNotAtAll (a failure in the last step leaves no file, path, check or receipt), TestAStrandedFormSubmissionIsFinishedByARetry, TestFormSubmitterIsNotRefusedForTheOwnersWorkflow, all with -race.",
+    "database": "TestPostgreSQLRefusesForgedHeldSubmissions: another place than the one reserved, the inbox itself, a place outside it, no place, and a start while held are refused with their exact events, beside valid controls.",
+    "interfaces": "TestFormFilesPassIntakeChecksOverHTTPS with stock curl as the submitter; TestFormChecksNativeBrowser shows both people's screens from the receipt to the start, with 3 axe checks; the existing form journeys over HTTPS, in the CLI and in the browser still pass.",
+    "upgrade": "A server built from 9f7d7cce (schema 192) stranded a submission with two 503 answers. After the upgrade the same request got 200 accepted without a second copy, and the release started its run.",
+    "red": "Eleven break checks, none editing the shared tree: the old guard, a guard without the exact place, the inbox or the held start, a release that starts nothing, an owner's trouble told to the submitter, file and submission in two steps, stranded ones ignored, a closed form that reads bytes, and an owner who is told nothing.",
+    "logs": {
+      "suites": {
+        "sha256": "f56d0584efa301a94b345e90850599de57bc59429eb0f454f65e01fb6f1ae441",
+        "bytes": 30046
+      },
+      "reds": {
+        "sha256": "c59da39c7570c524f4dd6d2a6768983c99832a00fe290da36e74d57c7554d6ce",
+        "bytes": 1921
+      },
+      "upgrade": {
+        "sha256": "3b46f2c912573da40de1cdfe4bb5027fc6ec19b4aa3ee5a6e3de303d2936e492",
+        "bytes": 404
+      }
+    }
+  },
+  "limits": "Somebody still has to run the checks and release each file, and only the account that received it can (R008). A submission whose workflow could not start is shown in the form's list, not yet on the Attention tab. Native Linux and Windows browser runs are owed by CI."
+}

@@ -27,6 +27,7 @@ import {
   type FormSubmissionResult,
   type FormWorkflowChoice,
   type PublicForm,
+  type SubmissionCheck,
   type SubmissionReceipt,
 } from "./form-types";
 
@@ -43,6 +44,7 @@ export const formMessages: Record<string, string> = {
   form_workflow_not_approved: "That workflow version is not approved, or it is not yours. Approve it in Workflows first, then check it again here.",
   form_submission_not_found: "That submission does not exist.",
   form_submission_state: "That step does not fit the submission's state. If its file never arrived within one hour, the submitter must send the form again.",
+  form_submission_held: "This file is still held by intake checks. Run its checks and release it in Intake checks; its workflow then starts by itself.",
   form_submission_conflict: "This submission was already sent with different answers or a different file. Start a new submission.",
   form_unavailable: "This form no longer works because its owner's access changed. Ask the person who sent it.",
   form_capacity_busy: "The server is busy with other uploads. Wait a few seconds and try again.",
@@ -82,6 +84,14 @@ const kindWords: Record<FormKind, string> = {
 };
 const statusWords: Record<Form["status"], string> = { open: "Open", full: "Full", expired: "Expired", closed: "Closed" };
 const stateWords: Record<string, string> = { received: "Answers received, file not yet arrived", accepted: "File stored, workflow not yet started", started: "Workflow started" };
+// What the owner of a file held by intake checks does next.
+const heldWords: Record<SubmissionCheck, string> = {
+  held: "File stored and held. Run its checks in Intake checks, then release it; its workflow then starts by itself.",
+  running: "File stored and held. Its checks are running.",
+  passed: "File stored and held. Its checks passed: release it in Intake checks and its workflow starts by itself.",
+  rejected: "File stored, but its checks refused it. Its workflow will not start.",
+  failed: "File stored and held. A check could not finish: run it again in Intake checks.",
+};
 const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MiB` : `${(n / 1073741824).toFixed(1)} GiB`);
 
 interface Draft {
@@ -210,7 +220,7 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
     <section aria-label="Secure forms" className="panel">
       <h2>Secure forms</h2>
       <p className="help">
-        A secure form asks someone without an account a few questions and takes one file. You send them the link. Their answers are checked, the file is stored in your inbox folder only if it arrives exactly as declared (same size and SHA-256 fingerprint), and then your approved workflow starts on that exact file. The link stops working when you close the form, when it expires or fills up, or when your own access changes.
+        A secure form asks someone without an account a few questions and takes one file. You send them the link. Their answers are checked, the file is stored in your inbox folder only if it arrives exactly as declared (same size and SHA-256 fingerprint), and then your approved workflow starts on that exact file. If this workspace holds new files for checks, both happen when you release the file in Intake checks. The link stops working when you close the form, when it expires or fills up, or when your own access changes.
       </p>
       <form aria-label="Publish a form" onSubmit={(e) => { e.preventDefault(); if (valid) publish(); }}>
         <label>Form title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Supplier invoices" autoComplete="off" maxLength={120} /></label>
@@ -339,8 +349,8 @@ export function SecureForms({ api, session, onError, onNotice }: { api: Api; ses
                       ))}
                     </dl>
                   </td>
-                  <td>{stateWords[s.state]}</td>
-                  <td>{s.state === "accepted" && <button type="button" className="secondary" disabled={busy} onClick={() => start(selected.form, s.id)} aria-label={`Start the workflow for submission ${s.ordinal}`}>Start workflow</button>}</td>
+                  <td>{s.file_check ? heldWords[s.file_check] : stateWords[s.state]}</td>
+                  <td>{s.state === "accepted" && !s.file_check && <button type="button" className="secondary" disabled={busy} onClick={() => start(selected.form, s.id)} aria-label={`Start the workflow for submission ${s.ordinal}`}>Start workflow</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -449,7 +459,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
         <section aria-label="Your submission receipt">
           <p role="status">Your answers and file arrived. Submission number {one.ordinal}.</p>
           <p>File <strong>{one.file_name}</strong>, {bytes(one.file_size)}, SHA-256 fingerprint <code aria-label="File fingerprint">{one.file_sha256}</code>. Keep this page or note the fingerprint if you want proof of exactly what you sent.</p>
-          <p>{one.state === "started" ? "Its review has started." : "It is stored; its review will start shortly."}</p>
+          <p>{one.state === "started" ? "Its review has started." : "It is stored safely. Its review has not started yet; there is nothing more for you to do."}</p>
         </section>
       </main>
     );
@@ -470,7 +480,7 @@ export function FormSubmit({ fragment }: { fragment: FormFragment }) {
                   <td>{bytes(r.file_size)}</td>
                   <td><code>{r.file_sha256}</code></td>
                   <td>{r.ordinal}</td>
-                  <td>{r.state === "started" ? "Started" : "Starting shortly"}</td>
+                  <td>{r.state === "started" ? "Started" : "Not started yet"}</td>
                 </tr>
               ))}
             </tbody>

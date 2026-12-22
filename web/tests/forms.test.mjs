@@ -83,6 +83,16 @@ test("form decoders accept the exact shapes and refuse inconsistent ones", () =>
     submission({ answers: { company: 1 } }),
     submission({ answers: [] }),
   ]) assert.throws(() => T.asSubmission(bad), /invalid_server_response/);
+  // A file that intake checks still hold says so, and only while accepted.
+  const waiting = { state: "accepted", run_id: undefined, started_at: undefined };
+  for (const file_check of T.submissionChecks) assert.equal(T.asSubmission(submission({ ...waiting, file_check })).file_check, file_check);
+  assert.equal("file_check" in T.asSubmission(submission(waiting)), false);
+  for (const bad of [
+    submission({ ...waiting, file_check: "released" }),
+    submission({ ...waiting, file_check: "" }),
+    submission({ file_check: "held" }),
+    submission({ state: "received", file_id: undefined, run_id: undefined, accepted_at: undefined, started_at: undefined, file_check: "held" }),
+  ]) assert.throws(() => T.asSubmission(bad), /invalid_server_response/);
   const issue = T.asFormIssue({ form: form(), link_secret: secret, replayed: false });
   assert.equal(issue.link_secret, secret);
   assert.equal(T.asFormIssue({ form: form(), replayed: true }).link_secret, undefined);

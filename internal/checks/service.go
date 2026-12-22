@@ -11,6 +11,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/scanner"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
 type Service struct{ Custody *custody.Service }
@@ -615,7 +616,20 @@ func (s *Service) run(ctx context.Context, scope store.Scope, id, key string, re
 	}
 	return &Result{Resource: attemptData}, nil
 }
+
+// Release publishes a file whose checks passed, at the place reserved for it
+// when it arrived. If it came through a secure form, the one workflow run
+// that form promised starts now. The release stands whether or not it can:
+// the form's owner sees a submission that did not start and may start it.
 func (s *Service) Release(ctx context.Context, scope store.Scope, id, key string, d ReleaseDecision) (*Result, error) {
+	result, err := s.release(ctx, scope, id, key, d)
+	if err == nil {
+		_ = (&workflow.Service{Custody: s.Custody, Processor: s}).StartReleasedSubmission(ctx, scope, id)
+	}
+	return result, err
+}
+
+func (s *Service) release(ctx context.Context, scope store.Scope, id, key string, d ReleaseDecision) (*Result, error) {
 	if !keyPattern.MatchString(key) || !hashPattern.MatchString(d.SHA256) || !hashPattern.MatchString(d.PolicyHash) || !hashPattern.MatchString(d.ReportHash) || d.Revision < 1 {
 		return nil, ErrInput
 	}

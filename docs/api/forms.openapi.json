@@ -87,7 +87,7 @@
             }
           }
         },
-        "description": "Named refusal. 400 invalid_form_command, form_answers_invalid (a missing required answer, an unknown or duplicate key, a wrong type or an invalid email, number, date or choice) or form_file_invalid (a file name, extension, size or Content-Length outside the form's limits or the declaration) or form_max_bytes_over_server_limit (a form may not promise a larger file than this server stores, serve --max-file-bytes); 401 unauthorized or form_passcode_rejected (a passcode form was given a wrong or missing passcode; each one counts); 403 permission_denied or form_mail_recipient_not_allowed (mail_to is outside this server's link-mail domains; nothing was published); 404 form_not_found (wrong link), form_submission_not_found or not_found (a missing inbox folder); 409 idempotency_conflict, form_submission_conflict (that submission key was used for other answers or another file), form_submission_state (the step needs another state, or the one-hour upload window passed), form_workflow_not_approved, form_mail_unavailable (this server does not email links; nothing was published) or form_not_ready (freightctl has not yet confirmed the form's email was sent; nothing was judged or counted, try again in a minute); 410 form_closed (closed or expired), form_full (all submissions used) or form_unavailable (the owner's credential or authority changed); 413 evidence_bound_exceeded or form_file_too_large (the declared file is larger than this server stores; nothing was recorded); 429 form_locked (five wrong passcodes in a row lock a passcode form for 15 minutes, even for the right passcode); 422 integrity_mismatch (the bytes do not hash to the declared SHA-256); 502 form_mail_failed (the relay refused the email or did not answer, so the form was closed; publish a new one); 503 form_capacity_busy (retry after 5 seconds)."
+        "description": "Named refusal. 400 invalid_form_command, form_answers_invalid (a missing required answer, an unknown or duplicate key, a wrong type or an invalid email, number, date or choice) or form_file_invalid (a file name, extension, size or Content-Length outside the form's limits or the declaration) or form_max_bytes_over_server_limit (a form may not promise a larger file than this server stores, serve --max-file-bytes); 401 unauthorized or form_passcode_rejected (a passcode form was given a wrong or missing passcode; each one counts); 403 permission_denied or form_mail_recipient_not_allowed (mail_to is outside this server's link-mail domains; nothing was published); 404 form_not_found (wrong link), form_submission_not_found or not_found (a missing inbox folder); 409 idempotency_conflict, form_submission_conflict (that submission key was used for other answers or another file), form_submission_state (the step needs another state, or the one-hour upload window passed), form_submission_held (intake checks still hold the submission's file; releasing it starts the workflow), form_workflow_not_approved, form_mail_unavailable (this server does not email links; nothing was published) or form_not_ready (freightctl has not yet confirmed the form's email was sent; nothing was judged or counted, try again in a minute); 410 form_closed (closed or expired), form_full (all submissions used) or form_unavailable (the owner's credential or authority changed); 413 evidence_bound_exceeded or form_file_too_large (the declared file is larger than this server stores; nothing was recorded); 429 form_locked (five wrong passcodes in a row lock a passcode form for 15 minutes, even for the right passcode); 422 integrity_mismatch (the bytes do not hash to the declared SHA-256); 502 form_mail_failed (the relay refused the email or did not answer, so the form was closed; publish a new one); 503 form_capacity_busy (retry after 5 seconds)."
       }
     },
     "schemas": {
@@ -226,6 +226,9 @@
                 },
                 "answers": {
                   "description": "Any JSON value, as the matching read returns it"
+                },
+                "file_check": {
+                  "type": "string"
                 },
                 "file_id": {
                   "type": "string"
@@ -578,6 +581,9 @@
                     "answers": {
                       "description": "Any JSON value, as the matching read returns it"
                     },
+                    "file_check": {
+                      "type": "string"
+                    },
                     "file_id": {
                       "type": "string"
                     },
@@ -833,6 +839,9 @@
                       },
                       "answers": {
                         "description": "Any JSON value, as the matching read returns it"
+                      },
+                      "file_check": {
+                        "type": "string"
                       },
                       "file_id": {
                         "type": "string"
@@ -1097,6 +1106,9 @@
                     "answers": {
                       "description": "Any JSON value, as the matching read returns it"
                     },
+                    "file_check": {
+                      "type": "string"
+                    },
                     "file_id": {
                       "type": "string"
                     },
@@ -1346,6 +1358,9 @@
                     "answers": {
                       "description": "Any JSON value, as the matching read returns it"
                     },
+                    "file_check": {
+                      "type": "string"
+                    },
                     "file_id": {
                       "type": "string"
                     },
@@ -1472,6 +1487,9 @@
                 },
                 "answers": {
                   "description": "Any JSON value, as the matching read returns it"
+                },
+                "file_check": {
+                  "type": "string"
                 },
                 "file_id": {
                   "type": "string"
@@ -1711,6 +1729,9 @@
           "answers": {
             "description": "Any JSON value, as the matching read returns it"
           },
+          "file_check": {
+            "type": "string"
+          },
           "file_id": {
             "type": "string"
           },
@@ -1910,7 +1931,7 @@
                 }
               }
             },
-            "description": "Accepted and started (state 'started'), or accepted with the start still to be finished by the owner (state 'accepted')"
+            "description": "Stored: 'started' when the form's workflow runs already, 'accepted' when it does not yet (intake checks hold the file until its owner releases it, or the workflow could not start). Either way the submitter is done"
           },
           "default": {
             "$ref": "#/components/responses/Refusal"
@@ -2169,7 +2190,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "A page of submissions in ordinal order after ?after= (default 0), ?limit= 1 to 500 (default 100). next_after is 0 on the last page"
+        "summary": "A page of submissions in ordinal order after ?after= (default 0), ?limit= 1 to 500 (default 100). next_after is 0 on the last page. file_check names the state of the intake check that still holds an accepted submission's file: held, running, passed, rejected or failed"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/forms/{form}/submissions/export": {
@@ -2246,7 +2267,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Owner: start the form's workflow on an accepted submission whose run was not yet recorded (for example after a crash). Idempotent: a started submission returns as it is. No request body"
+        "summary": "Owner: start the form's workflow on an accepted submission whose run was not yet recorded (for example after a crash). A file that intake checks hold is refused with form_submission_held: releasing it starts the workflow by itself. Idempotent: a started submission returns as it is. No request body"
       }
     }
   }

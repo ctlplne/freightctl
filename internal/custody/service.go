@@ -55,6 +55,10 @@ type acceptanceOptions struct {
 	as4        *as4Acceptance
 	oftp       *oftpAcceptance
 	pesit      *pesitAcceptance
+	// bind records what a new file belongs to in the transaction that
+	// accepts it, so there is never one without the other. It runs last,
+	// once the file is at its place or held.
+	bind func(ctx context.Context, t *store.Transaction, f *store.File) error
 }
 
 // accept stores size bytes of body as a new file, once per key and meaning.
@@ -244,6 +248,11 @@ func (s *Service) commitAcceptance(ctx context.Context, scope store.Scope, key s
 	}
 	if inbound != nil {
 		if err = inbound.finish(ctx, t, s, f, held); err != nil {
+			return nil, false, err
+		}
+	}
+	if options.bind != nil {
+		if err = options.bind(ctx, t, f); err != nil {
 			return nil, false, err
 		}
 	}

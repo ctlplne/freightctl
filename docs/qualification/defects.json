@@ -3549,6 +3549,36 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1053-partner-receivers-fair-shares.json"
       ]
+    },
+    {
+      "id": "D221",
+      "severity": "Function: secure forms failed completely where new files are held for checks",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "9f7d7cce",
+      "journey": "TestFormFilesPassIntakeChecksOverHTTPS",
+      "title": "A form submission was accepted only for a file already in the inbox",
+      "first_failure": "With an active intake policy, sending a form's file was answered 503 on each try; the file was stored and held, the submission stayed received and its workflow never started.",
+      "cause": "Migration 92 demanded the published file at acceptance, and nothing connected a later release with the submission.",
+      "resolution": "Migration 193 also accepts a file held for exactly that place in the inbox; the release starts the form's workflow.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1054-forms-with-held-files.json"
+      ]
+    },
+    {
+      "id": "D222",
+      "severity": "Recovery: a stop at the wrong moment stranded a form submission for good",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "9f7d7cce",
+      "journey": "TestAStrandedFormSubmissionIsFinishedByARetry",
+      "title": "A form's file and its submission were recorded in two transactions, and a retry could not join them",
+      "first_failure": "With the file stored and the submission not yet recorded, each retry was refused with path_exists. A file sent to a form closed meanwhile also stayed in the inbox without a submission.",
+      "cause": "Two transactions, and a no-overwrite condition judged before the receipt of the earlier request.",
+      "resolution": "One transaction for the file, its place and the acceptance; a file stored by an older server is found by its request and used.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1054-forms-with-held-files.json"
+      ]
     }
   ]
 }

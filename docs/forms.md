@@ -127,13 +127,44 @@ open it later.
 2. **Accepted.** The submitter sends the raw bytes with `Content-Length`
    equal to the declared size, within one hour. They are stored durably and
    placed in the inbox only if their SHA-256 matches the declaration;
-   otherwise nothing is stored (`integrity_mismatch`).
+   otherwise nothing is stored (`integrity_mismatch`). The file, its place in
+   the inbox and the acceptance are written in one database transaction, so
+   there is never a file without its submission or a submission without its
+   file. A form that closed or expired meanwhile stores nothing.
 3. **Started.** One run of the approved workflow starts on that exact file.
    If the server stops between steps 2 and 3, the owner's **Start workflow**
    button (or `form-start`) finishes it; a retry by the submitter does too.
 
 A retry at any step converges on one file and one run. The receipt shows the
-file's fingerprint, so the submitter can prove exactly what they sent.
+file's fingerprint, so the submitter can prove exactly what they sent. Once
+the bytes are stored the submitter is done: if the workflow cannot start,
+for example because it was revoked, they still get their receipt, and the
+owner sees "File stored, workflow not yet started" and, on **Start
+workflow**, the reason.
+
+## Where new files are held for checks
+
+A workspace with an [intake policy](intake.md) holds every new file, however
+it arrives, until its contents were checked and somebody released it. Forms
+work there too.
+
+**ELI5:** a parcel goes through the scanner before it reaches your desk. The
+sender gets their stamped receipt as soon as the parcel is in the locked
+room with your desk written on it. Work on it begins when it is let out.
+
+- The submitter gets the ordinary receipt. It says that the review has not
+  started yet and that there is nothing more for them to do.
+- The file is not in the inbox yet; only its place there is reserved. The
+  owner's list says why, in words, and `file_check` says it in the API and
+  the CLI: `held`, `running`, `passed`, `rejected` or `failed`.
+- The form's owner runs the checks and releases the file, in **Intake
+  checks**, with `check-run` and `check-release`, or over HTTPS. Their account
+  needs `check_run` and `check_release` for that. The release puts the file
+  in the inbox and starts the form's workflow by itself, once.
+- **Start workflow** and `form-start` refuse a file that is still held
+  (`form_submission_held`). A file its checks refused never starts.
+- Held and refused files count toward the owner's 128 unreleased checks, as
+  any others do.
 
 ## File requests: a form with no questions
 
@@ -242,6 +273,7 @@ the download was cut short.
 | `form_workflow_not_approved` | 409 | approve that workflow version first; it must be yours |
 | `form_submission_conflict` | 409 | that key was used for other answers or another file; start a new submission |
 | `form_submission_state` | 409 | the step does not fit: bytes after the one-hour window, or a start before the bytes arrived |
+| `form_submission_held` | 409 | intake checks still hold the file: run them and release it, and the workflow starts by itself |
 | `form_not_ready` | 409 | freightctl has not yet confirmed the form's email was sent; try again in a minute |
 | `form_mail_unavailable` | 409 | this server does not email links; leave the address empty and send the link yourself |
 | `form_mail_recipient_not_allowed` | 403 | email only the listed domains, or send the link yourself |
@@ -271,10 +303,13 @@ in the same transaction:
   workflow version is approved and the owner's. A submission is inserted only
   with the form's `submit` change that counts it.
 - `SecureFormSubmissionAccepted` only for a stored file with exactly the
-  declared SHA-256 and size, at a path inside the inbox, within one hour of
-  receipt, while the form is open.
+  declared SHA-256 and size, within one hour of receipt, while the form is
+  open. The file is at a path inside the inbox, or (migration 193) an
+  unreleased intake check of the owner holds it with exactly that path
+  reserved.
 - `SecureFormSubmissionStarted` only for a workflow run of the form's owner,
-  workflow version and hash on that exact file.
+  workflow version and hash on that exact file, and never while a check
+  still holds it.
 
 Deletes are refused. A submitter can read a form only through the link
 fingerprint, and only as the owner whose live credential it names.
@@ -312,6 +347,28 @@ under the owner's own credential.
   inbox, a reader without permissions, replay and conflict, every answer type
   and invalid file, wrong length and wrong bytes, the limit, close, and raw
   SQL forgeries beside valid controls, and an owner whose permissions change.
+- Held files, all on real PostgreSQL and storage:
+  - `TestFormSubmissionsWaitForTheirChecks` takes a good and a broken file
+    through hold, check and release: receipts for both, one run for the good
+    one at its release, none ever for the broken one.
+  - `TestFormSubmissionsSurviveCrashesAroundARelease` stops between the steps
+    and lets a retry, the owner or a simultaneous release finish; there is
+    always exactly one run.
+  - `TestAFormFileIsStoredWithItsSubmissionOrNotAtAll` makes the last step
+    fail: no file, path, check or receipt stays behind, and the same request
+    then succeeds. Two simultaneous requests make one file, and a closed form
+    does not even ask for the bytes.
+  - `TestAStrandedFormSubmissionIsFinishedByARetry`: servers before migration
+    193 stored the file first and recorded the submission after it. One that
+    stopped in between left a submission that refused every retry; a retry
+    now finishes it without sending the bytes again.
+  - `TestPostgreSQLRefusesForgedHeldSubmissions` writes acceptances and a
+    start by hand, with their exact events: another place than the reserved
+    one, a place outside the inbox, no place at all, and a start while the
+    file is held are refused beside valid controls.
+  - `TestFormFilesPassIntakeChecksOverHTTPS` has stock `curl` send the files,
+    and `TestFormChecksNativeBrowser` (`sharebrowser`) shows both people's
+    screens in a real browser, from the receipt to the start.
 - `TestFormLimitsFollowTheServersLargestFile` (server limit 8 MiB): publishing
   16 MiB is refused, a 16 MiB form written through the store shows 8 MiB on its
   page, and a declared 8 MiB + 1 byte file is refused with 413 before it is

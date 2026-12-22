@@ -79,62 +79,69 @@ func (s *Service) ReceiveFormSubmission(ctx context.Context, scope store.Scope, 
 	return receipt, t.Tx.Commit(ctx)
 }
 
-// AcceptFormSubmission stores the submission's bytes in the form's inbox,
-// verifying their exact length and SHA-256 against the declaration, and then
-// records the acceptance. Both steps are idempotent per submission, so a
-// retry after a lost reply or a crash between them finishes without a second
-// copy. A submission already accepted reads no body.
-func (s *Service) AcceptFormSubmission(ctx context.Context, scope store.Scope, formID, id string, size int64, body io.Reader) (*store.Form, *store.Submission, error) {
+// AcceptFormSubmission stores the submission's bytes for the form's inbox,
+// verifying their exact length and SHA-256 against the declaration, and
+// records the acceptance in the same transaction: there is never a file
+// without its submission, nor the other way round. Where intake checks hold
+// new files, its place in the inbox is reserved until a release. Nothing is
+// read for a submission already accepted, or one that no longer can be.
+func (s *Service) AcceptFormSubmission(ctx context.Context, scope store.Scope, formID, id string, size int64, body io.Reader) (*store.Submission, error) {
+	key := "form-submission-" + id
 	t, err := s.formTransaction(ctx, scope)
 	if err != nil {
-		return nil, nil, err
-	}
-	f, sub, err := t.FormSubmission(ctx, formID, id, false)
-	t.Tx.Rollback(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	if sub.State != "received" {
-		return f, sub, nil
-	}
-	if size != sub.FileSize {
-		return nil, nil, store.ErrFormFile
-	}
-	if size > s.MaxFile {
-		return nil, nil, store.ErrFormFileTooLarge
-	}
-	path := store.SubmissionPath(f, sub)
-	file, _, err := s.AcceptAt(ctx, scope, "form-submission-"+id, size, sub.FileSHA256, body, UploadTarget{Path: path, RequireAbsent: true})
-	if err != nil {
-		return nil, nil, err
-	}
-	t, err = s.formTransaction(ctx, scope)
-	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	if err = t.AcceptSubmission(ctx, formID, id, file.ID, path); err != nil && !errors.Is(err, store.ErrSubmissionState) {
-		return nil, nil, err
-	} else if errors.Is(err, store.ErrSubmissionState) {
-		t.Tx.Rollback(ctx)
-		if t, err = s.formTransaction(ctx, scope); err != nil {
-			return nil, nil, err
-		}
-		defer t.Tx.Rollback(ctx)
-		f, sub, err = t.FormSubmission(ctx, formID, id, false)
-		if err != nil {
-			return nil, nil, err
-		}
-		if sub.State == "received" {
-			return nil, nil, store.ErrSubmissionState
-		}
-		return f, sub, nil
+	f, sub, err := t.FormSubmission(ctx, formID, id, false)
+	if err != nil || sub.State != "received" {
+		return sub, err
 	}
-	f, sub, err = t.FormSubmission(ctx, formID, id, false)
+	if err = t.SubmissionAcceptable(ctx, f, sub); err != nil {
+		return nil, err
+	}
+	path := store.SubmissionPath(f, sub)
+	// Servers before migration 193 stored the file first and recorded the
+	// submission after it, and could stop, or be refused, in between. Such a
+	// file is used now instead of being asked for again.
+	stored, err := t.AcceptedFile(ctx, key)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return f, sub, t.Tx.Commit(ctx)
+	if stored != nil {
+		if err = t.AcceptSubmission(ctx, formID, id, stored.ID, path); err != nil {
+			return nil, err
+		}
+		if err = t.Tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+	} else {
+		t.Tx.Rollback(ctx)
+		if size != sub.FileSize {
+			return nil, store.ErrFormFile
+		}
+		if size > s.MaxFile {
+			return nil, store.ErrFormFileTooLarge
+		}
+		// A second request for the same submission, sent at the same time,
+		// finds the first one's file under this key and changes nothing.
+		if _, _, err = s.accept(ctx, scope, key, size, sub.FileSHA256, body, acceptanceOptions{target: &UploadTarget{Path: path},
+			bind: func(ctx context.Context, t *store.Transaction, file *store.File) error {
+				return t.AcceptSubmission(ctx, formID, id, file.ID, path)
+			}}); err != nil {
+			return nil, err
+		}
+	}
+	if t, err = s.formTransaction(ctx, scope); err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if _, sub, err = t.FormSubmission(ctx, formID, id, false); err != nil {
+		return nil, err
+	}
+	if sub.State == "received" {
+		return nil, store.ErrSubmissionState
+	}
+	return sub, nil
 }
 
 // StartFormSubmission records the run started for an accepted submission.

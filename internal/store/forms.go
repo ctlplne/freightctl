@@ -26,9 +26,10 @@ import (
 // version, an existing inbox folder, typed questions and file limits. Anyone
 // holding the form's link may submit answers and one file. Each submission is
 // received (answers and the file's declared name, size and SHA-256), then
-// accepted (the exact bytes are stored in the inbox), then started (the
-// form's workflow runs on those bytes), every step under the owner's own
-// current credential. Migration 92 enforces each transition.
+// accepted (the exact bytes are stored, in the inbox or held by intake
+// checks with their place in it reserved), then started (the form's workflow
+// runs on those bytes, once released), every step under the owner's own
+// current credential. Migrations 92 and 193 enforce each transition.
 var (
 	ErrFormInput    = errors.New("invalid secure form command")
 	ErrFormNotFound = errors.New("secure form not found")
@@ -46,10 +47,13 @@ var (
 	ErrSubmissionNotFound = errors.New("form submission not found")
 	ErrSubmissionState    = errors.New("this submission is not in the state that step needs")
 	ErrSubmissionConflict = errors.New("that submission key was already used for different answers or a different file")
-	ErrFormUnavailable    = errors.New("this form no longer has its owner's authority")
-	ErrFormPasscode       = errors.New("the form's passcode was not accepted")
-	ErrFormLocked         = errors.New("this form is locked for 15 minutes after five wrong passcodes in a row")
-	ErrFormNotReady       = errors.New("this form's email is not confirmed sent yet")
+	// ErrSubmissionHeld: its file waits for intake checks and their release,
+	// which then starts the workflow by itself.
+	ErrSubmissionHeld  = errors.New("this submission's file is still held by intake checks; run them and release it, and its workflow starts")
+	ErrFormUnavailable = errors.New("this form no longer has its owner's authority")
+	ErrFormPasscode    = errors.New("the form's passcode was not accepted")
+	ErrFormLocked      = errors.New("this form is locked for 15 minutes after five wrong passcodes in a row")
+	ErrFormNotReady    = errors.New("this form's email is not confirmed sent yet")
 )
 
 const (
@@ -195,6 +199,9 @@ type Submission struct {
 	ReceivedAt time.Time       `json:"received_at"`
 	AcceptedAt *time.Time      `json:"accepted_at,omitempty"`
 	StartedAt  *time.Time      `json:"started_at,omitempty"`
+	// FileCheck is the state of the intake check that still holds the file:
+	// held, running, passed, rejected or failed. Empty when nothing does.
+	FileCheck string `json:"file_check,omitempty"`
 }
 
 // SubmissionReceipt is the submitter's view of their own submission.
@@ -732,12 +739,13 @@ func (s *Store) Forms(ctx context.Context, scope Scope) ([]Form, error) {
 	return out, t.Tx.Commit(ctx)
 }
 
-const submissionColumns = `submission_id::text,form_id::text,ordinal,answers,file_name,file_size,file_sha256,coalesce(file_id::text,''),coalesce(run_id::text,''),state,received_at,accepted_at,started_at`
+const submissionColumns = `submission_id::text,form_id::text,ordinal,answers,file_name,file_size,file_sha256,coalesce(file_id::text,''),coalesce(run_id::text,''),state,received_at,accepted_at,started_at,
+	CASE WHEN state='accepted' THEN coalesce((SELECT c.state FROM file_checks c WHERE c.file_id=secure_form_submissions.file_id AND c.state<>'released'),'') ELSE '' END`
 
 func scanSubmission(row pgx.Row) (*Submission, error) {
 	var s Submission
 	var answers []byte
-	err := row.Scan(&s.ID, &s.FormID, &s.Ordinal, &answers, &s.FileName, &s.FileSize, &s.FileSHA256, &s.FileID, &s.RunID, &s.State, &s.ReceivedAt, &s.AcceptedAt, &s.StartedAt)
+	err := row.Scan(&s.ID, &s.FormID, &s.Ordinal, &answers, &s.FileName, &s.FileSize, &s.FileSHA256, &s.FileID, &s.RunID, &s.State, &s.ReceivedAt, &s.AcceptedAt, &s.StartedAt, &s.FileCheck)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrSubmissionNotFound
 	}
@@ -1088,13 +1096,22 @@ func SubmissionPath(f *Form, s *Submission) string {
 	return f.Inbox + "/" + strconv.Itoa(s.Ordinal) + "-" + s.ID[:8] + "-" + s.FileName
 }
 
-// AcceptSubmission records that the submission's exact declared bytes are
-// stored at path, inside the caller's transaction.
-func (t *Transaction) AcceptSubmission(ctx context.Context, formID, id, fileID, path string) error {
-	f, sub, err := t.FormSubmission(ctx, formID, id, true)
-	if err != nil {
-		return err
+// AcceptedSubmission finds the submission that waits for its workflow with
+// this file: accepted, not started. Both answers are empty when there is none.
+func (t *Transaction) AcceptedSubmission(ctx context.Context, file string) (form, id string, err error) {
+	if !ValidID(file) {
+		return "", "", ErrNotFound
 	}
+	err = t.Tx.QueryRow(ctx, `SELECT form_id::text,submission_id::text FROM secure_form_submissions WHERE file_id=$1 AND state='accepted' LIMIT 1`, file).Scan(&form, &id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	return form, id, err
+}
+
+// SubmissionAcceptable says whether a submission may still get its file: it
+// has none yet, its form is open and its time to send it is not over.
+func (t *Transaction) SubmissionAcceptable(ctx context.Context, f *Form, sub *Submission) error {
 	if sub.State != "received" {
 		return ErrSubmissionState
 	}
@@ -1102,11 +1119,25 @@ func (t *Transaction) AcceptSubmission(ctx context.Context, formID, id, fileID, 
 		return ErrFormClosed
 	}
 	var late bool
-	if err = t.Tx.QueryRow(ctx, `SELECT $1::timestamptz+interval '1 hour'<=clock_timestamp()`, sub.ReceivedAt).Scan(&late); err != nil {
+	if err := t.Tx.QueryRow(ctx, `SELECT $1::timestamptz+interval '1 hour'<=clock_timestamp()`, sub.ReceivedAt).Scan(&late); err != nil {
 		return err
 	}
 	if late {
 		return ErrSubmissionState
+	}
+	return nil
+}
+
+// AcceptSubmission records that the submission's exact declared bytes are
+// stored, at path or held by intake checks until a release puts them there,
+// inside the caller's transaction.
+func (t *Transaction) AcceptSubmission(ctx context.Context, formID, id, fileID, path string) error {
+	f, sub, err := t.FormSubmission(ctx, formID, id, true)
+	if err != nil {
+		return err
+	}
+	if err = t.SubmissionAcceptable(ctx, f, sub); err != nil {
+		return err
 	}
 	event, err := t.Append(ctx, "SecureFormSubmissionAccepted", formID, map[string]any{"submission_id": id, "file_id": fileID, "path": path})
 	if err != nil {

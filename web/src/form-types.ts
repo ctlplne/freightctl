@@ -6,14 +6,19 @@ import { asMailDomains, asShareMail, validMailAddress, type ShareMail } from "./
 // Secure forms. An owner publishes questions, an inbox folder, file limits
 // and an approved workflow version; someone without an account answers
 // through a link and sends one file. Each submission goes received (answers
-// checked, file declared) -> accepted (exact bytes stored in the inbox) ->
-// started (one run of the approved workflow). The server is authoritative;
+// checked, file declared) -> accepted (exact bytes stored, in the inbox or
+// held by intake checks until released to it) -> started (one run of the
+// approved workflow). The server is authoritative;
 // these checks only stop a request that would certainly be refused, and the
 // decoders accept only the exact server shapes.
 export const formKinds = ["text", "paragraph", "email", "number", "date", "choice", "checkbox"] as const;
 export type FormKind = (typeof formKinds)[number];
 export const formStatuses = ["open", "full", "expired", "closed"] as const;
 export const submissionStates = ["received", "accepted", "started"] as const;
+// Why an accepted submission's file is not in the inbox yet: the state of the
+// intake check that holds it. A release ends that and starts the workflow.
+export const submissionChecks = ["held", "running", "passed", "rejected", "failed"] as const;
+export type SubmissionCheck = (typeof submissionChecks)[number];
 export const maxFormFields = 24;
 export const maxFormOptions = 32;
 export const maxFormSubmissions = 10000;
@@ -69,6 +74,7 @@ export interface Submission {
   received_at: string;
   accepted_at?: string;
   started_at?: string;
+  file_check?: SubmissionCheck;
 }
 export interface Form {
   id: string;
@@ -299,7 +305,7 @@ function size(value: unknown, max = maxFormBytes): number {
 }
 
 export function asSubmission(value: unknown, form?: string): Submission {
-  const o = exact(value, ["id", "form_id", "ordinal", "answers", "file_name", "file_size", "file_sha256", "state", "received_at"], ["file_id", "run_id", "accepted_at", "started_at"]);
+  const o = exact(value, ["id", "form_id", "ordinal", "answers", "file_name", "file_size", "file_sha256", "state", "received_at"], ["file_id", "run_id", "accepted_at", "started_at", "file_check"]);
   if (typeof o.answers !== "object" || o.answers === null || Array.isArray(o.answers)) bad();
   const answers: Record<string, string | boolean> = {};
   for (const [k, v] of Object.entries(o.answers as Record<string, unknown>)) {
@@ -321,8 +327,10 @@ export function asSubmission(value: unknown, form?: string): Submission {
   if (o.run_id !== undefined) s.run_id = id(o.run_id);
   if (o.accepted_at !== undefined) s.accepted_at = when(o.accepted_at);
   if (o.started_at !== undefined) s.started_at = when(o.started_at);
+  if (o.file_check !== undefined) s.file_check = oneOf(o.file_check, submissionChecks);
   const accepted = s.state !== "received", started = s.state === "started";
   if ((s.file_id !== undefined) !== accepted || (s.accepted_at !== undefined) !== accepted || (s.run_id !== undefined) !== started || (s.started_at !== undefined) !== started) bad();
+  if (s.file_check !== undefined && s.state !== "accepted") bad();
   if (form !== undefined && s.form_id !== form) bad();
   return s;
 }

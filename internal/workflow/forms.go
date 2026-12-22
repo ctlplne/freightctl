@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 
 	"github.com/ctlplne/freightctl/internal/store"
@@ -26,22 +27,62 @@ type FormSubmissionResult struct {
 // created once (its key is derived from the submission) and the start is
 // recorded once, so a retry after any crash or lost reply converges on one
 // file and one run.
+//
+// Once the bytes are stored the submitter's part is done, so a workflow that
+// may not start yet, or no longer, is not their error: the submission stays
+// accepted and its owner sees why. Only an outage is answered as one, since
+// trying again helps there.
 func (s *Service) CompleteFormSubmission(ctx context.Context, scope store.Scope, formID, id string, size int64, body io.Reader) (*FormSubmissionResult, error) {
-	f, sub, err := s.Custody.AcceptFormSubmission(ctx, scope, formID, id, size, body)
+	sub, err := s.Custody.AcceptFormSubmission(ctx, scope, formID, id, size, body)
 	if err != nil {
 		return nil, err
 	}
 	if sub.State == "accepted" {
-		if sub, err = s.startFormSubmission(ctx, scope, f, sub); err != nil {
+		started, err := s.StartFormSubmission(ctx, scope, formID, id)
+		if err == nil {
+			sub = started
+		} else if !startRefused(err) {
 			return nil, err
 		}
 	}
 	return &FormSubmissionResult{ID: sub.ID, Ordinal: sub.Ordinal, State: sub.State, FileName: sub.FileName, FileSize: sub.FileSize, FileSHA256: sub.FileSHA256}, nil
 }
 
+// startRefused says that a workflow was not started for a reason its owner
+// has to deal with: the file waits for its checks, or the workflow, one of
+// its connections or the owner's access changed.
+func startRefused(err error) bool {
+	for _, refusal := range []error{store.ErrSubmissionHeld, store.ErrState, store.ErrRevision, store.ErrForbidden, store.ErrUnauthorized, store.ErrNotFound, store.ErrFileDeleted, store.ErrLimit, ErrInput, ErrRouting} {
+		if errors.Is(err, refusal) {
+			return true
+		}
+	}
+	return false
+}
+
+// StartReleasedSubmission starts the workflow a secure form promised for this
+// file, now that intake checks released it. It does nothing for a file that
+// came any other way, and starting twice starts one run.
+func (s *Service) StartReleasedSubmission(ctx context.Context, scope store.Scope, file string) error {
+	t, err := s.Custody.DB.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	formID, id, err := t.AcceptedSubmission(ctx, file)
+	t.Tx.Rollback(ctx)
+	if err != nil || id == "" {
+		return err
+	}
+	_, err = s.StartFormSubmission(ctx, scope, formID, id)
+	return err
+}
+
 // StartFormSubmission finishes an accepted submission whose run was not yet
-// recorded, for the form's owner (for example after a crash between the
-// two steps). It is a no-op for a started submission.
+// recorded: right after its file arrived, once a check released the file, or
+// for the form's owner after a crash in between. It is a no-op for a started
+// submission. It reads the submission afresh, after whatever was committed
+// before the call, so an acceptance and a release at the same moment cannot
+// both leave the start to the other.
 func (s *Service) StartFormSubmission(ctx context.Context, scope store.Scope, formID, id string) (*store.Submission, error) {
 	t, err := s.Custody.DB.Begin(ctx, scope)
 	if err != nil {
@@ -57,6 +98,9 @@ func (s *Service) StartFormSubmission(ctx context.Context, scope store.Scope, fo
 		return sub, nil
 	case "received":
 		return nil, store.ErrSubmissionState
+	}
+	if sub.FileCheck != "" {
+		return nil, store.ErrSubmissionHeld
 	}
 	return s.startFormSubmission(ctx, scope, f, sub)
 }

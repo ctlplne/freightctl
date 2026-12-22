@@ -357,6 +357,8 @@ func formStatus(err error) (int, string, bool) {
 		return 404, "form_submission_not_found", true
 	case errors.Is(err, store.ErrSubmissionState):
 		return 409, "form_submission_state", true
+	case errors.Is(err, store.ErrSubmissionHeld):
+		return 409, "form_submission_held", true
 	case errors.Is(err, store.ErrSubmissionConflict):
 		return 409, "form_submission_conflict", true
 	case errors.Is(err, store.ErrFormUnavailable):

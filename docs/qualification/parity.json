@@ -1937,7 +1937,8 @@
         "docs/qualification/evidence/F994-file-request-drop.json",
         "docs/qualification/evidence/F1004-form-limits-follow-the-server.json",
         "docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json",
-        "docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json"
+        "docs/qualification/evidence/F1050-slow-clients-take-places-not-turns.json",
+        "docs/qualification/evidence/F1054-forms-with-held-files.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

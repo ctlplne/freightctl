@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1054](docs/qualification/evidence/F1054-forms-with-held-files.json)
+makes secure forms work where new files are held for checks (D221): until now
+every submission there failed. It also ends a way to strand a submission for
+good, in any workspace, by stopping at the wrong moment (D222). A release now
+starts the form's workflow by itself.
+
 [F1053](docs/qualification/evidence/F1053-partner-receivers-fair-shares.json)
 does the same for the AS2, AS3, AS4, OFTP2, PeSIT and mail receivers (D220),
 which two silent callers could close to all partners. Callers prove who they
