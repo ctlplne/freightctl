@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -21,15 +23,33 @@ import (
 
 type Service struct {
 	Custody *custody.Service
-	writers chan struct{}
+	// Who is connected, who is signed in, and which files are open for
+	// upload. None of them holds a lock or a database connection while its
+	// client is slow, so there can be many; shares keep one address, one
+	// account or one tenant from taking them all.
+	connections, sessions, writers *admission.Door
 }
+
+// Limits is how many connections and open uploads the server takes at once.
+type Limits struct{ Connections, Writers int }
+
+const (
+	errSessionShare = secure.SSHNotice("this account or its tenant has as many SFTP sessions open as it may; end one and connect again")
+	errServerFull   = secure.SSHNotice("the SFTP server is full; connect again in a moment")
+)
+
+// Uploads beyond a limit are refused with words that clients can show.
+var (
+	errUploadShare = errors.New("this account or its tenant has as many uploads open as it may; finish one and try again")
+	errUploadsFull = errors.New("the server has as many uploads open as it takes; try again in a moment")
+)
 
 var extensionsOnce sync.Once
 var extensionsError error
 
-func New(service *custody.Service, maxWriters int) (*Service, error) {
-	if maxWriters < 1 || maxWriters > 4 {
-		return nil, errors.New("SFTP writer budget must be 1 to 4 within the initial database pool profile")
+func New(service *custody.Service, limits Limits) (*Service, error) {
+	if limits.Connections < 1 || limits.Connections > 1024 || limits.Writers < 1 || limits.Writers > 1024 {
+		return nil, errors.New("SFTP takes 1 to 1024 connections and 1 to 1024 open uploads")
 	}
 	if service.UploadCheckpointBytes != 0 && (service.UploadCheckpointBytes < int(custody.MinUploadChunk) || service.UploadCheckpointBytes > int(custody.MaxUploadChunk)) {
 		return nil, custody.ErrInput
@@ -39,9 +59,45 @@ func New(service *custody.Service, maxWriters int) (*Service, error) {
 	if extensionsError != nil {
 		return nil, extensionsError
 	}
-	return &Service{Custody: service, writers: make(chan struct{}, maxWriters)}, nil
+	return &Service{Custody: service, connections: admission.NewDoor(limits.Connections), sessions: admission.NewDoor(limits.Connections), writers: admission.NewDoor(limits.Writers)}, nil
+}
+
+// Admit lets a peer connect unless the server, or its address's quarter of
+// it, is full. Nothing has been read from the peer yet.
+func (s *Service) Admit(peer net.Addr) (func(), bool) {
+	leave, _ := s.connections.Enter(s.connections.Peer(peer.String()))
+	return leave, leave != nil
+}
+
+// openUpload counts one more file open for upload.
+func (s *Service) openUpload(scope store.Scope) (func(), error) {
+	leave, full := s.writers.Enter(s.writers.Account(scope.Tenant, scope.Actor)...)
+	switch {
+	case leave != nil:
+		return leave, nil
+	case full == admission.Full:
+		return nil, errUploadsFull
+	}
+	return nil, errUploadShare
+}
+
+// signIn counts one more session of an account.
+func (s *Service) signIn(principal secure.SSHPrincipal) (func(), error) {
+	leave, full := s.sessions.Enter(s.sessions.Account(principal.Tenant, principal.Actor)...)
+	switch {
+	case leave != nil:
+		return leave, nil
+	case full == admission.Full:
+		return nil, errServerFull
+	}
+	return nil, errSessionShare
 }
 func (s *Service) Session(ctx context.Context, principal secure.SSHPrincipal, stream io.ReadWriteCloser) error {
+	leave, err := s.signIn(principal)
+	if err != nil {
+		return err
+	}
+	defer leave()
 	scope := store.Scope{Tenant: principal.Tenant, Partner: principal.Partner, Actor: principal.Actor, SSHKeyFingerprint: principal.Fingerprint, AuthorityRevision: principal.AuthorityRevision, SessionID: secure.NewID()}
 	t, err := s.Custody.DB.Begin(ctx, scope)
 	if err != nil {
@@ -224,20 +280,18 @@ func (h *handler) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	if err := h.slot(); err != nil {
 		return nil, err
 	}
-	select {
-	case h.service.writers <- struct{}{}:
-	default:
+	leave, err := h.service.openUpload(h.scope)
+	if err != nil {
 		h.release()
-		return nil, sftp.ErrSSHFxFailure
+		return nil, err
 	}
 	attrs := h.frames.Attributes()
 	if attrs.size != nil && *attrs.size != 0 {
-		<-h.service.writers
+		leave()
 		h.release()
 		return nil, sftp.ErrSSHFxOpUnsupported
 	}
 	var revision revisionWriter
-	var err error
 	options := custody.WriteOptions{Create: flags.Creat, Truncate: flags.Trunc, Exclusive: flags.Excl, Append: flags.Append, Mode: attrs.mode, Modified: attrs.modified}
 	if id, control := uploadTicket(r.Filepath); control {
 		if id == "" {
@@ -249,13 +303,13 @@ func (h *handler) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 		revision, err = h.service.Custody.OpenRevisionWriter(h.ctx, h.scope, r.Filepath, options)
 	}
 	if err != nil {
-		<-h.service.writers
+		leave()
 		h.release()
 		return nil, protocolError(err)
 	}
 	canonical, _ := virtualPath(r.Filepath)
 	w := &writer{revisionWriter: revision, failure: h.transferError}
-	w.cleanup = func() { h.mu.Lock(); delete(h.open, canonical); h.mu.Unlock(); <-h.service.writers; h.release() }
+	w.cleanup = func() { h.mu.Lock(); delete(h.open, canonical); h.mu.Unlock(); leave(); h.release() }
 	h.mu.Lock()
 	h.open[canonical] = w
 	h.mu.Unlock()

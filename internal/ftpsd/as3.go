@@ -58,8 +58,8 @@ const (
 	AS3MDNName     = "as3-mdn.mime"
 	as3PayloadName = "as3-payload.bin"
 	// maxAS3Message bounds the memory one AS3 upload may hold: the largest
-	// envelope freightctl opens plus room for headers. At most MaxWriters
-	// (4) uploads are open at once.
+	// envelope freightctl opens plus room for headers. At most
+	// maxAS3Uploads are open at once.
 	maxAS3Message   = secure.MaxAS2Envelope + 64<<10
 	as3FolderPrefix = "as3-"
 )

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "F1052",
+  "observed_at": "2026-12-22",
+  "base_candidate": "26f4d235",
+  "qualification_claim": false,
+  "scope": "GOAL section 10 (per-tenant and per-partner fairness; a busy partner must not exhaust unrelated transfers) and D219: the SFTP and FTPS servers took two uploads and sixteen connections in all, whoever they came from.",
+  "first_failures": [
+    "Stock OpenSSH against build 26f4d235: with two slow uploads of one account open, another tenant's upload failed at once with 'Failure'. With sixteen connections that said nothing, every SFTP client got 'Connection closed'.",
+    "The limit of two came from the time when an open upload held the storage lock and a database connection. F1049 ended that, but the limit had stayed.",
+    "A connection could last five minutes by default, so a file that takes longer on its sender's line could not be sent at all.",
+    "An open upload reserved 16 MiB of the storage quota before its first byte. With many uploads allowed, handles alone could have used up the quota; the first reservation is now 1 MiB."
+  ],
+  "contract": "64 connections and 32 files open for upload by default, each 1 to 1024 (--ssh-max-connections, --ssh-max-writers, --ftps-max-connections, --ftps-max-writers). An address may hold a quarter of the connections, decided before a byte is read from it; an account a quarter of the sessions and of the open uploads, a tenant half; a share is never under four. Refusals say why: SFTP status text, the SSH client's error output, FTPS 450 for an upload and 530 for a session. Connections last an hour by default, at most 24. AS3 messages, held in memory, stay at two at once. Legacy SCP follows the same rules.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) under a load average of 15 to 77 from other work; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; stock OpenSSH 10.5p1 and curl 8.23.0 on OpenSSL 4.1.1; GnuPG 2.4.9 peers. No inference.",
+    "stock_clients": "scripts/qualify-slow-senders.py now adds eight slow stock SFTP uploads and an SFTP upload of the second tenant beside every crowd: each is answered in 0.12 to 0.16 seconds. The previous build refuses the SFTP upload beside the eight slow ones.",
+    "sftp": "TestSlowSFTPClientsTakeOnlyTheirShare: one account at its share is refused one more upload while a colleague and another tenant upload; ended uploads make room; an address holding its share of connections without a word is refused one more while a client at another address uploads; the silent ones are gone after the time a sign-in may take.",
+    "ftps": "TestSlowFTPSClientsTakeOnlyTheirShare with stock curl, including the 450 and its words, and TestFTPSSessionsAndConnectionsAreSharedOut with clients at many addresses named through the PROXY protocol.",
+    "harness": "scripts/qualify-sftp.py passes.",
+    "neighbours": "The SSH, SFTP, FTPS, custody, gateway, legacy SCP, AS3 and guest journeys pass, and so do the FTPS and SFTP journeys of checks and workflow, encrypted ones included. Three signature tests first failed because the GnuPG fixture was older than the hour their policy allows, and one XML test at a load average of 62 to 77; all pass with a fresh fixture on a quieter machine.",
+    "red": "Eleven break checks, none editing the shared tree: uploads, connections and sessions without shares, and places that are not given back, for SFTP and FTPS; the notice not told. One did not compile at first and was corrected.",
+    "stock_runs": {
+      "after": {
+        "reference": "evidence/raw/slow-senders-f2f716cc65ea4770876a004849095950/manifest.json",
+        "sha256": "d2db394cc79d716ac7851f2e0aa939e890e2dd9c098d5a41c8ddef26c3c4ae6f"
+      },
+      "before": {
+        "reference": "evidence/raw/slow-senders-587f42bd2a864c9986c97f6601832f1d/manifest.json",
+        "sha256": "a25485ea5f0e3da7ddc658b203592355c1238470d55eebeddd6fcba41276c122"
+      },
+      "sftp": {
+        "reference": "evidence/raw/sftp-5020d2471c354f5fb7bee5f953c77777/manifest.json",
+        "sha256": "79c27fa43858167760954b901426751d7fb3c94997b3ca1c12fc1d4e867273b4"
+      }
+    },
+    "logs": {
+      "suites": {
+        "sha256": "4864d199ab39c59e14d9f76b00509c3014c421eae81da199ae460bbc50f3bfc6",
+        "bytes": 4172
+      },
+      "reds": {
+        "sha256": "52f1dbb0f9cb0b57a8e6827efbea68b2bf12a3c3885741ef832de3669cf26b19",
+        "bytes": 2059
+      }
+    }
+  },
+  "limits": "OpenSSH's sftp shows only 'Failure' for a refused upload, not the reason. AS3 still takes two messages at once for all partners, since each is held in memory. AS2, AS4, OFTP2, PeSIT and mail receivers do not share places out yet; that is next. The storage quota itself is shared by all tenants. Stock lftp is not at its pinned version on this Mac. Native Linux runs are owed by CI."
+}

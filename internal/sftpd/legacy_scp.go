@@ -210,6 +210,11 @@ func (s *Service) LegacySCP(raw string) (secure.SSHSubsystem, error) {
 		return nil, err
 	}
 	return func(ctx context.Context, principal secure.SSHPrincipal, stream io.ReadWriteCloser) error {
+		leave, err := s.signIn(principal)
+		if err != nil {
+			return err
+		}
+		defer leave()
 		scope := store.Scope{Tenant: principal.Tenant, Partner: principal.Partner, Actor: principal.Actor, SSHKeyFingerprint: principal.Fingerprint, AuthorityRevision: principal.AuthorityRevision, SessionID: secure.NewID()}
 		transaction, err := s.Custody.DB.Begin(ctx, scope)
 		if err != nil {
@@ -235,7 +240,11 @@ func (s *Service) LegacySCP(raw string) (secure.SSHSubsystem, error) {
 		}
 		if err != nil {
 			// Never echo an untrusted name,credential,storage path or raw error.
-			_, _ = io.WriteString(stream, "\x02artifact transfer failed\n")
+			reason := "artifact transfer failed"
+			if errors.Is(err, errUploadShare) || errors.Is(err, errUploadsFull) {
+				reason = err.Error()
+			}
+			_, _ = io.WriteString(stream, "\x02"+reason+"\n")
 			// EOF is a normal SFTP subsystem shutdown,not a successful SCP
 			// transfer. Never let that transport convention hide a failed file.
 			return errSCP
@@ -279,13 +288,12 @@ func (s *Service) scpReceive(ctx context.Context, scope store.Scope, command scp
 		if directory {
 			target = path.Join(target, name)
 		}
-		select {
-		case s.writers <- struct{}{}:
-		default:
-			return errSCP
+		leave, err := s.openUpload(scope)
+		if err != nil {
+			return err
 		}
 		err = func() (failure error) {
-			defer func() { <-s.writers }()
+			defer leave()
 			writer, err := s.Custody.OpenRevisionWriter(ctx, scope, target, custody.WriteOptions{Create: true, Truncate: true, Mode: &mode})
 			if err != nil {
 				return err

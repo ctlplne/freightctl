@@ -3519,6 +3519,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1051-slow-servers-leave-turns-free.json"
       ]
+    },
+    {
+      "id": "D219",
+      "severity": "Availability across tenants: two slow uploads of one account made every other SFTP or FTPS upload fail; sixteen silent connections closed the server to everybody",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "26f4d235",
+      "journey": "scripts/qualify-slow-senders.py and TestSlowSFTPClientsTakeOnlyTheirShare",
+      "title": "SFTP and FTPS had two upload slots for everybody",
+      "first_failure": "With two slow stock OpenSSH uploads of one account open, another tenant's upload failed with 'Failure'.",
+      "cause": "Server-wide limits of two open uploads and sixteen connections, without shares by address, account or tenant.",
+      "resolution": "Many more of each, shared out so that no address, account or tenant can take them all, and refusals that say why.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json"
+      ]
     }
   ]
 }

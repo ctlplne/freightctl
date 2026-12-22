@@ -370,11 +370,11 @@ func run(args []string) error {
 	f.Var(&sshAnnounce, "ssh-announce-host-key-file", "a host key to announce to OpenSSH clients before serving it, so UpdateHostKeys learns it ahead of a rotation (repeatable, at most three)")
 	sshPublic := f.String("ssh-public-file", "", "public SSH key reference; host-keygen defaults to host reference plus .pub")
 	sshKeyID := f.String("ssh-key-id", "", "registered key UUID to revoke")
-	sshConnections := f.Int("ssh-max-connections", 16, "maximum concurrent SSH connections")
-	sshWriters := f.Int("ssh-max-writers", 2, "maximum open SFTP writers in the initial serialized profile")
+	sshConnections := f.Int("ssh-max-connections", 64, "SSH connections at once, 1 to 1024; one address and one account may each hold a quarter, one tenant half")
+	sshWriters := f.Int("ssh-max-writers", 32, "files open for upload over SFTP or legacy SCP at once, 1 to 1024; one account may hold a quarter, one tenant half")
 	sftpAliasScope := f.String("sftp-login-alias-scope", "", "tenant/partner whose SFTP login aliases (usernames kept from a migration) this listener resolves")
 	legacySCP := f.Bool("legacy-scp", false, "enable the literal legacy SCP regular-file profile alongside SFTP;no shell,recursive or timestamp-preservation commands")
-	sshSession := f.Duration("ssh-session-limit", 5*time.Minute, "absolute SSH connection lifetime")
+	sshSession := f.Duration("ssh-session-limit", time.Hour, "longest an SSH connection may last, so also the longest one file may take; at most 24h")
 	sshIdle := f.Duration("ssh-idle-limit", 30*time.Second, "maximum SSH inactivity")
 	ftpsImplicit := f.Bool("ftps-implicit", false, "begin TLS before the FTP greeting; default uses explicit AUTH TLS")
 	ftpsPassivePorts := f.String("ftps-passive-ports", "", "serve-ftps: fixed passive data ports FIRST-LAST (at most 64), so a firewall or the gateway can carry them; empty uses ephemeral ports")
@@ -383,10 +383,10 @@ func run(args []string) error {
 	ftpsPublicHost := f.String("ftps-public-host", "", "serve-ftps: the IPv4 address PASV replies name, such as the gateway edge's (default: the listen address)")
 	ftpsActive := f.Bool("ftps-active", false, "allow encrypted active callbacks only to the control peer's numeric address and unprivileged ports")
 	ftpsActiveRelay := f.String("ftps-active-relay", "", "serve-ftps: the gateway link's active_listen (IP:port) for this server's route; active-mode data connections are asked of the link, whose edge dials the client back, and never dialed directly; requires -ftps-active and -ftps-proxy-from")
-	ftpsConnections := f.Int("ftps-max-connections", 16, "maximum concurrent FTPS control connections in the initial pool profile")
-	ftpsWriters := f.Int("ftps-max-writers", 2, "maximum open FTPS custody writers")
+	ftpsConnections := f.Int("ftps-max-connections", 64, "FTPS control connections at once, 1 to 1024; one address and one account may each hold a quarter, one tenant half")
+	ftpsWriters := f.Int("ftps-max-writers", 32, "files open for upload over FTPS at once, 1 to 1024; one account may hold a quarter, one tenant half")
 	ftpsList := f.Int("ftps-list-limit", 1000, "maximum entries buffered for one FTP directory listing")
-	ftpsSession := f.Duration("ftps-session-limit", 5*time.Minute, "absolute FTPS connection lifetime")
+	ftpsSession := f.Duration("ftps-session-limit", time.Hour, "longest an FTPS connection may last, so also the longest one file may take; at most 24h")
 	ftpsIdle := f.Duration("ftps-idle-limit", 30*time.Second, "maximum FTPS socket inactivity")
 	plainFTP := f.Bool("plain-ftp-compat", false, "UNENCRYPTED compatibility (ftp-plain-compat-v1): let listed client networks skip AUTH TLS with a folder-confined, transfer-only credential")
 	plainNetworks := f.String("plain-ftp-networks", "", "comma-separated client CIDRs allowed to use plain FTP; required with --plain-ftp-compat")
@@ -1002,8 +1002,8 @@ func run(args []string) error {
 		if *maxFile < 1 || *maxFile > 1<<30 || *maxStored < *maxFile || *namespaceMax < 1 {
 			return errors.New("invalid file, storage or namespace budget")
 		}
-		if *sshSession <= 0 || *sshSession > time.Hour || *sshIdle <= 0 || *sshIdle > *sshSession {
-			return errors.New("SSH time budgets must be positive, idle within session, session at most one hour")
+		if *sshSession <= 0 || *sshSession > 24*time.Hour || *sshIdle <= 0 || *sshIdle > *sshSession {
+			return errors.New("SSH time budgets must be positive, idle within session, session at most 24 hours")
 		}
 		db, err := store.Open(ctx, *dsn)
 		if err != nil {
@@ -1015,7 +1015,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := sftpd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, *sshWriters)
+		service, err := sftpd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, sftpd.Limits{Connections: *sshConnections, Writers: *sshWriters})
 		if err != nil {
 			return err
 		}
@@ -1027,7 +1027,7 @@ func run(args []string) error {
 		stop, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		fmt.Println("freightctl SFTP custody listening on", *listen, "(integrity-only; not production qualified)")
-		sshOptions := secure.SSHOptions{HostKeyFile: *sshHost, TransitionHostKeyFiles: sshTransition, AnnouncedHostKeyFiles: sshAnnounce, MaxConnections: *sshConnections, SessionLimit: *sshSession, IdleLimit: *sshIdle}
+		sshOptions := secure.SSHOptions{HostKeyFile: *sshHost, TransitionHostKeyFiles: sshTransition, AnnouncedHostKeyFiles: sshAnnounce, Admit: service.Admit, SessionLimit: *sshSession, IdleLimit: *sshIdle}
 		// Name the host keys served, so an operator can compare them with
 		// the keys partners pinned for the old server.
 		if fingerprints, err := secure.HostKeyFingerprints(sshOptions); err == nil {

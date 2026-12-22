@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1052](docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json)
+shares SFTP and FTPS out between addresses, accounts and tenants (D219). Two
+slow uploads of one account used to make everybody else's fail, and sixteen
+silent connections closed the server. Stock OpenSSH and curl runs pass.
+
 [F1051](docs/qualification/evidence/F1051-slow-servers-leave-turns-free.json)
 does the same for slow servers (D218): a silent mail relay, directory or
 identity provider no longer keeps everybody else waiting, and deliveries,

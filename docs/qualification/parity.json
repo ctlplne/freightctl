@@ -53,7 +53,8 @@
         "docs/qualification/evidence/F006-upload-checkpoints.json",
         "docs/qualification/evidence/F010-held-intake.json",
         "docs/qualification/evidence/F813-sftp-login-names.json",
-        "docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json"
+        "docs/qualification/evidence/F1049-slow-senders-hold-up-nobody.json",
+        "docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"
@@ -147,7 +148,8 @@
         "docs/qualification/evidence/F063-ftps-browser-governance.json",
         "docs/qualification/evidence/F064-ftps-upload-tickets.json",
         "docs/qualification/evidence/F065-ftps-public-crash-recovery.json",
-        "docs/qualification/evidence/F067-ftps-browser-tickets.json"
+        "docs/qualification/evidence/F067-ftps-browser-tickets.json",
+        "docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json"
       ],
       "qualification_blockers": [
         "Selected native Linux stock curl/lftp,live credential/intake governance and CLI/browser ticket process-crash components pass in F062-F067. Enterprise clients and whole-row acceptance remain required.",
@@ -246,7 +248,8 @@
         "docs/qualification/evidence/F063-ftps-browser-governance.json",
         "docs/qualification/evidence/F064-ftps-upload-tickets.json",
         "docs/qualification/evidence/F065-ftps-public-crash-recovery.json",
-        "docs/qualification/evidence/F067-ftps-browser-tickets.json"
+        "docs/qualification/evidence/F067-ftps-browser-tickets.json",
+        "docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json"
       ],
       "qualification_blockers": [
         "Selected native Linux stock curl/lftp,live credential/intake governance and CLI/browser ticket process-crash components pass in F062-F067. Enterprise clients and whole-row acceptance remain required.",
@@ -379,7 +382,8 @@
       "acceptance_journey": "J02",
       "state": "implementing",
       "evidence": [
-        "docs/qualification/evidence/F138-legacy-scp-file-profile.json"
+        "docs/qualification/evidence/F138-legacy-scp-file-profile.json",
+        "docs/qualification/evidence/F1052-sftp-ftps-fair-shares.json"
       ],
       "qualification_blockers": [
         "Authorized GoAnywhere MFT installation and exact edition/version for observed comparison"

@@ -13,7 +13,7 @@ slow file must still arrive whole.
 Then a crowd does it all at once: many people who send one byte of a
 sign-in and stop, trickle files in or out, or stop reading the page. Some
 of them have no account. A health check, the second tenant's account and
-its upload must still be answered quickly.
+its uploads over HTTPS and SFTP must still be answered quickly.
 
 --binary runs another freightctl build (with its schema already in place)
 instead of building this tree, to compare releases. Only synthetic bytes
@@ -47,7 +47,7 @@ raw.mkdir(parents=True, mode=0o700)
 # A quick upload must finish in QUICK seconds while the slow one, which
 # takes far longer, is still sending.
 QUICK, SLOW = 15.0, 25.0
-CROWD = 40
+CROWD, SFTP_CROWD = 40, 8
 processes, logs, measured = {}, [], []
 
 
@@ -156,6 +156,12 @@ def silent(request, room=None):
     return s
 
 
+def slow_batch(i):
+    batch = private / f"crowd-{i}.batch"
+    batch.write_text(f"put {small_file} /crowd-sftp-{i}.bin\n")
+    return batch
+
+
 def everybody_else(crowd, turn):
     """What people who are not in the crowd see while it stands there."""
     waiting = []
@@ -169,6 +175,16 @@ def everybody_else(crowd, turn):
         measured.append({"crowd": crowd, "request": label, "http_status": answer, "seconds": seconds, "held_up": answer != want})
         if answer != want:
             waiting.append(f"{label} beside {crowd}")
+    batch = private / f"beside-{turn}.batch"
+    batch.write_text(f"put {small_file} /beside-crowd-sftp-{turn}.bin\n")
+    began = time.monotonic()
+    try:
+        code = subprocess.run([str(a) for a in second.sftp(batch)], capture_output=True, timeout=QUICK).returncode
+    except subprocess.TimeoutExpired:
+        code = "timeout"
+    measured.append({"crowd": crowd, "request": "second tenant's SFTP upload", "exit": code, "seconds": round(time.monotonic() - began, 2), "held_up": code != 0})
+    if code != 0:
+        waiting.append(f"second tenant's SFTP upload beside {crowd}")
     return waiting
 
 
@@ -232,10 +248,13 @@ try:
         "stock curl uploads on a slow line": lambda i: start(f"crowd-{i}", first.curl(f"crowd-{i}.bin", small_file, sha(small), len(small), f"crowd-{i}", *slowly)),
         "stock curl downloads on a slow line": lambda i: start(f"crowd-{i}", ["curl", "--silent", "--cacert", cert, "--header", "@" + str(first.header), *slowly, "--output", "/dev/null", first.url("/namespace/file?path=%2Fbig.bin")]),
     }
+    # As many as one account may have open at once.
+    crowds["stock sftp uploads on a slow line"] = lambda i: start(f"crowd-{i}", first.sftp(slow_batch(i), "-l", "64"))
     for turn, (crowd, join) in enumerate(crowds.items()):
-        inside = [join(i) for i in range(CROWD)]
+        size = SFTP_CROWD if "sftp" in crowd else CROWD
+        inside = [join(i) for i in range(size)]
         time.sleep(4)
-        held_up += everybody_else(f"{CROWD} {crowd}", turn)
+        held_up += everybody_else(f"{size} {crowd}", turn)
         for i, client in enumerate(inside):
             if isinstance(client, ssl.SSLSocket):
                 client.close()

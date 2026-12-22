@@ -72,6 +72,25 @@ func (d *Door) Enter(shares ...Share) (leave func(), full string) {
 // Full is what Enter answers when every place is taken.
 const Full = "full"
 
+// Part is one n-th of the places as a share, and at least four, so that a
+// small room is never split into nothing.
+func (d *Door) Part(n int) int { return max(d.places/n, 4) }
+
+// Peer lets one machine hold a quarter of the places.
+func (d *Door) Peer(remote string) Share {
+	return Share{Key: "address " + Machine(remote), Most: d.Part(4), Reason: "address_share_busy"}
+}
+
+// Account lets one account hold a quarter of the places and one tenant half.
+func (d *Door) Account(tenant, actor string) []Share {
+	return []Share{{Key: "account " + tenant + " " + actor, Most: d.Part(4), Reason: "account_share_busy"}, d.Tenant(tenant)}
+}
+
+// Tenant lets one tenant hold half of the places.
+func (d *Door) Tenant(tenant string) Share {
+	return Share{Key: "tenant " + tenant, Most: d.Part(2), Reason: "tenant_share_busy"}
+}
+
 // Places is how many may be inside, Inside how many are.
 func (d *Door) Places() int { return d.places }
 func (d *Door) Inside() int {

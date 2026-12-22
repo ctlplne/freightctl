@@ -44,10 +44,21 @@ type SSHOptions struct {
 	AnnouncedHostKeyFiles   []string
 	MaxConnections          int
 	SessionLimit, IdleLimit time.Duration
+	// Admit, when set, decides instead of MaxConnections whether a peer may
+	// come in, before a byte is read from it. leave is called when its
+	// connection has ended.
+	Admit func(peer net.Addr) (leave func(), ok bool)
 	// Nil preserves the subsystem-only default. A configured selector parses
 	// one literal legacy protocol request;it must never launch a shell/process.
 	LegacySCP SSHCommandSelector
 }
+
+// SSHNotice is a reason to end a session that its client may read: its SSH
+// program shows it to the person or writes it to the job's log.
+type SSHNotice string
+
+func (n SSHNotice) Error() string { return string(n) }
+
 type SSHAuthorizer func(context.Context, string, SSHPublic) (SSHPrincipal, error)
 type SSHSubsystem func(context.Context, SSHPrincipal, io.ReadWriteCloser) error
 type SSHCommandSelector func(string) (SSHSubsystem, error)
@@ -420,8 +431,20 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 			announcement = append(announcement, ssh.Marshal(struct{ Key []byte }{key.PublicKey().Marshal()})...)
 		}
 	}
-	if options.MaxConnections < 1 || options.MaxConnections > 1024 {
-		return errors.New("invalid SSH connection budget")
+	admit := options.Admit
+	if admit == nil {
+		if options.MaxConnections < 1 || options.MaxConnections > 1024 {
+			return errors.New("invalid SSH connection budget")
+		}
+		slots := make(chan struct{}, options.MaxConnections)
+		admit = func(net.Addr) (func(), bool) {
+			select {
+			case slots <- struct{}{}:
+				return func() { <-slots }, true
+			default:
+				return nil, false
+			}
+		}
 	}
 	if options.SessionLimit <= 0 {
 		options.SessionLimit = 5 * time.Minute
@@ -451,7 +474,6 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 		return &ssh.Permissions{ExtraData: map[any]any{"freightctl": principal}}, nil
 	}
 	var workers sync.WaitGroup
-	slots := make(chan struct{}, options.MaxConnections)
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -470,16 +492,15 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 			}
 			return err
 		}
-		select {
-		case slots <- struct{}{}:
-		default:
+		leave, ok := admit(connection.RemoteAddr())
+		if !ok {
 			connection.Close()
 			continue
 		}
 		workers.Add(1)
 		go func(raw net.Conn) {
 			defer workers.Done()
-			defer func() { <-slots }()
+			defer leave()
 			defer raw.Close()
 			sessionCtx, cancel := context.WithTimeout(ctx, options.SessionLimit)
 			defer cancel()
@@ -545,6 +566,10 @@ func ServeSFTP(ctx context.Context, listener net.Listener, options SSHOptions, a
 							}
 						}()
 						err := selected(sessionCtx, principal, channel)
+						var notice SSHNotice
+						if errors.As(err, &notice) {
+							_, _ = io.WriteString(channel.Stderr(), "freightctl: "+string(notice)+"\r\n")
+						}
 						status := uint32(0)
 						if err != nil && !errors.Is(err, io.EOF) {
 							status = 1

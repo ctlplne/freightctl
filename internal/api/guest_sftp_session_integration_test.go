@@ -135,7 +135,7 @@ func TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	transport, err := sftpd.New(service, 2)
+	transport, err := sftpd.New(service, sftpd.Limits{Connections: 4, Writers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

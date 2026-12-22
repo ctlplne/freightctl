@@ -20,6 +20,7 @@ import (
 type filesystem struct {
 	driver  *sessionDriver
 	scope   store.Scope
+	actor   string
 	context ftp.ClientContext
 	mu      sync.Mutex
 	closed  bool
@@ -264,11 +265,20 @@ func (f *filesystem) GetHandle(name string, flags int, offset int64) (ftp.FileTr
 	}
 	t := &transfer{fs: f}
 	if route != nil {
-		select {
-		case f.driver.server.writers <- struct{}{}:
-		default:
-			return nil, errSession
+		// The whole message stays in memory until it is verified, so only
+		// very few may arrive at once.
+		leave, err := f.driver.server.openUpload(f.scope.Tenant, f.actor)
+		if err != nil {
+			return nil, err
 		}
+		as3 := f.driver.server.as3
+		select {
+		case as3 <- struct{}{}:
+		default:
+			leave()
+			return nil, errUploadsFull
+		}
+		t.leave = func() { <-as3; leave() }
 		t.as3 = &as3Upload{view: route}
 		f.open[t] = struct{}{}
 		return t, nil
@@ -280,13 +290,11 @@ func (f *filesystem) GetHandle(name string, flags int, offset int64) (ftp.FileTr
 		}
 		t.reader, t.size = reader, file.Size
 	} else {
-		select {
-		case f.driver.server.writers <- struct{}{}:
-		default:
-			return nil, errSession
+		leave, err := f.driver.server.openUpload(f.scope.Tenant, f.actor)
+		if err != nil {
+			return nil, err
 		}
 		var w transferWriter
-		var err error
 		options := custody.WriteOptions{Create: true, Truncate: flags&os.O_TRUNC != 0, Append: flags&os.O_APPEND != 0}
 		if ticket {
 			u, e := f.driver.server.custody.WritableUploadStatus(f.driver.ctx, f.scope, id)
@@ -301,17 +309,17 @@ func (f *filesystem) GetHandle(name string, flags int, offset int64) (ftp.FileTr
 			w, err = f.driver.server.custody.OpenRevisionWriter(f.driver.ctx, f.scope, name, options)
 		}
 		if err != nil {
-			<-f.driver.server.writers
+			leave()
 			return nil, f.failure(err)
 		}
-		t.writer = w
+		t.writer, t.leave = w, leave
 		t.ticket = ticket
 		if flags&os.O_APPEND != 0 || ticket {
 			e, err := w.Stat()
 			if err != nil {
 				w.TransferError(err)
 				_ = w.Close()
-				<-f.driver.server.writers
+				leave()
 				return nil, f.failure(err)
 			}
 			t.offset, t.size = e.Size, e.Size
@@ -366,6 +374,7 @@ type transfer struct {
 	offset, size int64
 	closed       bool
 	failure      error
+	leave        func() // gives an upload's place back, exactly once
 }
 
 func (t *transfer) Read(p []byte) (int, error) {
@@ -474,7 +483,7 @@ func (t *transfer) Close() error {
 			t.writer.TransferError(t.fs.driver.ctx.Err())
 		}
 		err = t.writer.Close()
-		<-t.fs.driver.server.writers
+		t.leave()
 	}
 	t.fs.mu.Lock()
 	delete(t.fs.open, t)
@@ -490,7 +499,7 @@ func (t *transfer) Close() error {
 // any refusal leaves nothing behind.
 func (t *transfer) closeAS3() error {
 	defer func() {
-		<-t.fs.driver.server.writers
+		t.leave()
 		t.fs.mu.Lock()
 		delete(t.fs.open, t)
 		t.fs.mu.Unlock()

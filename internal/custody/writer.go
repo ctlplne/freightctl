@@ -23,9 +23,10 @@ type WriteOptions struct {
 type span struct{ start, end int64 }
 
 // writerRoom is what a protocol upload reserves of the quota when it opens,
-// before anyone knows how long the file will be. A longer file reserves
-// more as it grows.
-const writerRoom int64 = 16 << 20
+// before anyone knows how long the file will be: little, because many can be
+// open at once and some never send a byte. A longer file reserves more as it
+// grows, twice as much each time.
+const writerRoom int64 = 1 << 20
 
 // writerRecheck is how old a writer's last look at its account may be. Its
 // bytes only reach a private file until Close checks everything again, so

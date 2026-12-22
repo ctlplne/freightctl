@@ -100,19 +100,22 @@ The server cannot make an ambiguous CLOSE exactly once across reconnects without
 
 | Resource | Initial profile |
 | --- | --- |
-| Connections | 16 by default, `--ssh-max-connections`; valid 1–1024. |
-| Absolute connection lifetime | Five minutes, `--ssh-session-limit`; at most one hour in this profile. |
+| Connections | 64 by default, `--ssh-max-connections`; valid 1–1024. One address may hold a quarter, counted before a byte is read from it. |
+| Signed-in sessions | One account may have a quarter of that number open and one tenant half. The next one ends at once, with the reason on its error output. |
+| Absolute connection lifetime | One hour, `--ssh-session-limit`; at most 24 hours. It is also the longest one file may take. |
 | Inactivity | Thirty seconds, `--ssh-idle-limit`, within the absolute lifetime. |
 | SSH authentication | Five-second handshake, at most three authentication attempts. |
 | SFTP packet | At most 256 KiB, checked before body allocation; 100,000 packets per session. |
 | In-flight requests | One frame at a time, with bounded library worker channels. |
 | Handles | Eight per session, including directories. |
-| Open writers | Two by default, `--ssh-max-writers`; valid 1–4 within the eight-connection database pool. |
+| Files open for upload | 32 by default, `--ssh-max-writers`; valid 1–1024, legacy SCP included. One account may have a quarter open and one tenant half. The next one is refused with the reason and works once another has ended. |
 | Writer extents | At most 1,024 merged ranges; missing ranges fail CLOSE. |
 | File/storage | Same configured limits as HTTPS; 64 MiB default file, 1 GiB current engineering ceiling, 1 GiB default custody quota. |
 | Namespace | 10,000 active partner entries by default; one subtree move at most 1,000 entries. |
 
-These are explicit engineering budgets. Larger-file, tenant-fairness, multi-host and performance gates remain required. The storage lock is held for moments, to reserve room and to publish, never while a client sends.
+Think of a restaurant that never gives more than a quarter of its tables to one party, so there is always room for somebody else. A share is never less than four. An open upload holds no lock and no database connection while its client is slow, so many can be open at once; `scripts/qualify-slow-senders.py` shows it with stock OpenSSH.
+
+These are explicit engineering budgets. Larger-file, multi-host and performance gates remain required. The storage lock is held for moments, to reserve room and to publish, never while a client sends.
 
 ## Native verification
 

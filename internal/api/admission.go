@@ -40,10 +40,10 @@ const (
 // requestShares lets one address hold a quarter of the places and one tenant
 // half of them, so neither a single machine nor one busy tenant can fill the
 // room for everybody else.
-func requestShares(places int, r *http.Request) []admission.Share {
-	shares := []admission.Share{{Key: "address " + admission.Machine(r.RemoteAddr), Most: places / 4, Reason: "address_share_busy"}}
+func requestShares(door *admission.Door, r *http.Request) []admission.Share {
+	shares := []admission.Share{door.Peer(r.RemoteAddr)}
 	if tenant := pathTenant(r.URL.Path); tenant != "" {
-		shares = append(shares, admission.Share{Key: "tenant " + tenant, Most: places / 2, Reason: "tenant_share_busy"})
+		shares = append(shares, door.Tenant(tenant))
 	}
 	return shares
 }

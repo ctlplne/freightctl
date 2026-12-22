@@ -442,7 +442,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 				s.reject(r, reason)
 				fail(w, http.StatusServiceUnavailable, "capacity_busy")
 			}
-			leave, full := s.door.Enter(requestShares(s.door.Places(), r)...)
+			leave, full := s.door.Enter(requestShares(s.door, r)...)
 			if leave == nil {
 				if full == admission.Full {
 					full = "capacity_busy"

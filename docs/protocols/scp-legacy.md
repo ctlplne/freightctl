@@ -12,7 +12,7 @@ they fail before a protocol session starts. No whole SCP parity claim follows.
 The [OpenSSH reference wire implementation](https://github.com/openssh/openssh-portable/blob/87f0cd1892e501f835dd210abea5461807c8deba/scp.c)
 defines C-mode/size/name records,exact data lengths and zero/error responses.
 This profile uses bounded records and buffers,one authenticated SSH channel,the
-existing connection/session/idle limits and the shared SFTP writer slots. It
+existing connection/session/idle limits and SFTP's shares of open uploads. It
 accepts only canonical virtual names and regular permission bits;filenames
 cannot select another path,escape a directory or enter protocol-control paths.
 Paths are relative to the current account root,never the host filesystem.

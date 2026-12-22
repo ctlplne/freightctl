@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/gateway"
@@ -94,19 +95,37 @@ const plainBanner = "freightctl WARNING: plain FTP compatibility. Without AUTH T
 type Server struct {
 	custody *custody.Service
 	options Options
-	writers chan struct{}
+	// Who is connected, who is signed in, and which files are open for
+	// upload. None of them holds a lock or a database connection while its
+	// client is slow, so there can be many; shares keep one address, one
+	// account or one tenant from taking them all.
+	connections, sessions, writers *admission.Door
+	// as3 bounds the AS3 messages held in memory until they are complete.
+	as3 admission.Pool
 }
 
+// maxAS3Uploads is how many AS3 messages, each up to maxAS3Message, may be
+// in memory at once.
+const maxAS3Uploads = 2
+
 var errSession = errors.New("FTPS session refused")
+
+// Refusals a person can act on; clients show the text after the reply code.
+// 450 is "not now": the same upload may work in a moment.
+var (
+	errSessionShare = errors.New("this account or its tenant has as many FTPS sessions open as it may; end one and sign in again")
+	errUploadShare  = storageReply{code: 450, text: "this account or its tenant has as many uploads open as it may; finish one and try again"}
+	errUploadsFull  = storageReply{code: 450, text: "the server has as many uploads open as it takes; try again in a moment"}
+)
 
 func New(service *custody.Service, options Options) (*Server, error) {
 	if service == nil || service.DB == nil || service.Disk == nil || service.MaxFile < 1 || service.MaxStored < service.MaxFile || service.NamespaceMaxEntries < 1 || options.Identity == nil {
 		return nil, errSession
 	}
-	if options.MaxConnections < 1 || options.MaxConnections > 32 || options.MaxWriters < 1 || options.MaxWriters > 4 || options.ListLimit < 1 || options.ListLimit > 10000 {
+	if options.MaxConnections < 1 || options.MaxConnections > 1024 || options.MaxWriters < 1 || options.MaxWriters > 1024 || options.ListLimit < 1 || options.ListLimit > 10000 {
 		return nil, errSession
 	}
-	if options.SessionLimit < time.Second || options.SessionLimit > time.Hour || options.IdleLimit < time.Second || options.IdleLimit > options.SessionLimit {
+	if options.SessionLimit < time.Second || options.SessionLimit > 24*time.Hour || options.IdleLimit < time.Second || options.IdleLimit > options.SessionLimit {
 		return nil, errSession
 	}
 	if !ValidAS3Routes(options.AS3) {
@@ -141,7 +160,20 @@ func New(service *custody.Service, options Options) (*Server, error) {
 			}
 		}
 	}
-	return &Server{custody: service, options: options, writers: make(chan struct{}, options.MaxWriters)}, nil
+	return &Server{custody: service, options: options, connections: admission.NewDoor(options.MaxConnections), sessions: admission.NewDoor(options.MaxConnections),
+		writers: admission.NewDoor(options.MaxWriters), as3: admission.NewPool(min(maxAS3Uploads, options.MaxWriters))}, nil
+}
+
+// openUpload counts one more file open for upload.
+func (s *Server) openUpload(tenant, actor string) (func(), error) {
+	leave, full := s.writers.Enter(s.writers.Account(tenant, actor)...)
+	switch {
+	case leave != nil:
+		return leave, nil
+	case full == admission.Full:
+		return nil, errUploadsFull
+	}
+	return nil, errUploadShare
 }
 
 // Serve owns the supplied loopback listener and waits for its task-owned
@@ -166,7 +198,6 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		case <-done:
 		}
 	}()
-	slots := make(chan struct{}, s.options.MaxConnections)
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	defer cancel()
@@ -178,16 +209,15 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 			}
 			return errSession
 		}
-		select {
-		case slots <- struct{}{}:
-		default:
+		leave, _ := s.connections.Enter(s.connections.Peer(conn.RemoteAddr().String()))
+		if leave == nil {
 			_ = conn.Close()
 			continue
 		}
 		sessions.Add(1)
 		go func() {
 			defer sessions.Done()
-			defer func() { <-slots }()
+			defer leave()
 			s.session(ctx, conn)
 		}()
 	}
@@ -245,6 +275,7 @@ type sessionDriver struct {
 	plain      bool // authenticated without AUTH TLS under PlainPolicy
 	stopOnce   sync.Once
 	departed   chan struct{}
+	signedIn   func() // ends the account's share of sessions
 }
 
 func (d *sessionDriver) GetSettings() (*ftp.Settings, error) {
@@ -337,6 +368,16 @@ func (d *sessionDriver) AuthUser(cc ftp.ClientContext, user, pass string) (ftp.C
 		return nil, errSession
 	}
 	defer t.Tx.Rollback(ctx)
+	leave, _ := d.server.sessions.Enter(d.server.sessions.Account(scope.Tenant, t.Actor)...)
+	if leave == nil {
+		return nil, errSessionShare
+	}
+	admitted := false
+	defer func() {
+		if !admitted {
+			leave()
+		}
+	}()
 	protocol := "ftps-explicit"
 	if d.server.options.Implicit {
 		protocol = "ftps-implicit"
@@ -369,9 +410,11 @@ func (d *sessionDriver) AuthUser(cc ftp.ClientContext, user, pass string) (ftp.C
 		return nil, errSession
 	}
 	d.plain = plain
+	d.signedIn = leave
+	admitted = true
 	scope.AuthorityRevision = t.AuthorityRevision
 	as3, inside := sessionAS3(d.server.options.AS3, t.Root)
-	d.fs = &filesystem{driver: d, scope: scope, context: cc, open: make(map[*transfer]struct{}), as3: as3, as3Inside: inside}
+	d.fs = &filesystem{driver: d, scope: scope, actor: t.Actor, context: cc, open: make(map[*transfer]struct{}), as3: as3, as3Inside: inside}
 	return d.fs, nil
 }
 
@@ -390,8 +433,11 @@ func (d *sessionDriver) stop() {
 		for c := range d.data {
 			data = append(data, c)
 		}
-		fs := d.fs
+		fs, signedIn := d.fs, d.signedIn
 		d.mu.Unlock()
+		if signedIn != nil {
+			defer signedIn()
+		}
 		for _, l := range listeners {
 			_ = l.Close()
 		}
