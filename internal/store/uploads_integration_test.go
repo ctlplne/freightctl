@@ -8,6 +8,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -48,11 +49,14 @@ func TestUploadProjectionRequiresContiguousImmutableCheckpoint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A failed test must end its transaction, or closing the pool waits
+		// for ever and hides why it failed.
+		t.Cleanup(func() { _ = tx.Tx.Rollback(ctx) })
 		return tx
 	}
 	tx := begin()
-	target := json.RawMessage(`{"Path":"/destination"}`)
-	u := &UploadSession{ID: secure.NewID(), StorageID: secure.NewID(), Actor: tx.Actor, Root: tx.Root, Authority: tx.AuthorityRevision, Target: target, ExpectedSize: 131072, ExpectedSHA: secure.Digest([]byte("metadata-only fixture")), State: "open", Revision: 1}
+	target, ends := json.RawMessage(`{"Path":"/destination"}`), time.Now().Add(24*time.Hour).Truncate(time.Microsecond)
+	u := &UploadSession{ID: secure.NewID(), StorageID: secure.NewID(), Actor: tx.Actor, Root: tx.Root, Authority: tx.AuthorityRevision, Target: target, ExpectedSize: 131072, ExpectedSHA: secure.Digest([]byte("metadata-only fixture")), State: "open", Revision: 1, ExpiresAt: &ends}
 	if err := tx.SaveUpload(ctx, nil, u, "UploadSessionCreated", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +99,7 @@ func TestUploadProjectionRequiresContiguousImmutableCheckpoint(t *testing.T) {
 	jump.Offset = 131072
 	jump.Chunks++
 	jump.Revision++
-	payload := map[string]any{"namespace_root": u.Root, "storage_id": u.StorageID, "authority_revision": u.Authority, "target": u.Target, "expected_size": u.ExpectedSize, "expected_sha256": u.ExpectedSHA, "committed_offset": jump.Offset, "chunk_count": jump.Chunks, "state": "open", "file_id": "", "revision": jump.Revision, "chunk_offset": u.Offset, "chunk_size": 65536, "chunk_object_id": secure.NewID(), "chunk_sha256": secure.Digest([]byte("absent"))}
+	payload := map[string]any{"namespace_root": u.Root, "storage_id": u.StorageID, "authority_revision": u.Authority, "target": u.Target, "expected_size": u.ExpectedSize, "expected_sha256": u.ExpectedSHA, "committed_offset": jump.Offset, "chunk_count": jump.Chunks, "state": "open", "file_id": "", "revision": jump.Revision, "expires_at_us": u.ExpiresAt.UnixMicro(), "chunk_offset": u.Offset, "chunk_size": 65536, "chunk_object_id": secure.NewID(), "chunk_sha256": secure.Digest([]byte("absent"))}
 	event, err := tx.Append(ctx, "UploadCheckpointed", u.ID, payload)
 	if err != nil {
 		t.Fatal(err)
