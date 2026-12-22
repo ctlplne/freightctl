@@ -36,7 +36,7 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 	if service.MaxStored < 256<<20 {
 		service.MaxStored = 256 << 20
 	}
-	content := make([]byte, 24<<20)
+	content := make([]byte, 64<<20)
 	secure.FillRandom(content)
 	file, _, err := service.Accept(ctx, scope, "package-resume-source", int64(len(content)), secure.Digest(content), bytes.NewReader(content))
 	if err != nil {
@@ -106,15 +106,19 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 	if err = os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// curl runs stock curl with the link secret from a private header file
-	// and returns its exit code and the HTTP status.
-	curl := func(p store.PackageIssue, args ...string) (int, string) {
+	// command is stock curl with the link secret from a private header file;
+	// curl runs it and returns its exit code and the HTTP status.
+	command := func(p store.PackageIssue, args ...string) *exec.Cmd {
 		t.Helper()
 		header := filepath.Join(dir, "secret-"+p.Package.ID+".header")
 		if err := os.WriteFile(header, []byte(shareSecretHeader+": "+p.Secret+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command("curl", append([]string{"--silent", "--show-error", "--cacert", ca, "-H", "@" + header, "--write-out", "%{http_code}"}, args...)...)
+		return exec.Command("curl", append([]string{"--silent", "--show-error", "--cacert", ca, "-H", "@" + header, "--write-out", "%{http_code}"}, args...)...)
+	}
+	curl := func(p store.PackageIssue, args ...string) (int, string) {
+		t.Helper()
+		cmd := command(p, args...)
 		var out bytes.Buffer
 		cmd.Stdout = &out
 		err := cmd.Run()
@@ -138,13 +142,11 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 		}
 		return server.URL + admitted.Download
 	}
-	// cut starts a rate-limited download and ends it after the given time,
-	// then waits until the server has recorded the interruption.
-	cut := func(p store.PackageIssue, url, output, rate, seconds string) int64 {
+	// cut starts a rate-limited download and cuts its line once that many
+	// bytes have arrived, then waits until the server has recorded it.
+	cut := func(p store.PackageIssue, url, output, rate string, received int64) int64 {
 		t.Helper()
-		if code, _ := curl(p, "--limit-rate", rate, "--max-time", seconds, "--output", output, url); code != 28 {
-			t.Fatalf("the first attempt was not cut by its time limit: exit %d", code)
-		}
+		cutCurl(t, command(p, "--limit-rate", rate, "--output", output, url), output, received)
 		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 			if r := status(p.Package.ID).Retrievals; len(r) == 1 && r[0].State == "interrupted" {
 				st, _ := os.Stat(output)
@@ -174,7 +176,7 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 		t.Fatalf("refused Range spent the fresh ticket: %+v", r)
 	}
 	got := filepath.Join(dir, "estate.bin")
-	cut(one, url, got, "2M", "2")
+	cut(one, url, got, "5M", 4<<20)
 	if code, http := curl(one, "--continue-at", "-", "--output", got, url); code != 0 || http != "206" {
 		t.Fatalf("resume: exit %d, HTTP %s", code, http)
 	}
@@ -195,7 +197,7 @@ func TestPackageDownloadResumesWithStockCurl(t *testing.T) {
 	other := issue("resume-two", 2)
 	url = admit(other, 200)
 	got = filepath.Join(dir, "second.bin")
-	sent := cut(other, url, got, "5M", "4")
+	sent := cut(other, url, got, "20M", 36<<20)
 	if sent >= int64(len(content)) || sent <= store.ShareResumeAllowance(int64(len(content))) {
 		t.Fatalf("the cut sent %d bytes; the test needs more than the allowance and less than the file", sent)
 	}

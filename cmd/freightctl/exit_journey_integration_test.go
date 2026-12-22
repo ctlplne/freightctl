@@ -323,8 +323,10 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		if worked, err := source.flows.Work(ctx, source.scope, sourceRun.ID, "exit-work"); err != nil || worked.Status == nil || worked.Status.Run.State != "succeeded" {
 			t.Fatal("the source workflow run", err)
 		}
-		// An active schedule that sends the folder's CSV files once, a few
-		// seconds from now. The source never ticks it. Activation takes the
+		// An active schedule that sends the folder's CSV files once, half a
+		// minute from now: a schedule takes the files that are there by its
+		// time, and moving them to the destination takes a busy machine more
+		// than a few seconds. The source never ticks it. Activation takes the
 		// next time from the calendar's start, and missed occurrences are
 		// caught up within the ten-minute deadline, so however long the exit
 		// takes, the destination runs that occurrence when it ticks.
@@ -332,7 +334,7 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		scheduleDue = time.Now().UTC().Truncate(time.Second).Add(5 * time.Second)
+		scheduleDue = time.Now().UTC().Truncate(time.Second).Add(30 * time.Second)
 		selection := workflow.ScheduleSelection{Name: "Nightly settlement", Workflow: workflow.Reference{ID: wf.ID, Version: wf.Version, Hash: wf.Hash},
 			Source: workflow.ScheduleSourceSelection{Directory: "/payroll", Pattern: "*.csv"},
 			Calendar: calendar.Selection{Zone: "UTC", Start: scheduleDue, End: scheduleDue.Add(time.Minute), Times: []string{scheduleDue.Format("15:04:05")},
