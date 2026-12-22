@@ -46,7 +46,7 @@ func TestRecordProjectionPrivateStageSealsOnlyCompleteOutputs(t *testing.T) {
 			name = custody.Name(file.ID, file.ID, "22222222-2222-4222-8222-222222222222")
 		}
 		var report ProjectionReport
-		size, hash, e := disk.StageGenerated(t.Context(), name, plan.MaxBytes, func(w io.Writer) error {
+		size, hash, e := disk.StageGenerated(t.Context(), name, plan.MaxBytes, 1<<40, func(w io.Writer) error {
 			var err error
 			report, err = ProjectRecords(t.Context(), source, plan, file, bytes.NewReader(body), w)
 			return err

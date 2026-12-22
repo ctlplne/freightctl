@@ -82,7 +82,7 @@ func scheduledCapturedRoutingFixture(t *testing.T) (*fixture, *CollectionView, C
 		t.Fatal("captured input inventory", err)
 	}
 	input := view.Inputs[0]
-	if _, _, err = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, input.ObjectID), 3, func(w io.Writer) error { _, e := io.WriteString(w, "abc"); return e }); err != nil {
+	if _, _, err = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, input.ObjectID), 3, 1<<40, func(w io.Writer) error { _, e := io.WriteString(w, "abc"); return e }); err != nil {
 		t.Fatal(err)
 	}
 	captured := finishSealedCollection(t, f, view.Job, collector, view.Inputs)

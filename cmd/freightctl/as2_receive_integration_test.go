@@ -440,7 +440,7 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 		t.Fatal("PostgreSQL committed a signed rejection event without its paired receipt", err)
 	}
 	inspection, err := service.Reconcile(ctx, scope)
-	if err != nil || inspection.Counts["verified_receipt"] != 3 || inspection.Counts["verified"] != 2 || inspection.Counts["unreferenced_bytes"] != 1 {
+	if err != nil || inspection.Counts["verified_receipt"] != 3 || inspection.Counts["verified"] != 2 || inspection.Counts["not_recorded_yet"] != 1 {
 		t.Fatal("reconciliation did not distinguish two files, three receipts and the unreferenced stage", err)
 	}
 	// The same Message-ID with different ciphertext has different meaning,

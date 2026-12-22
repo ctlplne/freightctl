@@ -120,7 +120,7 @@ func TestScheduledArrivalFrozenReadyAndCollectionHandoffKeepOriginalCutoffsAndRe
 		t.Fatal(err)
 	}
 	input := collected.Inputs[0]
-	if _, _, err = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, input.ObjectID), 3, func(w io.Writer) error { _, e := io.WriteString(w, "abc"); return e }); err != nil {
+	if _, _, err = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, input.ObjectID), 3, 1<<40, func(w io.Writer) error { _, e := io.WriteString(w, "abc"); return e }); err != nil {
 		t.Fatal(err)
 	}
 	if err = f.s.acceptCollectionInput(f.ctx, f.scope, job.ID, collector, job.Fence, &input); err != nil {

@@ -25,7 +25,7 @@ func (s *Service) ReceiveObject(ctx context.Context, name string, bound int64, g
 	if err := s.Disk.CheckIdentity(); err != nil {
 		return 0, "", err
 	}
-	unlock, err := s.DB.CustodyLock(ctx)
+	unlock, err := s.storageTurn(ctx)
 	if err != nil {
 		return 0, "", err
 	}
@@ -46,7 +46,7 @@ func (s *Service) ReceiveObject(ctx context.Context, name string, bound int64, g
 	if err = in.settle(size); err != nil {
 		return 0, "", err
 	}
-	if unlock, err = s.DB.CustodyLock(ctx); err != nil {
+	if unlock, err = s.storageTurn(ctx); err != nil {
 		return 0, "", err
 	}
 	err = in.publish(size, digest)

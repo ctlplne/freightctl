@@ -678,7 +678,7 @@ first and can try the former pair once. A message must satisfy both pins
 within the same pair. The committed outcome records the pins that verified
 the message. PostgreSQL time governs the former pair's cutoff. A request
 authenticated before the cutoff must still pass the cutoff check when it
-obtains the custody lock and before the transaction commits. Requests using
+is about to be stored and before the transaction commits. Requests using
 the former pair, including exact replays, lose receive authority at cutoff
 or when the process loads a configuration without that pair. An already
 admitted callback retains its recorded receipt-signing policy and requires

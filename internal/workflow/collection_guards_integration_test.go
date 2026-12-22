@@ -43,7 +43,7 @@ func sealedCollectionFixture(t *testing.T, f *fixture, x CollectionSelection, ke
 		t.Fatal(err)
 	}
 	for i, input := range view.Inputs {
-		if _, _, err = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, input.ObjectID), input.Size, func(w io.Writer) error { _, e := io.WriteString(w, bodies[i]); return e }); err != nil {
+		if _, _, err = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, input.ObjectID), input.Size, 1<<40, func(w io.Writer) error { _, e := io.WriteString(w, bodies[i]); return e }); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -115,15 +115,12 @@ func (s *Service) captureAS2Reply(ctx context.Context, scope store.Scope, id, ow
 }
 
 func (s *Service) stageAS2Receipt(ctx context.Context, t *store.Transaction, d *store.Delivery, wire []byte, pin string, verifiedAt time.Time) (*store.AS2ReceiptCapture, error) {
-	if err := t.TryCustodyGeneration(ctx); err != nil {
+	if err := s.Custody.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	size := int64(len(wire))
-	if err := s.Custody.Disk.Capacity(size, s.Custody.MaxStored); err != nil {
-		return nil, err
-	}
 	id := secure.NewID()
-	written, digest, err := s.Custody.Disk.StageGenerated(ctx, custody.Name(t.Scope.Tenant, t.Scope.Partner, id), size, func(out io.Writer) error {
+	written, digest, err := s.Custody.Disk.StageGenerated(ctx, custody.Name(t.Scope.Tenant, t.Scope.Partner, id), size, s.Custody.MaxStored, func(out io.Writer) error {
 		_, err := out.Write(wire)
 		return err
 	})

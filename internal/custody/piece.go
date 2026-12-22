@@ -44,7 +44,7 @@ func (s *Service) ReceivePiece(ctx context.Context, scope store.Scope, limit int
 		}
 		return &Piece{Size: int64(len(data)), SHA256: secure.Digest(data), body: bytes.NewReader(data)}, err
 	}
-	unlock, err := s.DB.CustodyLock(ctx)
+	unlock, err := s.storageTurn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -85,15 +85,12 @@ func (p *Piece) keep() {
 	}
 }
 
-// store makes the piece a sealed object, under the custody lock, and answers
-// the object's identity.
+// store makes the piece a sealed object and answers its identity. The caller
+// has its storage turn.
 func (p *Piece) store(ctx context.Context, s *Service, scope store.Scope) (string, error) {
 	if p.in != nil {
 		return p.in.object(), p.in.publish(p.Size, p.SHA256)
 	}
 	id := secure.NewID()
-	if err := s.Disk.Capacity(p.Size, s.MaxStored); err != nil {
-		return "", err
-	}
-	return id, s.Disk.Stage(Name(scope.Tenant, scope.Partner, id), contextReader{ctx: ctx, reader: p.body}, p.Size, p.SHA256)
+	return id, s.Disk.Stage(Name(scope.Tenant, scope.Partner, id), contextReader{ctx: ctx, reader: p.body}, p.Size, p.SHA256, s.MaxStored)
 }

@@ -48,8 +48,13 @@ const (
 	reconcileTime    = 75 * time.Second
 	reconcilePage    = 5000
 	reconcileEntries = 200
-	// A second look holds the storage lock, so it takes few at a time.
-	secondLook = 500
+	secondLook       = 500
+	// An object is stored before it is recorded, so one without a record is
+	// nothing to worry about until it had this long to get one.
+	recordPatience = 5 * time.Minute
+	// Deletions go on while the suspects are looked at, so an object may
+	// vanish under this check's eyes, but not for ever.
+	lastRound = 3
 	// How many files are looked up at once; storage answers side by side.
 	lookers = 16
 )
@@ -57,7 +62,7 @@ const (
 // accountedFor are the states nothing is wrong with.
 var accountedFor = map[string]bool{
 	"verified": true, "verified_checkpoint": true, "verified_signature": true, "verified_ciphertext": true, "verified_receipt": true,
-	"deleted": true, "reclaim_pending": true, "receiving": true, "awaiting_restart": true,
+	"deleted": true, "reclaim_pending": true, "receiving": true, "awaiting_restart": true, "not_recorded_yet": true,
 }
 
 // objectID is an object's UUID in bytes: a listing of a million takes 16 MB.
@@ -153,6 +158,7 @@ type recordedObject struct {
 	// What a look at the disk found.
 	present, regular bool
 	found            int64
+	written          time.Time
 }
 
 // recordedObjects reads them in order; condition is about "id" and bounds
@@ -217,7 +223,7 @@ type storageCheck struct {
 	fine     []ReconciliationEntry
 	pieces   map[objectID]string
 	suspects []objectID
-	secondly bool // these were looked at under the storage lock already
+	round    int // 0 for the first look at everything, then 1 and on for the suspects
 }
 
 func (c *storageCheck) add(reference, state string, size int64) {
@@ -266,7 +272,7 @@ func (c *storageCheck) look(o *recordedObject) (err error) {
 	if err != nil {
 		return err
 	}
-	o.present, o.regular, o.found = true, info.Mode().IsRegular(), info.Size()
+	o.present, o.regular, o.found, o.written = true, info.Mode().IsRegular(), info.Size(), info.ModTime()
 	return nil
 }
 
@@ -327,7 +333,7 @@ func (c *storageCheck) judge(ctx context.Context, o recordedObject) error {
 	case class == "spare_checkpoint" && (!o.present || o.regular):
 		// A finished upload's pieces, waiting to be removed or half gone.
 		c.add(reference, "reclaim_pending", o.size)
-	case !o.present && !c.secondly:
+	case !o.present && c.round == 0:
 		c.suspects = append(c.suspects, o.id)
 	case !o.present:
 		c.add(reference, missing, o.size)
@@ -350,9 +356,13 @@ func (c *storageCheck) judge(ctx context.Context, o recordedObject) error {
 		case errors.Is(err, ErrIntegrity):
 			c.add(reference, corrupt, o.size)
 		case errors.Is(err, fs.ErrNotExist):
+			// It went between the look and the reading, as deletions do.
 			c.report.HashedBytes -= o.size
-			o.present = false
-			return c.judge(ctx, o)
+			if c.round == lastRound {
+				c.add(reference, missing, o.size)
+			} else {
+				c.suspects = append(c.suspects, o.id)
+			}
 		default:
 			return err
 		}
@@ -412,76 +422,73 @@ func (c *storageCheck) compare(ctx context.Context, objects []objectID, from, to
 	}
 }
 
-// lookAgain settles the suspects while nobody can publish anything: an
-// upload holds the storage lock from naming its object to recording it.
+// lookAgain settles the suspects. Uploads store an object before they record
+// it, and deletions record what they do before they remove anything. So the
+// disk is looked at first and the records second: what then still does not
+// fit together is wrong, unless it is so fresh that its record may follow.
 func (c *storageCheck) lookAgain(ctx context.Context) error {
-	c.secondly = true
-	for suspects := range slices.Chunk(c.suspects, secondLook) {
-		var recorded []recordedObject
-		unrecorded := map[objectID]int64{}
-		if err := func() error {
-			t, err := c.inspect(ctx)
-			if err != nil {
+	for c.round = 1; len(c.suspects) > 0; c.round++ {
+		suspects := c.suspects
+		c.suspects = nil
+		for some := range slices.Chunk(suspects, secondLook) {
+			if err := c.settle(ctx, some); err != nil {
 				return err
 			}
-			defer t.Tx.Rollback(ctx)
-			if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
-				return err
-			}
-			ids := make([]string, len(suspects))
-			for i, id := range suspects {
-				ids[i] = id.String()
-			}
-			if recorded, err = recordedObjects(ctx, t, "id=ANY($2::uuid[])", len(ids)+1, ids); err != nil {
-				return err
-			}
-			known := map[objectID]bool{}
-			for i := range recorded {
-				known[recorded[i].id] = true
-				if err = c.look(&recorded[i]); err != nil {
-					return err
-				}
-			}
-			for _, id := range suspects {
-				if o := (recordedObject{id: id}); !known[id] {
-					if err = c.look(&o); err != nil {
-						return err
-					}
-					if o.present && o.regular {
-						unrecorded[id] = o.found
-					} else if o.present {
-						c.add(id.String(), "unsafe_entry", o.found)
-					}
-				}
-			}
-			// A piece recorded as removed but on the disk was put back, for
-			// example by restoring storage from an older backup.
-			rows, err := t.Tx.Query(ctx, `SELECT c.object_id FROM upload_chunks c JOIN upload_piece_reclaims r ON (r.tenant_id,r.partner_id,r.upload_id)=(c.tenant_id,c.partner_id,c.upload_id)
-				WHERE r.state='removed' AND c.object_id=ANY($1::uuid[])`, ids)
-			if err != nil {
-				return err
-			}
+		}
+	}
+	return nil
+}
+
+func (c *storageCheck) settle(ctx context.Context, suspects []objectID) error {
+	seen := make([]recordedObject, len(suspects))
+	looks, ids, at := make([]*recordedObject, len(suspects)), make([]string, len(suspects)), map[objectID]int{}
+	for i, id := range suspects {
+		seen[i].id = id
+		looks[i], ids[i], at[id] = &seen[i], id.String(), i
+	}
+	if err := c.lookAt(ctx, looks); err != nil {
+		return err
+	}
+	t, err := c.inspect(ctx)
+	if err != nil {
+		return err
+	}
+	recorded, err := recordedObjects(ctx, t, "id=ANY($2::uuid[])", len(ids)+1, ids)
+	// A piece recorded as removed but on the disk was put back, for example
+	// by restoring storage from an older backup.
+	returned := map[objectID]bool{}
+	if err == nil {
+		var rows pgx.Rows
+		if rows, err = t.Tx.Query(ctx, `SELECT c.object_id FROM upload_chunks c JOIN upload_piece_reclaims r ON (r.tenant_id,r.partner_id,r.upload_id)=(c.tenant_id,c.partner_id,c.upload_id)
+			WHERE r.state='removed' AND c.object_id=ANY($1::uuid[])`, ids); err == nil {
 			var id objectID
-			_, err = pgx.ForEachRow(rows, []any{(*[16]byte)(&id)}, func() error {
-				if size, back := unrecorded[id]; back {
-					c.add(id.String(), "reclaimed_bytes_present", size)
-					delete(unrecorded, id)
-				}
-				return nil
-			})
-			return err
-		}(); err != nil {
+			_, err = pgx.ForEachRow(rows, []any{(*[16]byte)(&id)}, func() error { returned[id] = true; return nil })
+		}
+	}
+	t.Tx.Rollback(ctx)
+	if err != nil {
+		return err
+	}
+	known := map[objectID]bool{}
+	for _, o := range recorded {
+		known[o.id] = true
+		found := seen[at[o.id]]
+		o.present, o.regular, o.found = found.present, found.regular, found.found
+		if err = c.judge(ctx, o); err != nil {
 			return err
 		}
-		for _, id := range suspects {
-			if size, ok := unrecorded[id]; ok {
-				c.add(id.String(), "unreferenced_bytes", size)
-			}
-		}
-		for _, o := range recorded {
-			if err := c.judge(ctx, o); err != nil {
-				return err
-			}
+	}
+	for _, o := range seen {
+		switch {
+		case known[o.id] || !o.present:
+		case !o.regular:
+			c.add(o.id.String(), "unsafe_entry", o.found)
+		case returned[o.id]:
+			c.add(o.id.String(), "reclaimed_bytes_present", o.found)
+		case time.Since(o.written) < recordPatience:
+			c.add(o.id.String(), "not_recorded_yet", o.found)
+		default:
+			c.add(o.id.String(), "unreferenced_bytes", o.found)
 		}
 	}
 	return nil
@@ -490,9 +497,8 @@ func (c *storageCheck) lookAgain(ctx context.Context) error {
 // Reconcile compares one partner's records with what the store holds. It
 // never deletes, adopts or publishes bytes, including those without records.
 //
-// It reads both without holding anybody up, and only what then seems wrong
-// is looked at again, a few at a time, while the storage lock keeps uploads
-// from finishing in between. Up to the configured budget it also reads
+// It holds nobody up, and since uploads and deletions go on meanwhile, only
+// what seems wrong twice is reported. Up to the configured budget it reads
 // objects and checks their SHA-256, beginning at a random one, so that
 // checks repeated over time reach all of them.
 func (s *Service) Reconcile(ctx context.Context, scope store.Scope) (*Reconciliation, error) {

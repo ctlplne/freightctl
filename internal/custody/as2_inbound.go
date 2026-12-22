@@ -196,7 +196,7 @@ func (a *as2Acceptance) finish(ctx context.Context, t *store.Transaction, s *Ser
 	if err != nil {
 		return err
 	}
-	// The ordinary file accept transaction already owns the custody lock.
+	// The ordinary file accept transaction already has its storage turn.
 	receipt, err := s.sealAS2InboundReceipt(ctx, t, typ, body, now)
 	if err != nil {
 		secure.Clear(body)
@@ -227,11 +227,8 @@ func (s *Service) sealAS2InboundReceipt(ctx context.Context, t *store.Transactio
 	if size < 1 || size > as2.MaxSignedMDN {
 		return nil, store.ErrLimit
 	}
-	if err := s.Disk.Capacity(size, s.MaxStored); err != nil {
-		return nil, err
-	}
 	id := secure.NewID()
-	written, digest, err := s.Disk.StageGenerated(ctx, Name(t.Scope.Tenant, t.Scope.Partner, id), size, func(output io.Writer) error {
+	written, digest, err := s.Disk.StageGenerated(ctx, Name(t.Scope.Tenant, t.Scope.Partner, id), size, s.MaxStored, func(output io.Writer) error {
 		_, err := output.Write(body)
 		return err
 	})

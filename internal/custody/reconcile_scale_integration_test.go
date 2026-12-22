@@ -144,10 +144,12 @@ func TestAStorageCheckKnowsATransferThatWaits(t *testing.T) {
 func TestAStoreHoldsMoreThanTenThousandObjects(t *testing.T) {
 	f := setup(t)
 	mine := accept(t, f, "first", []byte("among many"))
+	long := time.Now().Add(-10 * time.Minute)
 	fill := func(tenant, partner string, n int) {
 		t.Helper()
 		for range n {
-			if err := os.WriteFile(filepath.Join(f.root, custody.Name(tenant, partner, secure.NewID())), nil, 0400); err != nil {
+			name := filepath.Join(f.root, custody.Name(tenant, partner, secure.NewID()))
+			if err := errors.Join(os.WriteFile(name, nil, 0400), os.Chtimes(name, long, long)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -230,7 +232,7 @@ func TestAStorageCheckIsNotFooledByWorkInProgress(t *testing.T) {
 	})
 	work("recounts", func(int) error { _, err := f.service.Disk.Recount(f.ctx); return err })
 	alarming := func(e custody.ReconciliationEntry) bool {
-		return !strings.HasPrefix(e.State, "verified") && !slices.Contains([]string{"deleted", "deletion_pending", "reclaim_pending", "receiving"}, e.State)
+		return !strings.HasPrefix(e.State, "verified") && !slices.Contains([]string{"deleted", "deletion_pending", "reclaim_pending", "receiving", "not_recorded_yet"}, e.State)
 	}
 	seen := map[string]int{}
 	for range 25 {

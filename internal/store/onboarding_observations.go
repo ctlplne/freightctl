@@ -179,7 +179,7 @@ func (t *Transaction) OnboardingObservationAdmission(ctx context.Context) error 
 	return err
 }
 func (s *Store) OnboardingObservationWorkerSlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, 721815042, true)
+	return s.workerSlot(ctx, 721815042)
 }
 func (t *Transaction) OnboardingTransportOutcome(ctx context.Context, run string) (*OnboardingTransportOutcome, error) {
 	out := &OnboardingTransportOutcome{State: "unresolved"}

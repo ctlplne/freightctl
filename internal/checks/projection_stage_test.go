@@ -24,7 +24,7 @@ func TestProjectionStageRetainsPartialAdoptsExactSealedAndRefusesTampering(t *te
 	defer disk.Close()
 	scope := store.Scope{Tenant: "11111111-1111-4111-8111-111111111111", Partner: "99999999-9999-4999-8999-999999999999"}
 	f := d.Plan.Context.Source.File
-	if err = disk.Stage(custody.Name(scope.Tenant, scope.Partner, f.ID), strings.NewReader(projectionInput), f.Size, f.SHA256); err != nil {
+	if err = disk.Stage(custody.Name(scope.Tenant, scope.Partner, f.ID), strings.NewReader(projectionInput), f.Size, f.SHA256, 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	partial := filepath.Join(root, custody.Name(scope.Tenant, scope.Partner, d.Slots[0]))
@@ -83,7 +83,7 @@ func TestProjectionStageGuardAndQuotaCannotQualifyOrRetainNewPartial(t *testing.
 	defer disk.Close()
 	scope := store.Scope{Tenant: "11111111-1111-4111-8111-111111111111", Partner: "99999999-9999-4999-8999-999999999999"}
 	f := d.Plan.Context.Source.File
-	if err = disk.Stage(custody.Name(scope.Tenant, scope.Partner, f.ID), strings.NewReader(projectionInput), f.Size, f.SHA256); err != nil {
+	if err = disk.Stage(custody.Name(scope.Tenant, scope.Partner, f.ID), strings.NewReader(projectionInput), f.Size, f.SHA256, 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	count := 0

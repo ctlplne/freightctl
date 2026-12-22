@@ -568,9 +568,8 @@ func (s *Service) CopyRecheck(ctx context.Context, scope store.Scope, id, key st
 	if err = t.NamespaceLock(ctx); err != nil {
 		return nil, err
 	}
-	// Match upload/reconciliation capacity-before-policy lock ordering. The
-	// namespace lock precedes check rows, as it does for ordinary release.
-	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	// The namespace lock precedes check rows, as it does for ordinary release.
+	if err = s.Custody.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	if err = s.recheckCurrent(ctx, t, r, d, true); err != nil {

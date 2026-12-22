@@ -356,7 +356,7 @@ func TestRecheckRuntimeSQLGuardsImmutableSlotsAndAtomicCompletion(t *testing.T) 
 	}
 	// The application runtime can stage and bind real bytes, but SQL must refuse
 	// a commit which omits the corresponding completion and receipt path.
-	if err = s.Custody.Disk.Stage(custody.Name(f.scope.Tenant, f.scope.Partner, d.Slots[0].FileID), strings.NewReader(goodCSV), source.Size, source.SHA256); err != nil {
+	if err = s.Custody.Disk.Stage(custody.Name(f.scope.Tenant, f.scope.Partner, d.Slots[0].FileID), strings.NewReader(goodCSV), source.Size, source.SHA256, 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := s.recheckBegin(f.ctx, f.scope)
@@ -675,7 +675,7 @@ func TestRecheckRetainsPartialSlotAndAdoptsOnlyVerifiedIntentObjects(t *testing.
 		t.Fatal(err)
 	}
 	// A complete, synced known-intent object can be adopted after SQL rollback.
-	if err = s.Custody.Disk.Stage(custody.Name(f.scope.Tenant, f.scope.Partner, d.Slots[1].FileID), strings.NewReader(goodCSV), int64(len(goodCSV)), secure.Digest([]byte(goodCSV))); err != nil {
+	if err = s.Custody.Disk.Stage(custody.Name(f.scope.Tenant, f.scope.Partner, d.Slots[1].FileID), strings.NewReader(goodCSV), int64(len(goodCSV)), secure.Digest([]byte(goodCSV)), 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	result, err := s.CopyRecheck(f.ctx, f.scope, r.ID, "copy")

@@ -157,7 +157,7 @@ func (s *Service) MaterializeRecheck(ctx context.Context, t *store.Transaction, 
 			if _, err = original.Seek(0, io.SeekStart); err != nil {
 				return nil, nil, err
 			}
-			if err = s.Disk.stage(name, recheckReader{ctx, original, guard}, file.Size, file.SHA256, true); err != nil {
+			if err = s.Disk.stage(name, recheckReader{ctx, original, guard}, file.Size, file.SHA256, s.MaxStored, true); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -165,7 +165,7 @@ func (s *Service) MaterializeRecheck(ctx context.Context, t *store.Transaction, 
 			if _, err = signature.Seek(0, io.SeekStart); err != nil {
 				return nil, nil, err
 			}
-			if err = s.Disk.stage(Name(t.Scope.Tenant, t.Scope.Partner, slot.SignatureID), recheckReader{ctx, signature, guard}, reuse.Size, reuse.SHA256, true); err != nil {
+			if err = s.Disk.stage(Name(t.Scope.Tenant, t.Scope.Partner, slot.SignatureID), recheckReader{ctx, signature, guard}, reuse.Size, reuse.SHA256, s.MaxStored, true); err != nil {
 				return nil, nil, err
 			}
 		}

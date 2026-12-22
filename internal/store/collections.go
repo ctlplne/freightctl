@@ -104,7 +104,7 @@ func (t *Transaction) CollectionLock(ctx context.Context, exclusive bool) error 
 	return e
 }
 func (s *Store) CollectionWorkerSlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, 721815043, true)
+	return s.workerSlot(ctx, 721815043)
 }
 func (t *Transaction) CollectionDefinitionCurrent(ctx context.Context, definition json.RawMessage) error {
 	var ok bool

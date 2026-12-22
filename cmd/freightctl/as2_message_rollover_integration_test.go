@@ -213,7 +213,7 @@ func TestNativeAS2MessageCertificateRollover(t *testing.T) {
 	}
 	stop()
 
-	t.Run("cutoff while waiting for custody", func(t *testing.T) {
+	t.Run("cutoff while waiting to be stored", func(t *testing.T) {
 		const id = "<pending-at-key-cutoff@stock.example>"
 		wire := wrap("old-sender", "old-recipient", "pending-cutoff")
 		blocker, err := db.Begin(ctx, scope)
@@ -221,7 +221,7 @@ func TestNativeAS2MessageCertificateRollover(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer blocker.Tx.Rollback(ctx)
-		if err = blocker.TryCustodyGeneration(ctx); err != nil {
+		if err = blocker.NamespaceLock(ctx); err != nil {
 			t.Fatal(err)
 		}
 		now, err := blocker.DatabaseTime(ctx)
@@ -255,7 +255,7 @@ func TestNativeAS2MessageCertificateRollover(t *testing.T) {
 			}
 		}
 		if !waiting || !now.Before(cutoff) {
-			t.Fatal("old certificate pair did not reach the custody lock before its deadline")
+			t.Fatal("old certificate pair did not wait for the folder lock before its deadline")
 		}
 		for now.Before(cutoff) {
 			time.Sleep(cutoff.Sub(now))

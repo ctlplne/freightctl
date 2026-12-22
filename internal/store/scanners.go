@@ -84,7 +84,7 @@ func (t *Transaction) CurrentScanner(ctx context.Context, ref ScannerReference) 
 	return &d, now, nil
 }
 func (s *Store) ScanWorkerSlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, 721815039, true)
+	return s.workerSlot(ctx, 721815039)
 }
 func releaseScannerFields(report json.RawMessage) (ScannerReference, *time.Time, error) {
 	var r struct {

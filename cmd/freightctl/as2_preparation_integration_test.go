@@ -117,16 +117,13 @@ func TestNativeAS2DurablePreparation(t *testing.T) {
 		return &result, nil
 	}
 	input := saveRequest("request.json")
-	_, unlock, err := db.CustodyGenerationSlot(ctx)
+	// Somebody else storing a file at that moment is no reason to refuse.
+	unlock, err := db.CustodyLock(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, blocked := prepare(input)
-	unlock()
-	if !as2CLIError(blocked, store.ErrLimit) {
-		t.Fatal("preparation proceeded while another custody writer held the shared lock", blocked)
-	}
 	first, err := prepare(input)
+	unlock()
 	if err != nil || first.Replayed {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

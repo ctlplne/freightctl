@@ -26,7 +26,7 @@ type RecheckSlot struct {
 }
 
 func (s *Store) RecheckCopySlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, 721815041, true)
+	return s.workerSlot(ctx, 721815041)
 }
 func (t *Transaction) FileRecheck(ctx context.Context, id string, lock bool) (*FileRecheck, error) {
 	if !ValidID(id) {

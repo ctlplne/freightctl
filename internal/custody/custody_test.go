@@ -24,10 +24,10 @@ func TestDurableExactRevision(t *testing.T) {
 	name := Name(secure.NewID(), secure.NewID(), secure.NewID())
 	data := []byte("synthetic payroll,000123,20.01\n")
 	hash := secure.Digest(data)
-	if err = d.Stage(name, bytes.NewReader(data), int64(len(data)), hash); err != nil {
+	if err = d.Stage(name, bytes.NewReader(data), int64(len(data)), hash, 1<<40); err != nil {
 		t.Fatal(err)
 	}
-	if err = d.Stage(name, bytes.NewReader(data), int64(len(data)), hash); err == nil {
+	if err = d.Stage(name, bytes.NewReader(data), int64(len(data)), hash, 1<<40); err == nil {
 		t.Fatal("immutable revision overwritten")
 	}
 	requireObjectProtectionForTest(t, filepath.Join(root, name), protectedfs.PrivateSealed)
@@ -64,7 +64,7 @@ func TestRejectIncompleteAndEscape(t *testing.T) {
 	defer d.Close()
 	for _, body := range []io.Reader{strings.NewReader("short"), strings.NewReader("too many bytes"), brokenReader{}} {
 		name := Name(secure.NewID(), secure.NewID(), secure.NewID())
-		err = d.Stage(name, body, 6, secure.Digest([]byte("123456")))
+		err = d.Stage(name, body, 6, secure.Digest([]byte("123456")), 1<<40)
 		if err == nil {
 			t.Fatal("bad source accepted")
 		}
@@ -72,7 +72,7 @@ func TestRejectIncompleteAndEscape(t *testing.T) {
 			t.Fatal("partial bytes retained", err)
 		}
 	}
-	if err = d.Stage("../../escaped", strings.NewReader(""), 0, secure.Digest(nil)); err == nil {
+	if err = d.Stage("../../escaped", strings.NewReader(""), 0, secure.Digest(nil), 1<<40); err == nil {
 		t.Fatal("escaped custody root")
 	}
 	if err = d.Capacity(11, 10); !errors.Is(err, ErrCapacity) {
@@ -86,7 +86,7 @@ func TestRejectIncompleteAndEscape(t *testing.T) {
 	if err = os.Symlink(outside, filepath.Join(root, name)); err != nil {
 		t.Fatal(err)
 	}
-	if err = d.Stage(name, strings.NewReader("bad"), 3, secure.Digest([]byte("bad"))); err == nil {
+	if err = d.Stage(name, strings.NewReader("bad"), 3, secure.Digest([]byte("bad")), 1<<40); err == nil {
 		t.Fatal("followed existing symlink")
 	}
 	if f, err := d.Verified(name, 7, secure.Digest([]byte("outside"))); err == nil {

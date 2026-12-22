@@ -115,7 +115,7 @@ func (s *Service) PrepareAS2(ctx context.Context, scope store.Scope, key string,
 	if source.Size > s.Custody.MaxFile || source.Size > int64(secure.MaxAS2SignedEntity-len(header)) {
 		return nil, store.ErrLimit
 	}
-	if err = t.TryCustodyGeneration(ctx); err != nil {
+	if err = s.Custody.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	entity, err := s.readAS2Source(ctx, scope, *source, header)
@@ -134,11 +134,8 @@ func (s *Service) PrepareAS2(ctx context.Context, scope store.Scope, key string,
 	if err = recheckAS2Authority(ctx, t, source.ID); err != nil {
 		return nil, err
 	}
-	if err = s.Custody.Disk.Capacity(int64(len(envelope)), s.Custody.MaxStored); err != nil {
-		return nil, err
-	}
 	id := secure.NewID()
-	size, hash, err := s.Custody.Disk.StageGenerated(ctx, custody.Name(scope.Tenant, scope.Partner, id), int64(len(envelope)), func(output io.Writer) error {
+	size, hash, err := s.Custody.Disk.StageGenerated(ctx, custody.Name(scope.Tenant, scope.Partner, id), int64(len(envelope)), s.Custody.MaxStored, func(output io.Writer) error {
 		_, writeErr := output.Write(envelope)
 		return writeErr
 	})

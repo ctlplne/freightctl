@@ -64,7 +64,7 @@ const onboardingProbeColumns = `probe_id::text,actor_id::text,definition,definit
 
 func (s *Store) OnboardingProbeWorkerSlot(ctx context.Context) (func() error, func(), error) {
 	// An independent two-slot namespace; tests cannot consume transfer/scan slots.
-	return s.encryptionLock(ctx, 721815040, true)
+	return s.workerSlot(ctx, 721815040)
 }
 func (t *Transaction) OnboardingProbe(ctx context.Context, id string, lock bool) (*OnboardingProbe, error) {
 	if !ValidID(id) {

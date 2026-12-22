@@ -27,6 +27,7 @@ type Disk struct {
 	reopen   sync.Mutex
 	identity string
 	tally    tallyHandle
+	locks    atomic.Bool
 	objects  int64 // this store's own object ceiling; zero for the process's
 }
 
@@ -199,16 +200,17 @@ func validName(name string) bool {
 	}
 	return true
 }
-func (d *Disk) Stage(name string, src io.Reader, size int64, digest string) (err error) {
-	return d.stage(name, src, size, digest, false)
+
+// Stage stores one object if maximum bytes in all leave room for it.
+func (d *Disk) Stage(name string, src io.Reader, size int64, digest string, maximum int64) (err error) {
+	return d.stage(name, src, size, digest, maximum, false)
 }
-func (d *Disk) stage(name string, src io.Reader, size int64, digest string, retainInterrupted bool) (err error) {
+func (d *Disk) stage(name string, src io.Reader, size int64, digest string, maximum int64, retainInterrupted bool) (err error) {
 	defer d.heal(&err)
 	if !validName(name) || size < 0 || size == int64(^uint64(0)>>1) {
 		return errors.New("invalid custody identity or length")
 	}
-	// The caller checked, under the custody lock, that it fits.
-	f, err := d.create(name, size, unlimited, nil)
+	f, err := d.create(name, size, maximum, nil)
 	if err != nil {
 		return err
 	}

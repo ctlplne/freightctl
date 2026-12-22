@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "F1056",
+  "observed_at": "2026-12-22",
+  "base_candidate": "2ec9ae4b",
+  "qualification_claim": false,
+  "scope": "D224: one PostgreSQL lock let the whole server, all tenants together, store one file at a time, and work that only tried the lock gave up when somebody else held it.",
+  "first_failures": [
+    "An AS2 receipt that arrived while any other file was being stored was not kept: the delivery ended 'ambiguous' with as2_receipt_retention_unavailable although the partner had signed for it. TestNativeAS2HTTPDelivery now holds the old lock while the receipt arrives.",
+    "A conversion of records held the partner's folder lock and the storage lock for up to a minute.",
+    "Without the lock, the quota was checked in one step and claimed in another; 40 of 40 uploads fitted into room for ten until both became one step."
+  ],
+  "contract": "Where the custody storage has file locks, nothing waits for another file to be stored. Checking the quota and claiming the room are one change of the tally. A storage check takes no lock: it looks at the disk first and the records second, up to three times for what seems wrong, and an object without a record is not_recorded_yet for five minutes. A conversion reads its source contract in a short transaction and takes the partner's folder lock only after the output is complete; everything is checked again then. Storage without file locks still stores one file at a time.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64, APFS) shared with other work, load average 16 to 100; Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; stock curl. No inference.",
+    "tests": "TestUploadsOfDifferentTenantsDoNotTakeTurns stores a file in each of the seven ways while the old lock is held elsewhere; TestUploadsAtOnceNeverExceedTheQuota; TestStorageWithoutFileLocksStillTakesTurns; TestAConversionHoldsUpNoUploads; TestAStorageCheckIsNotFooledByWorkInProgress.",
+    "before_and_after": [
+      "before: store holds        0 other objects: 400/400 uploads of 1 KiB,    30.9 files/s, median    234 ms, p95    611 ms, answers {'201': 400}",
+      "after: store holds        0 other objects: 400/400 uploads of 1 KiB,    58.2 files/s, median    122 ms, p95    208 ms, answers {'201': 400}",
+      "before: store holds        0 other objects: 400/400 uploads of 1 KiB,    40.3 files/s, median    171 ms, p95    442 ms, answers {'201': 400}",
+      "after: store holds        0 other objects: 400/400 uploads of 1 KiB,    54.5 files/s, median    125 ms, p95    289 ms, answers {'201': 400}"
+    ],
+    "red": "Eight break checks, all noticed, none editing the shared tree: the old lock back, a receipt that gives up, no turns without file locks, the quota checked apart from the claim, records read before the disk, fresh objects called strays, strays never called so, a conversion that locks the folders first.",
+    "suites": "Custody, checks, delivery, store, workflow and the receivers' integration suites, and the command-line journeys of AS1 to AS4, OFTP2, PeSIT, exchanges, projections, collections, estates and uploads. Failures there: stock lftp 4.9.2 and the stock XLSX sources are not installed here, two command-line tests want a GitHub Linux host, and one FTPS journey wants a pinned container image. The two AS2 journeys ran out of time at load 150 and lacked a browser setting; both passed when run again (as2.log). TestUploadProjectionRequiresContiguousImmutableCheckpoint was out of date and hung; it is repaired in 2a8a9fc2.",
+    "logs": {
+      "suites": {
+        "sha256": "f8dd9e44ae9c6d6ea619cea43b0878a007489502b20db11571077eb5c1075228",
+        "bytes": 287215
+      },
+      "custody_with_race_detector": {
+        "sha256": "604055940c9a275eb23e5e21ed0db25816644e34f9e9321f64247142c745cb6c",
+        "bytes": 27088
+      },
+      "as2_rerun": {
+        "sha256": "02dee2ea76a1e822e0fa3b5ebf49632af4c8cef1876da4047ce9e6e8790f9c2c",
+        "bytes": 3033
+      },
+      "store_suite": {
+        "sha256": "f80dc12f6af6edb18171001da85ce5ddec7901464cc6dd4be555ec35ab3b06c6",
+        "bytes": 33020
+      },
+      "reds": {
+        "sha256": "7f076fea15a0bb17f9f174235d07e9399999561084827ce9e50ae7ff4ad2ac68",
+        "bytes": 1460
+      },
+      "bench": {
+        "sha256": "110c67bb28a6319a2d46d4764050080bb09b52cc33aee6198a23f48e0966d6a6",
+        "bytes": 562
+      }
+    }
+  },
+  "limits": "Uploads into one partner's folders still take turns for that partner's folder tree while they are published. The race detector found a race in the vendored FTP library during the custody suite (F1057, not caused by this change). Linux, Windows and NFS runs are owed by CI."
+}

@@ -52,8 +52,8 @@ type incoming struct {
 func (in *incoming) object() string { return in.name[len(in.name)-36:] }
 
 // reserve makes room for one object of at most bound bytes, or says why not.
-// The caller holds the custody lock until it returns, never longer. It is
-// fs.ErrExist if the object is already stored.
+// The caller has its storage turn. It is fs.ErrExist if the object is already
+// stored.
 func (d *Disk) reserve(name string, bound, maximum int64) (_ *incoming, err error) {
 	defer d.heal(&err)
 	if !validName(name) || bound < 0 {
@@ -85,7 +85,7 @@ func (d *Disk) reserve(name string, bound, maximum int64) (_ *incoming, err erro
 	return in, nil
 }
 
-// grow raises the room an object may take, under the custody lock.
+// grow raises the room an object may take, if the store has it.
 func (in *incoming) grow(bound, maximum int64) (err error) {
 	defer in.disk.heal(&err)
 	if bound <= in.bound {
@@ -133,7 +133,7 @@ func (in *incoming) receive(src io.Reader, size int64, digest string) error {
 func (in *incoming) sum() string { return hex.EncodeToString(in.digest.Sum(nil)) }
 
 // settle ends the receiving: the object has size bytes, and anything large
-// is on the disk before the lock is taken again, so publishing stays quick.
+// is on the disk before the publishing transaction, so that stays quick.
 // Sealing flushes whatever is left.
 func (in *incoming) settle(size int64) (err error) {
 	defer in.disk.heal(&err)
@@ -159,7 +159,7 @@ func (in *incoming) settle(size int64) (err error) {
 	return nil
 }
 
-// publish names and seals a settled object, under the custody lock. After it
+// publish names and seals a settled object. After it
 // the bytes are an ordinary sealed object that only the caller's commit
 // makes a file; discard then removes it unless keep was called.
 //
@@ -271,8 +271,9 @@ func (d *Disk) lost(info fs.FileInfo) (lost bool, err error) {
 	return lost, err
 }
 
-// abandoned says an incoming file's receiver is gone. The caller holds the
-// custody lock, so no receiver is between creating a file and holding it.
+// abandoned says an incoming file's receiver is gone. The caller holds
+// the tally, or has its storage turn where there is none, so no receiver is
+// between creating a file and holding it.
 func (d *Disk) abandoned(info fs.FileInfo, now time.Time) bool {
 	age := now.Sub(info.ModTime())
 	if !strings.HasPrefix(info.Name(), incomingPrefix) || !info.Mode().IsRegular() || age < staleIncoming {

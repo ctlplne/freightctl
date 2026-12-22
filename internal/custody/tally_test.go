@@ -81,7 +81,7 @@ func TestTheTallyFollowsEveryChange(t *testing.T) {
 
 	kept := object()
 	body, size, sum := sample(1000)
-	if err := d.Stage(kept, body, size, sum); err != nil {
+	if err := d.Stage(kept, body, size, sum, 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	exact(t, d, path, "an object")
@@ -90,17 +90,17 @@ func TestTheTallyFollowsEveryChange(t *testing.T) {
 		"an object with a byte too many": strings.NewReader(strings.Repeat("s", 1001)),
 		"an object with other bytes":     strings.NewReader(strings.Repeat("x", 1000)),
 	} {
-		if err := d.Stage(object(), broken, size, sum); !errors.Is(err, ErrIntegrity) {
+		if err := d.Stage(object(), broken, size, sum, 1<<40); !errors.Is(err, ErrIntegrity) {
 			t.Fatal(name, err)
 		}
 		exact(t, d, path, name)
 	}
-	if err := d.Stage(kept, strings.NewReader("again"), 5, secure.Digest([]byte("again"))); !errors.Is(err, fs.ErrExist) {
+	if err := d.Stage(kept, strings.NewReader("again"), 5, secure.Digest([]byte("again")), 1<<40); !errors.Is(err, fs.ErrExist) {
 		t.Fatal(err)
 	}
 	exact(t, d, path, "an object that exists already")
 	failure := errors.New("the reader broke")
-	if err := d.stage(object(), io.MultiReader(strings.NewReader("half"), failingSource{failure}), size, sum, true); !errors.Is(err, failure) {
+	if err := d.stage(object(), io.MultiReader(strings.NewReader("half"), failingSource{failure}), size, sum, 1<<40, true); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	exact(t, d, path, "an interrupted object that is kept")
@@ -145,7 +145,7 @@ func TestTheTallyFollowsEveryChange(t *testing.T) {
 	exact(t, d, path, "refused reservations")
 
 	generated := object()
-	if _, _, err = d.StageGenerated(t.Context(), generated, 4096, func(w io.Writer) error {
+	if _, _, err = d.StageGenerated(t.Context(), generated, 4096, 1<<40, func(w io.Writer) error {
 		if _, err := w.Write([]byte("short")); err != nil {
 			return err
 		}
@@ -155,7 +155,7 @@ func TestTheTallyFollowsEveryChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	exact(t, d, path, "something generated")
-	if _, _, err = d.StageGenerated(t.Context(), object(), 4096, func(io.Writer) error { return failure }); !errors.Is(err, failure) {
+	if _, _, err = d.StageGenerated(t.Context(), object(), 4096, 1<<40, func(io.Writer) error { return failure }); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	exact(t, d, path, "something that could not be generated")
@@ -233,7 +233,7 @@ func TestTheStoreRefusesWhatDoesNotFit(t *testing.T) {
 		if err := d.Capacity(size, 1000); err != nil {
 			t.Fatal(i, err)
 		}
-		if err := d.Stage(object(), body, size, sum); err != nil {
+		if err := d.Stage(object(), body, size, sum, 1<<40); err != nil {
 			t.Fatal(i, err)
 		}
 	}
@@ -418,7 +418,7 @@ func TestTheTallySurvivesDamage(t *testing.T) {
 		defer other.Close()
 		for _, disk := range []*Disk{d, other, d} {
 			body, size, sum := sample(rand.IntN(100))
-			if err := disk.Stage(object(), body, size, sum); err != nil {
+			if err := disk.Stage(object(), body, size, sum, 1<<40); err != nil {
 				t.Fatal(after, err)
 			}
 			exact(t, d, path, after)
@@ -495,7 +495,7 @@ func TestARecountStopsNobodyAndNeverEndsLow(t *testing.T) {
 	defer other.Close()
 	for range 300 {
 		body, size, sum := sample(rand.IntN(50))
-		if err = d.Stage(object(), body, size, sum); err != nil {
+		if err = d.Stage(object(), body, size, sum, 1<<40); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -596,7 +596,7 @@ func TestStorageWithoutFileLocksCountsEveryTime(t *testing.T) {
 	refused := errors.New("this storage locks nothing")
 	d.tally.hold = func(*os.File) error { return errNoLocksHere }
 	body, size, sum := sample(100)
-	if err := d.Stage(object(), body, size, sum); err != nil {
+	if err := d.Stage(object(), body, size, sum, 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	exact(t, d, path, "an object on storage without locks")

@@ -22,7 +22,7 @@ func TestGeneratedArtifactRefusesOverflowCancellationAndIncompleteGeneration(t *
 	for _, kind := range []string{"overflow", "canceled", "callback"} {
 		ctx, cancel := context.WithCancel(context.Background())
 		name := Name(secure.NewID(), secure.NewID(), secure.NewID())
-		_, _, err := disk.StageGenerated(ctx, name, 4, func(w io.Writer) error {
+		_, _, err := disk.StageGenerated(ctx, name, 4, 1<<40, func(w io.Writer) error {
 			if _, err := w.Write([]byte("123")); err != nil {
 				return err
 			}
@@ -44,7 +44,7 @@ func TestGeneratedArtifactRefusesOverflowCancellationAndIncompleteGeneration(t *
 		}
 	}
 	name := Name(secure.NewID(), secure.NewID(), secure.NewID())
-	size, hash, err := disk.StageGenerated(context.Background(), name, 4, func(w io.Writer) error { _, err := w.Write([]byte("1234")); return err })
+	size, hash, err := disk.StageGenerated(context.Background(), name, 4, 1<<40, func(w io.Writer) error { _, err := w.Write([]byte("1234")); return err })
 	if err != nil || size != 4 || hash != secure.Digest([]byte("1234")) {
 		t.Fatal(size, hash, err)
 	}

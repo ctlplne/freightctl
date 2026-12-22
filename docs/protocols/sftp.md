@@ -115,7 +115,7 @@ The server cannot make an ambiguous CLOSE exactly once across reconnects without
 
 Think of a restaurant that never gives more than a quarter of its tables to one party, so there is always room for somebody else. A share is never less than four. An open upload holds no lock and no database connection while its client is slow, so many can be open at once; `scripts/qualify-slow-senders.py` shows it with stock OpenSSH.
 
-These are explicit engineering budgets. Larger-file, multi-host and performance gates remain required. The storage lock is held for moments, to reserve room and to publish, never while a client sends.
+These are explicit engineering budgets. Larger-file, multi-host and performance gates remain required. No upload waits until another one is stored, except on storage without file locks, which takes files one at a time for the moment each needs to reserve its room and to be published.
 
 ## Native verification
 

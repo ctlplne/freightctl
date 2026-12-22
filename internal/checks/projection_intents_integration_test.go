@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -244,5 +245,49 @@ func TestProjectionActualRuntimeRejectsDefinitionAndTransitionForgery(t *testing
 	}
 	if _, err = s.StartProjection(f.ctx, f.scope, r.ID, "cancelled-start", ProjectionStartDecision{Hash: r.Hash, Revision: r.Revision + 1}); !errors.Is(err, store.ErrState) {
 		t.Fatal("cancelled proposal started", err)
+	}
+}
+
+// TestAConversionHoldsUpNoUploads: converting records can take a minute. The
+// partner's folders are locked only once that is done, so the output appears
+// in the store although somebody else is changing the folders all the time.
+func TestAConversionHoldsUpNoUploads(t *testing.T) {
+	f, s, r := approvedProjection(t)
+	running, attempt := startProjection(t, f, s, r, "start")
+	d, err := decodeProjection(running)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Custody.DB.Begin(f.ctx, f.scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Tx.Rollback(f.ctx)
+	if err = other.NamespaceLock(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := s.WorkProjection(f.ctx, f.scope, "work", attempt)
+		result <- err
+	}()
+	slot := custody.Name(f.scope.Tenant, f.scope.Partner, d.Slots[0])
+	for state := ""; state != "sealed"; time.Sleep(20 * time.Millisecond) {
+		select {
+		case err = <-result:
+			t.Fatal("the conversion ended without the folders:", err)
+		case <-f.ctx.Done():
+			t.Fatal("the conversion waited for the folders")
+		default:
+		}
+		if state, err = s.Custody.Disk.GeneratedSlotState(f.ctx, slot); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = other.Tx.Rollback(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-result; err != nil {
+		t.Fatal(err)
 	}
 }

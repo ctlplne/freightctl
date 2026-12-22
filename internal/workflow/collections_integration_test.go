@@ -32,7 +32,7 @@ func TestCollectionUnfinishedBatchCannotExposeItsFirstAcceptedFile(t *testing.T)
 		t.Fatal(e)
 	}
 	first := v.Inputs[0]
-	_, _, e = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, first.ObjectID), 3, func(w io.Writer) error { _, e := w.Write([]byte("abc")); return e })
+	_, _, e = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, first.ObjectID), 3, 1<<40, func(w io.Writer) error { _, e := w.Write([]byte("abc")); return e })
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -70,7 +70,7 @@ func TestCollectionUnfinishedBatchCannotExposeItsFirstAcceptedFile(t *testing.T)
 		t.Fatal("unfinished batch path was published", e)
 	}
 	second := v.Inputs[1]
-	_, _, e = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, second.ObjectID), 3, func(w io.Writer) error { _, e := w.Write([]byte("def")); return e })
+	_, _, e = f.s.Custody.Disk.StageGenerated(f.ctx, custody.Name(f.scope.Tenant, f.scope.Partner, second.ObjectID), 3, 1<<40, func(w io.Writer) error { _, e := w.Write([]byte("def")); return e })
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -28,7 +28,7 @@ func TestRecheckInterruptedReadRetainsItsReservedPartialObject(t *testing.T) {
 		}
 		return nil
 	}}
-	if err = d.stage(name, reader, 65536, secure.Digest([]byte(strings.Repeat("x", 65536))), true); !errors.Is(err, denied) {
+	if err = d.stage(name, reader, 65536, secure.Digest([]byte(strings.Repeat("x", 65536))), 1<<40, true); !errors.Is(err, denied) {
 		t.Fatal(err)
 	}
 	st, err := d.root().Stat(name)
@@ -45,7 +45,7 @@ func TestRecheckInterruptedReadRetainsItsReservedPartialObject(t *testing.T) {
 	if err != nil || string(b) != strings.Repeat("x", 32768) {
 		t.Fatal(err)
 	}
-	if err = d.stage(name, strings.NewReader("replacement"), 11, secure.Digest([]byte("replacement")), true); !errors.Is(err, os.ErrExist) {
+	if err = d.stage(name, strings.NewReader("replacement"), 11, secure.Digest([]byte("replacement")), 1<<40, true); !errors.Is(err, os.ErrExist) {
 		t.Fatal("reserved partial overwritten", err)
 	}
 }

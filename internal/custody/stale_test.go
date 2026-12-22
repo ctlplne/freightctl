@@ -92,7 +92,7 @@ func TestReplacedStorageDirectoryIsReopened(t *testing.T) {
 	data := []byte("exact bytes")
 	sum := secure.Digest(data)
 	name := Name("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003")
-	if err = d.Stage(name, bytes.NewReader(data), int64(len(data)), sum); err != nil {
+	if err = d.Stage(name, bytes.NewReader(data), int64(len(data)), sum, 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	missing := Name("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000004")

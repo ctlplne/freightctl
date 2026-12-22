@@ -251,14 +251,11 @@ func (s *Service) AttachSignature(ctx context.Context, scope store.Scope, id, ke
 		}
 		return finish(ctx, t, key, meaning, id, existing)
 	}
-	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
-		return nil, err
-	}
-	if err = s.Custody.Disk.Capacity(int64(len(wire)), s.Custody.MaxStored); err != nil {
+	if err = s.Custody.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	artifact := &store.FileSignature{FileID: id, ObjectID: secure.NewID(), StorageID: b.StorageID, Size: int64(len(wire)), SHA256: secure.Digest(wire), DataSHA256: dataHash, PolicyHash: policyHash, Key: policy.Signature.Key}
-	if err = s.Custody.Disk.Stage(custody.Name(scope.Tenant, scope.Partner, artifact.ObjectID), bytes.NewReader(wire), artifact.Size, artifact.SHA256); err != nil {
+	if err = s.Custody.Disk.Stage(custody.Name(scope.Tenant, scope.Partner, artifact.ObjectID), bytes.NewReader(wire), artifact.Size, artifact.SHA256, s.Custody.MaxStored); err != nil {
 		return nil, err
 	}
 	if err = t.Reauthorize(ctx); err != nil {

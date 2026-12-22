@@ -239,6 +239,9 @@ func testNativeAS2HTTPDelivery(t *testing.T, cases []string) {
 					http.Error(w, "refused", 500)
 					return
 				}
+				if err = storingElsewhere(r.Context(), db, 5*time.Second); err != nil {
+					t.Error(err)
+				}
 			}
 			w.Write(mdn)
 		}
@@ -1392,4 +1395,23 @@ func validOutboundTraceparent(r *http.Request) bool {
 	}
 	_, _, _, ok := tracecontext.Parse(values[0])
 	return ok
+}
+
+// storingElsewhere takes, for a while, the lock that everybody who stored a
+// file used to take. A verified receipt that arrived meanwhile was thrown
+// away and its delivery ended ambiguous, on a busy server time and again.
+func storingElsewhere(ctx context.Context, db *store.Store, long time.Duration) error {
+	c, err := db.Pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err = c.Exec(ctx, `SELECT pg_advisory_lock(721815034)`); err != nil {
+		c.Release()
+		return err
+	}
+	time.AfterFunc(long, func() {
+		_, _ = c.Exec(context.Background(), `SELECT pg_advisory_unlock(721815034)`)
+		c.Release()
+	})
+	return nil
 }

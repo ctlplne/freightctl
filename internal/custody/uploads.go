@@ -536,7 +536,7 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	if err = s.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	object, err := p.store(ctx, s, scope)
@@ -634,7 +634,7 @@ func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key
 	if err != nil || result != nil {
 		return result, err
 	}
-	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	if err = s.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	in, err := s.Disk.reserve(Name(scope.Tenant, scope.Partner, secure.NewID()), ready.ExpectedSize, s.MaxStored)
@@ -682,7 +682,7 @@ func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key
 		}
 		return result, ErrIntegrity
 	}
-	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	if err = s.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	file := &store.File{ID: in.object(), Size: u.ExpectedSize, SHA256: u.ExpectedSHA, Policy: "integrity-only-v1"}

@@ -84,22 +84,18 @@ func (t *Transaction) SaveDeliveryCiphertext(ctx context.Context, a *DeliveryCip
 
 // Encryption has separate process-wide PostgreSQL slots from transfer streams.
 func (s *Store) EncryptionWorkerSlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, 721815038, true)
+	return s.workerSlot(ctx, 721815038)
 }
 
-// The single custody reservation also excludes ordinary upload admission. A
-// session lock can survive short authorization transactions without holding key
-// or delivery rows across cryptography; process death releases it automatically.
-const custodyGenerationLock int64 = 721815034
+// Where the custody storage has file locks, its tally lets any number of
+// uploads claim room at once. Without them the quota can only be kept if one
+// file is stored at a time, by whoever holds this lock.
+const custodyLock int64 = 721815034
 
-func (s *Store) CustodyGenerationSlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, custodyGenerationLock, false)
-}
-
-// CustodyLock waits for the same lock, for the moment it takes to reserve
-// room for an object or to publish one that has arrived. Nobody may hold it
-// while bytes arrive from a network, so a wait is short; one that is not
-// ends in ErrLimit.
+// CustodyLock waits for it, for the moment it takes to reserve room for an
+// object or to publish one that has arrived. Nobody may hold it while bytes
+// arrive from a network, so a wait is short; one that is not ends in
+// ErrLimit.
 func (s *Store) CustodyLock(ctx context.Context) (func(), error) {
 	c, err := s.Pool.Acquire(ctx)
 	if err != nil {
@@ -107,7 +103,7 @@ func (s *Store) CustodyLock(ctx context.Context) (func(), error) {
 	}
 	wait, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if _, err = c.Exec(wait, `SELECT pg_advisory_lock($1::bigint)`, custodyGenerationLock); err != nil {
+	if _, err = c.Exec(wait, `SELECT pg_advisory_lock($1::bigint)`, custodyLock); err != nil {
 		// The lock may have been granted as the wait ended: only the end of
 		// the session surely releases it.
 		_ = c.Conn().Close(context.Background())
@@ -120,60 +116,39 @@ func (s *Store) CustodyLock(ctx context.Context) (func(), error) {
 	return func() {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
-		if _, err := c.Exec(cleanup, `SELECT pg_advisory_unlock($1::bigint)`, custodyGenerationLock); err != nil {
+		if _, err := c.Exec(cleanup, `SELECT pg_advisory_unlock($1::bigint)`, custodyLock); err != nil {
 			_ = c.Conn().Close(cleanup)
 		}
 		c.Release()
 	}, nil
 }
 
-// TryCustodyGeneration excludes other writers and reconciliation through this
-// transaction's commit or rollback, without taking another pooled connection.
-func (t *Transaction) TryCustodyGeneration(ctx context.Context) error {
-	var acquired bool
-	if err := t.Tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, custodyGenerationLock).Scan(&acquired); err != nil {
-		return err
-	}
-	if !acquired {
-		return ErrLimit
-	}
-	return nil
+// CustodyLock holds the same lock until the transaction ends.
+func (t *Transaction) CustodyLock(ctx context.Context) error {
+	_, err := t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, custodyLock)
+	return err
 }
-func (s *Store) encryptionLock(ctx context.Context, id int64, slots bool) (func() error, func(), error) {
+
+// workerSlot takes one of two places for a kind of work, across processes,
+// or says ErrLimit.
+func (s *Store) workerSlot(ctx context.Context, kind int32) (func() error, func(), error) {
 	c, err := s.Pool.Acquire(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	maximum := 1
-	if slots {
-		maximum = 2
-	}
-	for i := 0; i < maximum; i++ {
+	for slot := range int32(2) {
 		var ok bool
-		var query string
-		var args []any
-		if slots {
-			query = `SELECT pg_try_advisory_lock($1::integer,$2::integer)`
-			args = []any{int32(id), int32(i)}
-		} else {
-			query = `SELECT pg_try_advisory_lock($1::bigint)`
-			args = []any{id}
-		}
-		if err = c.QueryRow(ctx, query, args...).Scan(&ok); err != nil {
+		if err = c.QueryRow(ctx, `SELECT pg_try_advisory_lock($1::integer,$2::integer)`, kind, slot).Scan(&ok); err != nil {
 			_ = c.Conn().Close(context.Background())
 			c.Release()
 			return nil, nil, err
 		}
 		if ok {
 			check := func() error { return c.Conn().Ping(ctx) }
-			unlock := "SELECT pg_advisory_unlock($1::bigint)"
-			if slots {
-				unlock = "SELECT pg_advisory_unlock($1::integer,$2::integer)"
-			}
 			release := func() {
 				cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 				defer cancel()
-				if _, err := c.Exec(cleanup, unlock, args...); err != nil {
+				if _, err := c.Exec(cleanup, `SELECT pg_advisory_unlock($1::integer,$2::integer)`, kind, slot); err != nil {
 					_ = c.Conn().Close(cleanup)
 				}
 				c.Release()

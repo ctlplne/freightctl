@@ -278,6 +278,18 @@ func (l *ledger) room(bytes, objects, maximum int64) error {
 	return nil
 }
 
+// Tallied says whether this storage has file locks, and so a tally that lets
+// any number of uploads claim room at once.
+func (d *Disk) Tallied() bool {
+	if !d.locks.Load() {
+		_ = d.tallied(false, func(l *ledger) error {
+			d.locks.Store(l.file != nil)
+			return nil
+		})
+	}
+	return d.locks.Load()
+}
+
 // tallied runs one change to the store's directory together with its line
 // in the tally, alone. fresh says that the change needs true numbers, which
 // only a full count gives where the storage has no file locks.

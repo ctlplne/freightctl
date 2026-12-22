@@ -3594,6 +3594,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1055-a-store-holds-a-million-files.json"
       ]
+    },
+    {
+      "id": "D224",
+      "severity": "Performance for every tenant; an AS2 delivery could end ambiguous although its receipt had arrived",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-22",
+      "candidate": "2ec9ae4b",
+      "journey": "TestUploadsOfDifferentTenantsDoNotTakeTurns and TestNativeAS2HTTPDelivery",
+      "title": "One lock let the whole server store one file at a time",
+      "first_failure": "With the lock held elsewhere, uploads of every tenant waited until their statement timeout, and an AS2 receipt was dropped as as2_receipt_retention_unavailable.",
+      "cause": "The quota was kept by a sum that nobody else might change meanwhile, and the storage check relied on the same lock.",
+      "resolution": "The tally claims room in one step; the storage check reads the disk first and the records second.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1056-files-stored-side-by-side.json"
+      ]
     }
   ]
 }

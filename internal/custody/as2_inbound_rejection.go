@@ -77,7 +77,7 @@ func (s *Service) RejectUnsupportedAS2(ctx context.Context, scope store.Scope, a
 
 func (s *Service) sealAS2Rejection(ctx context.Context, t *store.Transaction, record *store.AS2Inbound,
 	sign func(time.Time) (string, []byte, error)) ([]byte, error) {
-	if err := t.TryCustodyGeneration(ctx); err != nil {
+	if err := s.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	now, err := t.DatabaseTime(ctx)

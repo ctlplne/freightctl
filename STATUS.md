@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1056](docs/qualification/evidence/F1056-files-stored-side-by-side.json)
+removes the lock that made all tenants store one file at a time (D224), and
+with it a case where an AS2 receipt that had arrived was not kept. The storage
+check needs no lock either.
+
 [F1055](docs/qualification/evidence/F1055-a-store-holds-a-million-files.json)
 removes a wall for the whole server (D223): at 10,000 stored objects, all
 tenants together, every upload was refused. The store now keeps a tally and

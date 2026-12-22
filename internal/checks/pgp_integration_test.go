@@ -238,7 +238,7 @@ func TestSignatureReceiptFailureAndKeyMaterialCannotBypassJournal(t *testing.T) 
 		t.Fatal(err)
 	}
 	report, err := s.Custody.Reconcile(f.ctx, f.scope)
-	if err != nil || report.Counts["verified_signature"] != 1 || report.Counts["unreferenced_bytes"] != 1 {
+	if err != nil || report.Counts["verified_signature"] != 1 || report.Counts["not_recorded_yet"] != 1 {
 		t.Fatal(report, err)
 	}
 	tx, err := s.Custody.DB.Begin(f.ctx, f.scope)

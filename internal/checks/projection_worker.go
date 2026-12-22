@@ -133,10 +133,7 @@ func stageProjection(ctx context.Context, disk *custody.Disk, scope store.Scope,
 				return nil, report, err
 			}
 		} else {
-			if err = disk.Capacity(d.Plan.Projection.MaxBytes, maxStored); err != nil {
-				return nil, report, err
-			}
-			size, hash, err := disk.StageGenerated(ctx, name, d.Plan.Projection.MaxBytes, generate)
+			size, hash, err := disk.StageGenerated(ctx, name, d.Plan.Projection.MaxBytes, maxStored, generate)
 			if err != nil {
 				return nil, report, err
 			}
@@ -222,6 +219,29 @@ func (s *Service) WorkProjection(ctx context.Context, scope store.Scope, key str
 	return finishProjection(record, t, key, meaning, r)
 }
 
+// projectionSource checks that a projection may still run as it was reviewed
+// and answers the contract its source file was checked against.
+func (s *Service) projectionSource(ctx context.Context, scope store.Scope, id string) (source Policy, err error) {
+	t, err := s.projectionExistingBegin(ctx, scope, id, "workflow_execute")
+	if err != nil {
+		return source, err
+	}
+	defer t.Tx.Rollback(ctx)
+	r, err := t.RecordProjection(ctx, id, false)
+	if err != nil {
+		return source, err
+	}
+	d, err := decodeProjection(r)
+	if err != nil {
+		return source, err
+	}
+	fresh, err := s.projectionCurrent(ctx, t, d, false)
+	if err != nil {
+		return source, err
+	}
+	return fresh.SourcePolicy.Definition, nil
+}
+
 func (s *Service) workProjection(ctx context.Context, scope store.Scope, key string, a ProjectionAttempt) (*Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 65*time.Second)
 	defer cancel()
@@ -244,11 +264,6 @@ func (s *Service) workProjection(ctx context.Context, scope store.Scope, key str
 		return nil, err
 	}
 	defer release()
-	capacity, releaseCapacity, err := s.Custody.DB.CustodyGenerationSlot(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer releaseCapacity()
 	t, err := s.projectionExistingBegin(ctx, scope, a.ID, "workflow_execute")
 	if err != nil {
 		return nil, err
@@ -274,11 +289,15 @@ func (s *Service) workProjection(ctx context.Context, scope store.Scope, key str
 	if err != nil {
 		return nil, err
 	}
-	if err = t.NamespaceLock(ctx); err != nil {
+	// Converting the records can take a minute, and nothing that anybody else
+	// waits for may be locked meanwhile: not the partner's folders, not a
+	// policy, not a store that has file locks. So this first look ends before
+	// it begins, and everything is checked again afterwards, under its locks.
+	source, err := s.projectionSource(ctx, scope, a.ID)
+	if err != nil {
 		return nil, err
 	}
-	fresh, err := s.projectionCurrent(ctx, t, d, true)
-	if err != nil {
+	if err = s.Custody.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	guard := func() error {
@@ -286,9 +305,6 @@ func (s *Service) workProjection(ctx context.Context, scope store.Scope, key str
 			return err
 		}
 		if err := admission(); err != nil {
-			return err
-		}
-		if err := capacity(); err != nil {
 			return err
 		}
 		now, err := t.DatabaseTime(ctx)
@@ -303,8 +319,11 @@ func (s *Service) workProjection(ctx context.Context, scope store.Scope, key str
 		}
 		return t.Reauthorize(ctx)
 	}
-	file, report, err := stageProjection(ctx, s.Custody.Disk, scope, fresh.SourcePolicy.Definition, d, s.Custody.MaxFile, s.Custody.MaxStored, guard)
+	file, report, err := stageProjection(ctx, s.Custody.Disk, scope, source, d, s.Custody.MaxFile, s.Custody.MaxStored, guard)
 	if err != nil {
+		return nil, err
+	}
+	if err = t.NamespaceLock(ctx); err != nil {
 		return nil, err
 	}
 	if _, err = s.projectionCurrent(ctx, t, d, true); err != nil {

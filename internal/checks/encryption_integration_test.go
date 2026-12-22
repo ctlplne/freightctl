@@ -3,6 +3,7 @@
 package checks
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -181,12 +182,12 @@ func TestCiphertextJournalFailureRetainsOnlyUnreferencedBytes(t *testing.T) {
 		t.Fatal("ciphertext event escaped failed transaction", n, err)
 	}
 	report, err := f.wf.Custody.Reconcile(f.ctx, f.scope)
-	if err != nil || report.Counts["unreferenced_bytes"] != 1 || report.Counts["verified_ciphertext"] != 0 {
+	if err != nil || report.Counts["not_recorded_yet"] != 1 || report.Counts["verified_ciphertext"] != 0 {
 		t.Fatal(report, err)
 	}
 }
 
-func TestEncryptionSlotsAndCustodyReservationDoNotConsumeTransferSlots(t *testing.T) {
+func TestEncryptionSlotsConsumeNoTransferSlotsAndHoldUpNoUploads(t *testing.T) {
 	f := setup(t)
 	_, release1, err := f.wf.Custody.DB.EncryptionWorkerSlot(f.ctx)
 	if err != nil {
@@ -209,18 +210,9 @@ func TestEncryptionSlotsAndCustodyReservationDoNotConsumeTransferSlots(t *testin
 		t.Fatal("encryption consumed transfer slots", err)
 	}
 	defer transfer()
-	_, reservation, err := f.wf.Custody.DB.CustodyGenerationSlot(f.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reservation()
-	tx, err := f.wf.Custody.DB.Begin(f.ctx, f.scope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Tx.Rollback(f.ctx)
-	var locked bool
-	if err = tx.Tx.QueryRow(f.ctx, `SELECT pg_try_advisory_xact_lock(721815034)`).Scan(&locked); err != nil || locked {
-		t.Fatal("ordinary acceptance ignored ciphertext quota reservation", locked, err)
+	quick, cancel := context.WithTimeout(f.ctx, 5*time.Second)
+	defer cancel()
+	if _, _, err = f.wf.Custody.Accept(quick, f.scope, "beside-encryption", 5, secure.Digest([]byte("other")), strings.NewReader("other")); err != nil {
+		t.Fatal("an upload waited for files being encrypted and transferred", err)
 	}
 }

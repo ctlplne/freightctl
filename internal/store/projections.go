@@ -26,7 +26,7 @@ type RecordProjection struct {
 }
 
 func (s *Store) ProjectionSlot(ctx context.Context) (func() error, func(), error) {
-	return s.encryptionLock(ctx, 721815045, true)
+	return s.workerSlot(ctx, 721815045)
 }
 
 func (t *Transaction) RecordProjection(ctx context.Context, id string, lock bool) (*RecordProjection, error) {

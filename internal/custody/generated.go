@@ -87,21 +87,21 @@ func (w *generatedWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// StageGenerated seals a bounded internally generated artifact. Caller reserves
-// quota under the same PostgreSQL custody lock used by ordinary acceptance.
-// Failure before sealing removes only this new partial object. After success,
-// retain the sealed object even if its later SQL acceptance is uncertain.
-func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, generate func(io.Writer) error) (_ int64, _ string, err error) {
+// StageGenerated seals a bounded internally generated artifact: at most
+// bound bytes, if maximum bytes in all leave room for them. Failure before
+// sealing removes only this new partial object. After success, retain the
+// sealed object even if its later SQL acceptance is uncertain.
+func (d *Disk) StageGenerated(ctx context.Context, name string, bound, maximum int64, generate func(io.Writer) error) (_ int64, _ string, err error) {
 	defer d.heal(&err)
-	if !validName(name) || maximum < 1 || maximum > (1<<30)+(16<<20) {
+	if !validName(name) || bound < 1 || bound > (1<<30)+(16<<20) {
 		return 0, "", ErrCapacity
 	}
 	if err := d.CheckIdentity(); err != nil {
 		return 0, "", err
 	}
 	// Its size is only known at the end, so it takes all the room it may use
-	// and gives back the rest. The caller checked that this fits.
-	f, err := d.create(name, maximum, unlimited, nil)
+	// and gives back the rest.
+	f, err := d.create(name, bound, maximum, nil)
 	if err != nil {
 		return 0, "", err
 	}
@@ -114,7 +114,7 @@ func (d *Disk) StageGenerated(ctx context.Context, name string, maximum int64, g
 		}
 	}()
 	h := secure.NewDigest()
-	writer := &generatedWriter{ctx: ctx, writer: io.MultiWriter(f, h), maximum: maximum}
+	writer := &generatedWriter{ctx: ctx, writer: io.MultiWriter(f, h), maximum: bound}
 	if err = generate(writer); err != nil {
 		return 0, "", err
 	}

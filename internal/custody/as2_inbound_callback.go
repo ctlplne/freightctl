@@ -181,7 +181,7 @@ func (s *Service) WorkAS2InboundCallback(ctx context.Context, scope store.Scope,
 	if err != nil {
 		return nil, err
 	}
-	if err = t.TryCustodyGeneration(ctx); err != nil {
+	if err = s.StorageTurn(ctx, t); err != nil {
 		return nil, err
 	}
 	job.Receipt, err = s.sealAS2InboundReceipt(ctx, t, contentType, body, now)

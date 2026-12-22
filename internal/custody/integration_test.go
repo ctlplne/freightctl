@@ -250,7 +250,7 @@ func TestFailedAcceptanceRollsBackAndCountsOrphans(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := &store.File{ID: secure.NewID(), Size: int64(len(data)), SHA256: secure.Digest(data), Policy: "integrity-only-v1"}
-	if err = f.service.Disk.Stage(custody.Name(f.a.Tenant, f.a.Partner, file.ID), bytes.NewReader(data), file.Size, file.SHA256); err != nil {
+	if err = f.service.Disk.Stage(custody.Name(f.a.Tenant, f.a.Partner, file.ID), bytes.NewReader(data), file.Size, file.SHA256, 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	// Force a real SQL constraint failure after the event and file insert.
@@ -420,11 +420,11 @@ func TestReconciliationIsScopedAndReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	orphan := secure.NewID()
-	if err := f.service.Disk.Stage(custody.Name(f.a.Tenant, f.a.Partner, orphan), bytes.NewReader([]byte("orphan")), 6, secure.Digest([]byte("orphan"))); err != nil {
+	if err := f.service.Disk.Stage(custody.Name(f.a.Tenant, f.a.Partner, orphan), bytes.NewReader([]byte("orphan")), 6, secure.Digest([]byte("orphan")), 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	foreign := secure.NewID()
-	if err := f.service.Disk.Stage(custody.Name(f.b.Tenant, f.b.Partner, foreign), bytes.NewReader([]byte("foreign")), 7, secure.Digest([]byte("foreign"))); err != nil {
+	if err := f.service.Disk.Stage(custody.Name(f.b.Tenant, f.b.Partner, foreign), bytes.NewReader([]byte("foreign")), 7, secure.Digest([]byte("foreign")), 1<<40); err != nil {
 		t.Fatal(err)
 	}
 	link := secure.NewID()
@@ -435,12 +435,22 @@ func TestReconciliationIsScopedAndReadOnly(t *testing.T) {
 	if err := os.WriteFile(unsafe, []byte("unknown"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// An object stored a moment ago may still get its record. These two are
+	// older, so they will not.
+	report, err := f.service.Reconcile(f.ctx, f.b)
+	if err != nil || !report.Consistent || report.Counts["not_recorded_yet"] != 1 || len(report.Counts) != 1 {
+		t.Fatal("an object that was just stored:", report, err)
+	}
+	long := time.Now().Add(-10 * time.Minute)
+	if err = errors.Join(os.Chtimes(path(orphan), long, long), os.Chtimes(filepath.Join(f.root, custody.Name(f.b.Tenant, f.b.Partner, foreign)), long, long)); err != nil {
+		t.Fatal(err)
+	}
 	before, err := os.ReadDir(f.root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	eventsBefore := count(t, f, "events")
-	report, err := f.service.Reconcile(f.ctx, f.a)
+	report, err = f.service.Reconcile(f.ctx, f.a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,12 +506,12 @@ func TestReconciliationBudgetsAndTruncation(t *testing.T) {
 		t.Fatal("failed hashes escaped the byte budget", report, err)
 	}
 	for i := 0; i < 201; i++ {
-		if err := f.service.Disk.Stage(custody.Name(f.a.Tenant, f.a.Partner, secure.NewID()), bytes.NewReader(nil), 0, secure.Digest(nil)); err != nil {
+		if err := f.service.Disk.Stage(custody.Name(f.a.Tenant, f.a.Partner, secure.NewID()), bytes.NewReader(nil), 0, secure.Digest(nil), 1<<40); err != nil {
 			t.Fatal(err)
 		}
 	}
 	report, err = f.service.Reconcile(f.ctx, f.a)
-	if err != nil || !report.Truncated || len(report.Entries) != 200 || report.Counts["unreferenced_bytes"] != 201 {
+	if err != nil || !report.Truncated || len(report.Entries) != 200 || report.Counts["not_recorded_yet"] != 201 {
 		t.Fatal("report bound lost entries or claimed completeness", report, err)
 	}
 }
@@ -543,25 +553,6 @@ func TestReconciliationSeesUploadsOnTheirWay(t *testing.T) {
 	}
 	if report, err = f.service.Reconcile(f.ctx, f.a); err != nil || !report.Consistent || report.Counts["verified"] != 1 || len(report.Counts) != 1 {
 		t.Fatal("completed upload was not reconciled", report, err)
-	}
-	// While another storage step holds the lock, a check that finds nothing
-	// amiss does not need it, and one that wants a second look still honours
-	// its deadline.
-	unlock, err := f.db.CustodyLock(f.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
-	if report, err = f.service.Reconcile(f.ctx, f.a); err != nil || !report.Consistent {
-		t.Fatal("a check with nothing amiss waited for the storage lock:", report, err)
-	}
-	if err = os.WriteFile(filepath.Join(f.root, custody.Name(f.a.Tenant, f.a.Partner, secure.NewID())), []byte("stray"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel = context.WithTimeout(f.ctx, 300*time.Millisecond)
-	defer cancel()
-	if _, err = f.service.Reconcile(ctx, f.a); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatal("a storage check ignored its deadline:", err)
 	}
 }
 

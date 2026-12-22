@@ -46,6 +46,24 @@ type Service struct {
 	Exchanges           ExchangeSettings
 }
 
+// StorageTurn waits, on storage without file locks, until nobody else stores
+// anything, and keeps it that way until t ends: only that keeps the quota
+// there. Everywhere else the tally does, and nobody waits for anybody.
+func (s *Service) StorageTurn(ctx context.Context, t *store.Transaction) error {
+	if s.Disk.Tallied() {
+		return nil
+	}
+	return t.CustodyLock(ctx)
+}
+
+// storageTurn is the same around a step outside any transaction.
+func (s *Service) storageTurn(ctx context.Context) (done func(), err error) {
+	if s.Disk.Tallied() {
+		return func() {}, nil
+	}
+	return s.DB.CustodyLock(ctx)
+}
+
 func (s *Service) Accept(ctx context.Context, scope store.Scope, key string, size int64, digest string, body io.Reader) (*store.File, bool, error) {
 	return s.accept(ctx, scope, key, size, digest, body, acceptanceOptions{})
 }
@@ -145,7 +163,7 @@ func (s *Service) admitBody(ctx context.Context, scope store.Scope, key string, 
 	if err = s.admitTarget(ctx, t, key, options.target); err != nil || size <= smallBody {
 		return nil, nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	if err = s.StorageTurn(ctx, t); err != nil {
 		return nil, nil, err
 	}
 	in, err := s.Disk.reserve(Name(scope.Tenant, scope.Partner, secure.NewID()), size, s.MaxStored)
@@ -181,8 +199,7 @@ func (s *Service) commitAcceptance(ctx context.Context, scope store.Scope, key s
 	if err = s.admitTarget(ctx, t, key, target); err != nil {
 		return nil, false, err
 	}
-	// Initial single-storage profile serializes capacity checks and staging across processes.
-	if _, err = t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	if err = s.StorageTurn(ctx, t); err != nil {
 		return nil, false, err
 	}
 	if inbound != nil {
@@ -191,17 +208,13 @@ func (s *Service) commitAcceptance(ctx context.Context, scope store.Scope, key s
 		}
 	}
 	f := &store.File{ID: secure.NewID(), Size: size, SHA256: digest, Policy: "integrity-only-v1"}
-	switch {
-	case in != nil:
+	if in != nil {
 		f.ID = in.object() // its room was reserved before its bytes arrived
-	case sealed != nil:
-		f.ID = sealed.id // sealed bytes are counted in the disk's use already
-		err = s.Disk.Capacity(0, s.MaxStored)
-	default:
-		err = s.Disk.Capacity(size, s.MaxStored)
-	}
-	if err != nil {
-		return nil, false, err
+	} else if sealed != nil {
+		f.ID = sealed.id // and these bytes count toward the quota already
+		if err = s.Disk.Capacity(0, s.MaxStored); err != nil {
+			return nil, false, err
+		}
 	}
 	if err = t.ConfigureIntakeFile(ctx, f); err != nil {
 		return nil, false, err
@@ -209,7 +222,7 @@ func (s *Service) commitAcceptance(ctx context.Context, scope store.Scope, key s
 	if in != nil {
 		err = in.publish(size, digest)
 	} else if sealed == nil {
-		err = s.Disk.Stage(Name(scope.Tenant, scope.Partner, f.ID), body, size, digest)
+		err = s.Disk.Stage(Name(scope.Tenant, scope.Partner, f.ID), body, size, digest, s.MaxStored)
 	}
 	if err != nil {
 		return nil, false, err

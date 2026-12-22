@@ -104,7 +104,7 @@ func (s *Service) OpenRevisionWriter(ctx context.Context, scope store.Scope, vir
 	}
 	id := secure.NewID()
 	w.file, w.key = store.File{ID: id, Policy: "integrity-only-v1"}, "sftp-"+id
-	if _, err = t.Tx.Exec(admission, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	if err = s.StorageTurn(admission, t); err != nil {
 		return nil, err
 	}
 	w.in, err = s.Disk.reserve(Name(scope.Tenant, scope.Partner, id), room, s.MaxStored)
@@ -224,7 +224,7 @@ func (w *RevisionWriter) room(end int64) error {
 	if end <= w.in.bound {
 		return nil
 	}
-	unlock, err := w.service.DB.CustodyLock(w.ctx)
+	unlock, err := w.service.storageTurn(w.ctx)
 	if err != nil {
 		return err
 	}
@@ -437,7 +437,7 @@ func (w *RevisionWriter) commit() error {
 	if !w.options.Truncate && ((old == nil) != (w.old == nil) || old != nil && old.Revision != w.old.Revision) {
 		return store.ErrRevision
 	}
-	if _, err = t.Tx.Exec(w.ctx, `SELECT pg_advisory_xact_lock(721815034)`); err != nil {
+	if err = w.service.StorageTurn(w.ctx, t); err != nil {
 		return err
 	}
 	if err = t.ConfigureIntakeFile(w.ctx, &w.file); err != nil {
