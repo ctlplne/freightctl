@@ -91,7 +91,7 @@
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "e0872250e27638fc6008d7fde277a33f98bd5ef1f2d57fb39ceb4b2127e307ba"
+      "sha256": "20dcd30ef6b8c1ad47ec377558fb6fad085001fd64b4451919ce2e3922050e6f"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -627,7 +627,7 @@
     },
     {
       "path": "web/src/types.ts",
-      "sha256": "4313dddffda77c768ca821d5d30569e8bd5077b768ed9f5911a40fa1fbd68328"
+      "sha256": "6b5208dbcbb9117f51e22b5c47de75d0f2f98ac639bb0cfa799e7fbce331222b"
     },
     {
       "path": "web/src/upload-limits.ts",
@@ -635,7 +635,7 @@
     },
     {
       "path": "web/src/upload-ticket.tsx",
-      "sha256": "6789d71f49aa9e6559c8389b513e90ccfbaf4a0169fb22aff53cf77fda89887c"
+      "sha256": "dd5b57ee760321d83ee828507e2d5a4fb5a61ac25ff16402ef5e78b8fd6041b6"
     },
     {
       "path": "web/src/workspace-reference.tsx",
@@ -658,8 +658,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "b1d742914a70180ab79ffab055e993337cfea922d7796cfe91cace7e302a42a8",
-      "size": 1462150
+      "sha256": "5ff4e09f4358161b60bee6d9f15d29616c48e2a434b69cc18ef79e8604dd2103",
+      "size": 1463212
     },
     {
       "name": "app.js.LEGAL.txt",

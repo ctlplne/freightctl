@@ -92,6 +92,10 @@ func tusCheckpointHeaders(w http.ResponseWriter, u *custody.UploadView) {
 		w.Header().Set("X-Freightctl-Acceptance", u.Acceptance)
 		w.Header().Set("X-Freightctl-File-Revision", u.FileID)
 	}
+	// The expiration extension: when this unfinished upload ends by itself.
+	if u.State == "open" && u.ExpiresAt != nil {
+		w.Header().Set("Upload-Expires", u.ExpiresAt.UTC().Format(http.TimeFormat))
+	}
 }
 
 func (s *Server) tusCheckpoint(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +157,7 @@ func (s *Server) tusCheckpoint(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "OPTIONS" {
 			w.Header().Set("Tus-Version", "1.0.0")
 			w.Header().Set("Tus-Max-Size", strconv.FormatInt(s.Service.MaxFile, 10))
+			w.Header().Set("Tus-Extension", "expiration")
 			w.WriteHeader(204)
 			return
 		}

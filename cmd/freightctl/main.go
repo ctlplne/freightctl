@@ -230,6 +230,7 @@ func run(args []string) error {
 	uploadOffset := f.Int64("upload-offset", 0, "expected committed upload offset")
 	chunkFile := f.String("chunk-file", "", "bounded chunk input file reference")
 	checkpointBytes := f.Int("upload-checkpoint-bytes", 1<<20, "resumable SFTP/FTPS checkpoint size, 64 KiB to 8 MiB")
+	uploadExpiry := f.Int64("upload-expiry-seconds", int64(custody.DefaultUploadExpiry/time.Second), "how long a new resumable upload may stay unfinished before its ticket ends, 3600 (one hour) to 2592000 (30 days)")
 	deliveryID := f.String("delivery-id", "", "durable outbound delivery UUID")
 	deliveryAfter := f.String("delivery-after", "", "last delivery UUID from the previous delivery-list page")
 	deliveryLimit := f.Int("delivery-limit", 50, "own deliveries per delivery-list page, at most 100")
@@ -401,6 +402,9 @@ func run(args []string) error {
 	if args[0] == "serve" || args[0] == "serve-sftp" || args[0] == "serve-ftps" || args[0] == "serve-smtps" || strings.HasPrefix(args[0], "upload-") {
 		if *checkpointBytes < int(custody.MinUploadChunk) || *checkpointBytes > int(custody.MaxUploadChunk) || *maxFile < 1 || *maxFile > 1<<30 || *maxStored < *maxFile || *namespaceMax < 1 {
 			return errors.New("invalid upload checkpoint, file, storage or namespace budget")
+		}
+		if *uploadExpiry < int64(custody.MinUploadExpiry/time.Second) || *uploadExpiry > int64(custody.MaxUploadExpiry/time.Second) {
+			return errors.New("--upload-expiry-seconds must be between 3600 (one hour) and 2592000 (30 days)")
 		}
 	}
 	ctx := context.Background()
@@ -594,7 +598,7 @@ func run(args []string) error {
 			return err
 		}
 		defer db.Pool.Close()
-		service := &custody.Service{DB: db, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}
+		service := &custody.Service{DB: db, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}
 
 		if args[0] != "upload-abort" {
 			var disk *custody.Disk
@@ -748,7 +752,7 @@ func run(args []string) error {
 		if err = decodeCLIControl(input, &command, 16<<10); err != nil {
 			return errors.New("invalid namespace command JSON")
 		}
-		service := &custody.Service{DB: db, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}
+		service := &custody.Service{DB: db, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}
 		if args[0] == "namespace-receipt" {
 			receipt, err := service.ReadPathCommandReceipt(ctx, scope, *idempotencyKey, command)
 			if err != nil {
@@ -963,7 +967,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: proxyFrom, ActiveRelay: *ftpsActiveRelay})
+		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: proxyFrom, ActiveRelay: *ftpsActiveRelay})
 		if err != nil {
 			return err
 		}
@@ -1007,7 +1011,7 @@ func run(args []string) error {
 			return err
 		}
 		defer disk.Close()
-		service, err := sftpd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes}, *sshWriters)
+		service, err := sftpd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, *sshWriters)
 		if err != nil {
 			return err
 		}
@@ -1080,7 +1084,7 @@ func run(args []string) error {
 		if err != nil {
 			return errors.New("HTTPS certificate and key do not form a usable pair; verify the TLS references")
 		}
-		service := &custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, ReconcileMaxBytes: *reconcileBytes, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, Exchanges: exchangeSettings}
+		service := &custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, ReconcileMaxBytes: *reconcileBytes, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second, Exchanges: exchangeSettings}
 		var logs slog.Handler
 		switch *logFormat {
 		case "json":

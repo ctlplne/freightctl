@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "id": "F1048",
+  "observed_at": "2026-12-22",
+  "base_candidate": "9dd8e0b9",
+  "qualification_claim": false,
+  "scope": "Row P-HTTP-RESUME (refuse an expired session) and R002: a resumable upload's ticket never expired, so an upload nobody came back for kept its pieces on disk and one of its account's 128 open tickets for ever.",
+  "first_failures": [
+    "Documented limit, not a defect: docs/protocols/resumable-uploads.md listed expiry of abandoned tickets as open, and the parity row's behaviour could not be shown because no session could expire.",
+    "Migration 192 failed when it ran on a store from the pushed release edc7719a with a half-sent upload: 'cannot ALTER TABLE \"upload_sessions\" because it has pending trigger events' (55006). Giving open tickets their end time queued a check deferred to commit, and the next statement could not switch the table's rules back on. Fresh databases have no open tickets, so no earlier test met it.",
+    "docs/browser.md and the browser's own message still said a stopped upload keeps its pieces, which F1047 had made untrue."
+  ],
+  "contract": "Every new ticket carries expires_at, 7 days after it was created or the server's --upload-expiry-seconds (one hour to 30 days), fixed for its life. After it, a new piece, tus PATCH or completion answers 410 upload_expired; repeating an already acknowledged piece still returns its original answer. An expired ticket reads as aborted with expired true, so every client treats it as ended: sync starts over, the browser shows it as expired. The first refused attempt, or the account's next new upload (up to two tickets each time), ends it in the database with an UploadExpired event and removes its pieces. The ending ignores later access changes, since it writes no file. PostgreSQL refuses a ticket without an end or outside those bounds, any change of an end, an early expiry, and any piece or completion five minutes past the end. tus HEAD and PATCH answers carry Upload-Expires and OPTIONS advertises the expiration extension. Tickets open during the upgrade get 30 days.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64); Go 1.27.5; PostgreSQL 16.15 in the task-owned container freightctl-postgres-v1; on-disk custody; stock curl 8.23.0 and OpenSSH 10.5p1; Brave 159.0.8154.113 with Playwright. No inference. Tests move a ticket's end into the past as the database administrator, because the shortest real one is an hour.",
+    "custody": "TestUploadTicketsExpire, TestAbandonedTicketsEndWithTheAccountsNextUploads and TestDatabaseRefusesFalseExpiry, with the other 21 upload, retention and reclaim journeys.",
+    "api": "TestUploadTicketExpiryOverHTTPSWithStockCurl reads the same end from the ticket and from tus Upload-Expires, then gets 410 from HEAD, PATCH and completion on both protocols. All 56 upload-related API tests pass, including the native browser upload journey: Brave shows when a waiting upload expires, and an abandoned one as expired with what to do next; 6 accessibility checks find nothing.",
+    "stock_clients": "scripts/qualify-uploads.py passes with stock curl and OpenSSH on schema 192.",
+    "upgrade": "A store filled by the pushed release edc7719a (schema 190) with a finished, an aborted and a half-sent upload upgrades to 192: the half-sent one has 30.0 days left and finishes with exact bytes under the new release, and the other uploads' pieces go.",
+    "red": "Eleven break checks, none editing the shared tree: a piece accepted after the end, an expired ticket read as open, a refusal that leaves the ticket open, no clean-up of expired tickets or of leftover pieces by the next upload (rerun after both lookups were merged into one transaction), clean-up that needs unchanged access and no tus header (code); a ticket without an end, an early expiry, a late piece and a moved end accepted (database). One first did not fail because its ticket had no room for a second piece; the test was corrected.",
+    "logs": {
+      "custody": {
+        "sha256": "4d1ec44bc2f73d7f8ef9fbe8c71cdbdd8fb2a0834ffd78cff750511d13d9f682",
+        "bytes": 1665
+      },
+      "api": {
+        "sha256": "faf0c426265b1b2dd56c606ece074b0e220239fdaa0fb4baf38f77291457d3c7",
+        "bytes": 4761
+      },
+      "cli": {
+        "sha256": "9058af5ae3afa28c716c5af1b8b40d0fda64c89eedee4eb378c152d5d8231597",
+        "bytes": 697
+      },
+      "upgrade": {
+        "sha256": "e24b2a4c6edc5ef464c53268e82040d57c497485bc122b7365f6c2a24e30fb52",
+        "bytes": 495
+      }
+    },
+    "stock_run": {
+      "reference": "evidence/raw/uploads-025754e27f5f4e91b982a832e40f3815/manifest.json",
+      "sha256": "d8bd204882b894eb10fa63963d1b764e9201534c2e96cfdf169448a7345b77ee"
+    },
+    "red_logs": {
+      "no_append_check": {
+        "sha256": "6007199358ad392f942205aac1dd625cc5d3be57e22574ef643fc91c41c9a0a8",
+        "bytes": 191
+      },
+      "reads_as_open": {
+        "sha256": "ad353812c255b2cbd74148c095340539203625385bd843a365d6f938576da0d8",
+        "bytes": 725
+      },
+      "refusal_does_not_end": {
+        "sha256": "f797a4a311d4300dfdb4e3b8ea7a66a16e0ea3b3ae67b4d6e1cb078c27b14b83",
+        "bytes": 208
+      },
+      "no_sweep": {
+        "sha256": "e51874e7daa5078955e20f43702223ec628450a52e47156eb182b44492d4962c",
+        "bytes": 216
+      },
+      "no_leftovers": {
+        "sha256": "95b285e9b5e2263655bde100407e634f05b9538143924aad47dd1f2e7f8d741a",
+        "bytes": 229
+      },
+      "sweep_needs_access": {
+        "sha256": "3dad68032f3c2a6507c2007dbc2ad6f8364e59e7f524ff5ed628212bfc760401",
+        "bytes": 249
+      },
+      "no_tus_header": {
+        "sha256": "d10b1877ddecf68fc6b018ec7cfae6b2e647bbba5bc34871420d8f798c562bc0",
+        "bytes": 240
+      },
+      "db_no_end_needed": {
+        "sha256": "9ffecdd764859318944efcdbd72fe21d422f6a61fecbb49fb96ae5edee200ac2",
+        "bytes": 201
+      },
+      "db_early_end": {
+        "sha256": "35e912f628c94476c816a2c79305ee1638d0e74863c06311edb1623611161f07",
+        "bytes": 201
+      },
+      "db_late_piece": {
+        "sha256": "0b4355f00541309e83eab93bf721c94bc377461800e4977bc8ccbaee9f13c70d",
+        "bytes": 206
+      },
+      "db_end_moves": {
+        "sha256": "d1f0e4c1edc27d0b860bc9b64ddc994fc2d3517e99aff38b14163321ddc8fa83",
+        "bytes": 191
+      }
+    },
+    "contracts": "51 of 51 API contracts are valid; the upload contract documents the end, the refusal and the tus headers, and all 345 refusal codes are documented. 450 web tests pass."
+  },
+  "limits": "An expired ticket whose account never returns is refused, but its pieces stay until that account next uploads. Native Linux runs, and the stock tus-js-client run with the new headers, are owed by CI. Stock lftp is not at its pinned version on this Mac, so the FTPS ticket journey was not run here."
+}

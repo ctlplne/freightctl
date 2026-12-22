@@ -173,6 +173,8 @@ const messages: Record<string, string> = {
     "Inspect the exact delivery’s current independent approval in Approvals before sending.",
   connection_timeout:
     "The request timed out. The server may have saved progress. Resume reads its confirmed position before sending more.",
+  upload_expired:
+    "This upload expired before it was finished, so the server removed its pieces. Choose the file again to send it from the start.",
   scanner_unavailable:
     "The scanner is unavailable or unverified. The file remains held.",
   scanner_detected: "The scanner reported a detection. The file remains held.",
@@ -202,7 +204,7 @@ function explain(error: unknown): string {
 function Badge({ state }: { state: string }) {
   return (
     <span
-      className={`badge ${["completed", "released", "passed"].includes(state) ? "good" : ["failed", "rejected", "aborted"].includes(state) ? "bad" : "neutral"}`}
+      className={`badge ${["completed", "released", "passed"].includes(state) ? "good" : ["failed", "rejected", "aborted", "expired"].includes(state) ? "bad" : "neutral"}`}
     >
       {state === "passed"
         ? "Passed · release required"
@@ -609,6 +611,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
       if (file.size > session.limits.max_file_bytes)
         throw new FileTooLarge(file.size, session.limits.max_file_bytes);
       let upload = selected ? await api.upload(selected.id, c.signal) : null;
+      if (upload?.expired) throw new ApiError("upload_expired", 410);
       if (upload && upload.state !== "open")
         throw new ApiError("operation_state_conflict", 409);
       const digest = await digestFile(
@@ -765,7 +768,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
       const r = await api.abortUpload(selected.id);
       setSelected(r.upload);
       setNotice(
-        "Upload stopped. Retained pieces remain subject to the server’s retention policy.",
+        "Upload stopped and its saved pieces removed. To send the file after all, start a new upload.",
       );
       setRefresh((v) => v + 1);
     } catch (e) {
@@ -2367,7 +2370,11 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                               )}
                             </td>
                             <td>
-                              <Badge state={u.state} />
+                              <Badge state={u.expired ? "expired" : u.state} />
+                              {u.state === "open" &&
+                                u.expires_at !== undefined && (
+                                  <small>expires {u.expires_at}</small>
+                                )}
                             </td>
                             <td>
                               <button

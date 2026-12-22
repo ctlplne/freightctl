@@ -195,3 +195,26 @@ test("an accelerated session decodes only as whole aligned segments with no cont
       JSON.stringify(changes),
     );
 });
+test("an unfinished upload names when it ends, and an expired one is ended", () => {
+  const ends = "2026-12-29T04:40:12.123456Z";
+  assert.deepEqual(asUpload({ ...base, expires_at: ends }), { ...base, expires_at: ends });
+  const expired = { ...base, state: "aborted", expires_at: ends, expired: true };
+  assert.deepEqual(asUpload(expired), expired);
+  // A ticket from before tickets expired has no end, and an aborted one that
+  // did not expire keeps its end without the mark.
+  const stopped = { ...base, state: "aborted", expires_at: ends };
+  assert.deepEqual(asUpload(stopped), stopped);
+  for (const changes of [
+    { expires_at: "" },
+    { expires_at: "tomorrow" },
+    { expires_at: "2026-12-29T10:10:12+05:30" },
+    { expires_at: "2026-13-29T04:40:12Z" },
+    { expires_at: 1766983212 },
+    { expires_at: ends, expired: true },
+    { ...expired, expired: false },
+    { ...expired, expired: "yes" },
+    { ...expired, state: "completed" },
+    { ...expired, expires_at: undefined },
+  ])
+    assert.throws(() => asUpload({ ...base, ...changes }), Error, JSON.stringify(changes));
+});

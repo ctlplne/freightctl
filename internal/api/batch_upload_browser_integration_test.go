@@ -16,7 +16,9 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/audit"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles serves the
@@ -27,7 +29,7 @@ import (
 // refused by the server). The database must hold exactly the accepted bytes
 // and leave the existing file untouched.
 func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
-	service, scope, _, _ := browserAPI(t, 10*time.Minute)
+	service, scope, _, _, references := browserAPIWithReferences(t, 10*time.Minute)
 	service.MaxFile = 2 << 20
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
@@ -108,10 +110,42 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 	if _, err = service.PathCommand(ctx, scope, "batch-existing-publish", store.PathCommand{Operation: "publish", Path: "/inbound/existing.csv", FileID: stored.ID}); err != nil {
 		t.Fatal(err)
 	}
+	// Two uploads this account left unfinished: one still waiting, one whose
+	// time ran out while nobody looked.
+	unfinished := func(name string) string {
+		t.Helper()
+		whole := bytes.Repeat([]byte(name[:1]), 128<<10)
+		ticket, err := service.CreateUpload(ctx, uploader, "leave-"+name, custody.CreateUpload{Path: "/inbound/" + name, Size: int64(len(whole)), SHA256: secure.Digest(whole)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		part := whole[:64<<10]
+		if _, err = service.AppendUpload(ctx, uploader, ticket.Upload.ID, "leave-"+name+"-0", 0, int64(len(part)), secure.Digest(part), bytes.NewReader(part)); err != nil {
+			t.Fatal(err)
+		}
+		return ticket.Upload.ID
+	}
+	waiting, abandoned := unfinished("waiting.csv"), unfinished("abandoned.csv")
+	admins, err := secure.ReadSecret(references.Admin, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := pgx.Connect(ctx, string(admins.Bytes))
+	admins.Close()
+	if err != nil {
+		t.Fatal("test administrator")
+	}
+	defer owner.Close(context.WithoutCancel(ctx))
+	if _, err = owner.Exec(ctx, `SET session_replication_role=replica`); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := owner.Exec(ctx, `UPDATE upload_sessions SET expires_at=clock_timestamp()-interval '1 minute' WHERE upload_id=$1`, abandoned); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("end the abandoned upload", err)
+	}
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "result": result,
-		"drop": drop, "choose": choose, "too_large": tooLarge, "existing": existing, "resume": resume})
+		"drop": drop, "choose": choose, "too_large": tooLarge, "existing": existing, "resume": resume, "waiting": waiting, "abandoned": abandoned})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -137,13 +171,14 @@ func TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles(t *testing.T) {
 		CutAt    int64            `json:"cut_at"`
 		Earlier  int              `json:"uploaded_earlier"`
 		Resumed  bool             `json:"resumed"`
+		Expired  bool             `json:"expired_shown"`
 		PhaseMS  map[string]int64 `json:"phase_ms"`
 		Axe      int              `json:"accessibility"`
 		External int              `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || observed.Dropped != 2 || observed.Chosen != 2 || observed.Refused != 1 ||
-		observed.Failed != 1 || observed.Found != 2 || observed.CutAt <= 0 || observed.CutAt >= 2<<20 || observed.Earlier != 1 || !observed.Resumed || observed.Axe != 5 || observed.External != 0 {
+		observed.Failed != 1 || observed.Found != 2 || observed.CutAt <= 0 || observed.CutAt >= 2<<20 || observed.Earlier != 1 || !observed.Resumed || !observed.Expired || observed.Axe != 6 || observed.External != 0 {
 		t.Fatalf("native batch upload proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	tx, err := service.DB.Begin(ctx, scope)

@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1048](docs/qualification/evidence/F1048-upload-tickets-expire.json)
+makes an unfinished upload expire after 7 days (a server setting), so an
+abandoned one no longer holds its place and pieces for ever; every client is
+told plainly. Upgrading a real store with a paused upload caught, and now
+passes, a migration fault that fresh databases never showed.
+
 [F1047](docs/qualification/evidence/F1047-finished-uploads-give-back-their-pieces.json)
 removes an upload's pieces once it ends. They used to stay for ever, so
 every resumable upload stored its bytes twice and about ten 1 GiB uploads

@@ -94,7 +94,10 @@ restarts, the next run continues the same upload ticket and sends
 only the pieces the server does not hold, and continues the partial
 download from its journal. A ticket whose file changed meanwhile, or whose
 remote base changed, can never finish: the next run stops it (`abort`)
-instead of leaving it open on the server, and starts again. After a run with
+instead of leaving it open on the server, and starts again. A ticket also
+[expires](protocols/resumable-uploads.md#when-an-upload-expires), 7 days after
+it was opened unless the server is set otherwise; a run after that sends the
+file from the start. After a run with
 no error, sync also stops any ticket and removes any partial download that
 no file needs any more (a file deleted, settled as a conflict, or replaced
 remotely with a newer revision). A file larger than the server stores is

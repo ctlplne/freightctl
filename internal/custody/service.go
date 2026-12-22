@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/portability"
@@ -32,8 +33,11 @@ type Service struct {
 	MaxFile, MaxStored    int64
 	ReconcileMaxBytes     int64
 	UploadCheckpointBytes int
-	NamespaceMaxEntries   int
-	Exchanges             ExchangeSettings
+	// UploadExpiry is how long a new resumable upload may stay unfinished;
+	// zero means DefaultUploadExpiry.
+	UploadExpiry        time.Duration
+	NamespaceMaxEntries int
+	Exchanges           ExchangeSettings
 }
 
 func (s *Service) Accept(ctx context.Context, scope store.Scope, key string, size int64, digest string, body io.Reader) (*store.File, bool, error) {

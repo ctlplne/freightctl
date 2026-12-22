@@ -8,8 +8,11 @@ ticket or grants write permission from a URL. The configured origin plus
 
 The [tus1.0 specification](https://tus.io/protocols/resumable-upload) defines
 version negotiation,HEAD offsets,PATCH offsets and method override. This profile
-implements core resume only;no creation,checksum,expiration,termination,deferred
-length or concatenation extension is advertised. In particular,advertising the
+implements core resume and the expiration extension;no creation,checksum,
+termination,deferred length or concatenation extension is advertised. HEAD and
+PATCH answers carry `Upload-Expires`, the [end fixed when the ticket was created](resumable-uploads.md#when-an-upload-expires);
+OPTIONS advertises `Tus-Extension: expiration`; after the end, HEAD and PATCH
+answer 410. In particular,advertising the
 checksum extension would require SHA1 support;this profile keeps existing SHA256
 custody instead. No generic tus extension compatibility is claimed.
 
@@ -41,7 +44,7 @@ committed response,requires HEAD recovery and tests both PATCH and stock method
 override;ordinary completion and an independent HTTPS byte read follow. The
 source commit,client/lock/result hashes bind its safe output. No native outcome
 is established by local parser tests or compilation.
-Expiry here is current credential authority. An unfinished upload has no
-lifetime of its own: it keeps its pieces until it is completed or aborted,
-when [they are removed](resumable-uploads.md#what-happens-to-the-pieces). Receiving/uploading grants no forwarding or
+A changed or expired credential also ends access to its uploads. Once an upload
+is completed, aborted or expired, [its pieces are removed](resumable-uploads.md#what-happens-to-the-pieces).
+Receiving/uploading grants no forwarding or
 execution authority. Inference stays off.

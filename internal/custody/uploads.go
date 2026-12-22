@@ -16,6 +16,18 @@ import (
 const MaxUploadChunk int64 = 8 << 20
 const MinUploadChunk int64 = 64 << 10
 
+// A ticket nobody finishes ends by itself after DefaultUploadExpiry, or the
+// time the server is configured with, which these bound. PostgreSQL holds
+// every new ticket to the same bounds (migration 192).
+const (
+	DefaultUploadExpiry = 7 * 24 * time.Hour
+	MinUploadExpiry     = time.Hour
+	MaxUploadExpiry     = 30 * 24 * time.Hour
+)
+
+// ErrUploadExpired says the ticket's time ran out before it was finished.
+var ErrUploadExpired = errors.New("the upload ticket expired; start a new one for the same file")
+
 type CreateUpload struct {
 	Path             string     `json:"path"`
 	Size             int64      `json:"expected_size"`
@@ -53,6 +65,11 @@ type UploadView struct {
 	EventID     string      `json:"changed_event_id"`
 	FileID      string      `json:"file_id,omitempty"`
 	Acceptance  string      `json:"acceptance,omitempty"`
+	// ExpiresAt is when an unfinished ticket ends by itself. Expired says
+	// it did: the state is then "aborted", even in the moment before the
+	// server has recorded the ending.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Expired   bool       `json:"expired,omitempty"`
 }
 type UploadResult struct {
 	Upload     UploadView  `json:"upload"`
@@ -135,6 +152,11 @@ func (s *Service) prepareUploadTarget(ctx context.Context, t *store.Transaction,
 // WritableUploadStatus rechecks the current destination before a protocol
 // accepts more bytes. Ordinary status remains an owned historical read.
 func (s *Service) WritableUploadStatus(ctx context.Context, scope store.Scope, id string) (*UploadView, error) {
+	view, err := s.writableUploadStatus(ctx, scope, id)
+	return view, s.endIfExpired(ctx, scope, id, err)
+}
+
+func (s *Service) writableUploadStatus(ctx context.Context, scope store.Scope, id string) (*UploadView, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	t, err := s.DB.Begin(ctx, scope)
@@ -148,6 +170,9 @@ func (s *Service) WritableUploadStatus(ctx context.Context, scope store.Scope, i
 	}
 	if err = s.checkUploadStorage(u); err != nil {
 		return nil, err
+	}
+	if u.Expired || u.EndedByExpiry {
+		return nil, ErrUploadExpired
 	}
 	if u.State != "open" {
 		return nil, store.ErrState
@@ -179,6 +204,14 @@ func uploadView(u *store.UploadSession) (UploadView, error) {
 	}
 	// Answers give instants in UTC, whatever zone the server runs in.
 	view.Modified = view.Modified.UTC()
+	if u.ExpiresAt != nil {
+		at := u.ExpiresAt.UTC()
+		view.ExpiresAt = &at
+	}
+	if u.Expired {
+		view.State = "aborted"
+	}
+	view.Expired = u.Expired || u.EndedByExpiry
 	return view, nil
 }
 
@@ -245,7 +278,7 @@ func replayUpload(ctx context.Context, t *store.Transaction, key, meaning, stora
 func (s *Service) CreateUpload(ctx context.Context, scope store.Scope, key string, input CreateUpload) (*UploadResult, error) {
 	result, err := s.createUpload(ctx, scope, key, input)
 	if err == nil && !result.Replayed {
-		s.reclaimLeftovers(ctx, scope)
+		s.tidyUploads(ctx, scope)
 	}
 	return result, err
 }
@@ -311,7 +344,19 @@ func (s *Service) createUpload(ctx context.Context, scope store.Scope, key strin
 	if err != nil {
 		return nil, err
 	}
-	u := &store.UploadSession{ID: secure.NewID(), StorageID: s.Disk.Identity(), Actor: t.Actor, Root: t.Root, Authority: t.AuthorityRevision, Target: encoded, ExpectedSize: input.Size, ExpectedSHA: input.SHA256, State: "open", Revision: 1}
+	now, err := t.DatabaseTime(ctx)
+	if err != nil {
+		return nil, err
+	}
+	expiry := s.UploadExpiry
+	if expiry == 0 {
+		expiry = DefaultUploadExpiry
+	}
+	if expiry < MinUploadExpiry || expiry > MaxUploadExpiry {
+		return nil, ErrInput
+	}
+	expires := now.Add(expiry).UTC().Truncate(time.Microsecond)
+	u := &store.UploadSession{ID: secure.NewID(), StorageID: s.Disk.Identity(), Actor: t.Actor, Root: t.Root, Authority: t.AuthorityRevision, Target: encoded, ExpectedSize: input.Size, ExpectedSHA: input.SHA256, State: "open", Revision: 1, ExpiresAt: &expires}
 	if input.SegmentSize != nil {
 		u.SegmentSize = *input.SegmentSize
 	}
@@ -387,13 +432,15 @@ func receivedRanges(chunks []store.UploadChunk) []ByteRange {
 	return out
 }
 func (s *Service) AppendUpload(ctx context.Context, scope store.Scope, id, key string, offset, size int64, digest string, body io.Reader) (*UploadResult, error) {
-	return s.appendUpload(ctx, scope, id, key, offset, size, digest, body, false)
+	result, err := s.appendUpload(ctx, scope, id, key, offset, size, digest, body, false)
+	return result, s.endIfExpired(ctx, scope, id, err)
 }
 
 // TUS recovers progress with HEAD. Its offset precondition must hold under the
 // same lock as acceptance,even when an ordinary idempotency receipt exists.
 func (s *Service) AppendUploadAtCurrentOffset(ctx context.Context, scope store.Scope, id, key string, offset, size int64, digest string, body io.Reader) (*UploadResult, error) {
-	return s.appendUpload(ctx, scope, id, key, offset, size, digest, body, true)
+	result, err := s.appendUpload(ctx, scope, id, key, offset, size, digest, body, true)
+	return result, s.endIfExpired(ctx, scope, id, err)
 }
 
 func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key string, offset, size int64, digest string, body io.Reader, strictOffset bool) (*UploadResult, error) {
@@ -417,6 +464,9 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	if err = s.checkUploadStorage(u); err != nil {
 		return nil, err
 	}
+	if strictOffset && (u.Expired || u.EndedByExpiry) {
+		return nil, ErrUploadExpired
+	}
 	if strictOffset && (u.SegmentSize > 0 || offset != u.Offset) {
 		return nil, store.ErrRevision
 	}
@@ -428,6 +478,9 @@ func (s *Service) appendUpload(ctx context.Context, scope store.Scope, id, key s
 	result, err := replayUpload(ctx, t, key, meaning, s.Disk.Identity())
 	if err != nil || result != nil {
 		return result, err
+	}
+	if u.Expired || u.EndedByExpiry {
+		return nil, ErrUploadExpired
 	}
 	if u.State != "open" {
 		return nil, store.ErrState
@@ -553,7 +606,7 @@ func (s *Service) CompleteUpload(ctx context.Context, scope store.Scope, id, key
 	if err == nil || errors.Is(err, ErrIntegrity) {
 		_ = s.reclaimPieces(ctx, scope, id)
 	}
-	return result, err
+	return result, s.endIfExpired(ctx, scope, id, err)
 }
 
 func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key string) (*UploadResult, error) {
@@ -591,6 +644,9 @@ func (s *Service) completeUpload(ctx context.Context, scope store.Scope, id, key
 			return nil, err
 		}
 		return finishUpload(ctx, t, key, meaning, u, file)
+	}
+	if u.Expired || u.EndedByExpiry {
+		return nil, ErrUploadExpired
 	}
 	if u.State != "open" {
 		return nil, store.ErrState
@@ -747,11 +803,40 @@ func (s *Service) reclaimPieces(ctx context.Context, scope store.Scope, id strin
 	return t.Tx.Commit(ctx)
 }
 
-// reclaimLeftovers finishes the removal of pieces that an earlier crash, or
-// a server from before pieces were removed, left behind for this account.
-// Two uploads per new upload keeps the extra work small and still outpaces
-// what new uploads could leave.
-func (s *Service) reclaimLeftovers(ctx context.Context, scope store.Scope) {
+// endIfExpired records the end of a ticket that was just refused because its
+// time is up, and removes its pieces. The refusal stands either way.
+func (s *Service) endIfExpired(ctx context.Context, scope store.Scope, id string, refusal error) error {
+	if errors.Is(refusal, ErrUploadExpired) {
+		_ = s.expireUpload(ctx, scope, id)
+	}
+	return refusal
+}
+
+// expireUpload ends one ticket whose time is up and removes its pieces.
+func (s *Service) expireUpload(ctx context.Context, scope store.Scope, id string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	t, err := s.DB.Begin(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer t.Tx.Rollback(ctx)
+	if ended, err := t.ExpireUpload(ctx, id); err != nil || !ended {
+		return err
+	}
+	if err = t.Tx.Commit(ctx); err != nil {
+		return err
+	}
+	return s.reclaimPieces(ctx, scope, id)
+}
+
+// tidyUploads clears what this account left behind: up to two tickets whose
+// time is up, and up to two finished uploads whose pieces an earlier crash,
+// or a server from before pieces were removed, left on the disk. A new
+// upload can leave at most one of each, so an account that keeps uploading
+// also clears its past. It only looks, in one transaction, when there is
+// nothing to clear.
+func (s *Service) tidyUploads(ctx context.Context, scope store.Scope) {
 	if s.Disk == nil {
 		return
 	}
@@ -759,12 +844,21 @@ func (s *Service) reclaimLeftovers(ctx context.Context, scope store.Scope) {
 	if err != nil {
 		return
 	}
-	ids, err := t.PendingUploadReclaims(ctx, s.Disk.Identity(), 2)
+	expired, err := t.ExpiredUploads(ctx, 2)
+	var left []string
+	if err == nil {
+		left, err = t.PendingUploadReclaims(ctx, s.Disk.Identity(), 2)
+	}
 	t.Tx.Rollback(ctx)
 	if err != nil {
 		return
 	}
-	for _, id := range ids {
+	for _, id := range expired {
+		if s.expireUpload(ctx, scope, id) != nil {
+			return
+		}
+	}
+	for _, id := range left {
 		if s.reclaimPieces(ctx, scope, id) != nil {
 			return
 		}

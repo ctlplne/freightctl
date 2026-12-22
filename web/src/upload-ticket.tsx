@@ -32,7 +32,20 @@ export function UploadTicket({
     <section aria-label="Saved upload details">
       <dl className="facts">
         <dt>Upload state</dt>
-        <dd>{upload.state}</dd>
+        <dd>
+          {upload.expired
+            ? "Expired: nobody finished it in time, so its pieces were removed. Send the file again from the start."
+            : upload.state}
+        </dd>
+        {upload.expires_at !== undefined && upload.state === "open" && (
+          <>
+            <dt>Expires</dt>
+            <dd>
+              {upload.expires_at}, unless it is finished before then. Its pieces
+              are removed after that.
+            </dd>
+          </>
+        )}
         <dt>Expected bytes</dt>
         <dd>{upload.expected_size}</dd>
         <dt>

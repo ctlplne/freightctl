@@ -21,7 +21,14 @@ const reclaimPiece = 64 << 10
 // sendPieces opens a ticket for data and appends it in 64 KiB pieces.
 func sendPieces(t *testing.T, f *fixture, s *custody.Service, scope store.Scope, name, digest string, data []byte) string {
 	t.Helper()
-	created, err := s.CreateUpload(f.ctx, scope, name+"-create", custody.CreateUpload{Path: "/" + name, Size: int64(len(data)), SHA256: digest})
+	return sendSome(t, f, s, scope, name, digest, int64(len(data)), data)
+}
+
+// sendSome opens a ticket for size bytes but appends only data, the start
+// of the file, as a sender does that stops part way.
+func sendSome(t *testing.T, f *fixture, s *custody.Service, scope store.Scope, name, digest string, size int64, data []byte) string {
+	t.Helper()
+	created, err := s.CreateUpload(f.ctx, scope, name+"-create", custody.CreateUpload{Path: "/" + name, Size: size, SHA256: digest})
 	if err != nil {
 		t.Fatal(name, err)
 	}

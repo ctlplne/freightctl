@@ -11,7 +11,7 @@ Use the existing `/v1/tenants/{tenant}/partners/{partner}` prefix and bearer-tok
 | Request | Meaning |
 | --- | --- |
 | `POST .../uploads` | Create a ticket from strict bounded JSON and an Idempotency-Key. |
-| `GET .../uploads/{id}` | Read current owned state and committed_offset. |
+| `GET .../uploads/{id}` | Read current owned state, committed_offset and when it [expires](#when-an-upload-expires). |
 | `PATCH .../uploads/{id}` | Append one chunk with Upload-Offset, X-File-Size, X-Content-SHA256 and Idempotency-Key. |
 | `POST .../uploads/{id}/complete` | Assemble and durably accept; configured intake policy holds publication. Empty body and Idempotency-Key required. |
 | `POST .../uploads/{id}/abort` | Stop an open ticket and [remove its pieces](#what-happens-to-the-pieces). An accepted file is never deleted. |
@@ -75,6 +75,16 @@ Ticket download is refused before and after completion, and the control director
 
 The selected native ARM stand-in journey passes both FTPS modes with real PostgreSQL/storage. At `8e01a30`, stock lftp4.9.2/GnuTLS resume, bound completion and independently matched retrieval pass on native GitHub Linux ARM/x86 in both listener modes ([F064](../qualification/evidence/F064-ftps-upload-tickets.json)). [F065](../qualification/evidence/F065-ftps-public-crash-recovery.json) separately drives real CLI/HTTPS controls across an actual task-owned FTPS process SIGKILL/restart. It recovers the unchanged checkpoint and original completion receipt, then checks/releases and independently retrieves the exact bytes. The public CLI wiring defect found by that test is repaired. Both new native Linux ARM/x86 profiles pass at `23cb5c5`: 21 native FTPS records and 194 original commands each, including 12 public crash cases. Browser ticket journeys, power-loss, multi-host, database and broader recovery remain open.
 
+## When an upload expires
+
+An upload nobody finishes ends by itself, like a parcel locker that is emptied after a week. The ticket's `expires_at` says when: 7 days after it was created, or the time the server was started with (`--upload-expiry-seconds`, from 3600, one hour, to 2592000, 30 days). It is fixed when the ticket is created; sending more pieces does not move it.
+
+After that moment the ticket takes no more pieces and cannot be completed: every attempt answers `410 upload_expired`, and reading it shows `state` as `aborted` with `expired` set. To send the file after all, create a new ticket; nothing of the old one is reused. Its [pieces are removed](#what-happens-to-the-pieces) at the first refused attempt, or when the same account next creates an upload (up to two expired tickets each time), whichever comes first.
+
+One repeat still works after the end: the same request for a piece the server already acknowledged gets the same answer, so a client that lost the reply learns the piece was kept. [Folder sync](../sync.md) starts a new upload by itself, the accelerated sender stops at `resume` with `session_aborted`, and the browser's saved uploads show **expired** and ask you to choose the file again. A tus client reads the end from `Upload-Expires` and gets `410` after it.
+
+PostgreSQL holds the server to this. A new ticket must carry an end within those bounds, the end never changes, nobody can mark a ticket as expired early, and five minutes after the end no piece or completion is recorded whatever the server asks for. Tickets that were open when a server was upgraded to this version got 30 days.
+
 ## What happens to the pieces
 
 Each piece is sealed on disk as its own object. That is why a broken connection costs at most one piece, but it also means a 1 GiB file sent in 1 MiB pieces is 1,024 objects while it uploads, and the store holds at most 10,000. So when an upload ends, its pieces go, like packing boxes once the furniture is in place:
@@ -83,6 +93,7 @@ Each piece is sealed on disk as its own object. That is why a broken connection 
 | --- | --- |
 | the whole file was accepted | removed; the file is stored once, as one object |
 | you aborted it | removed |
+| its [time ran out](#when-an-upload-expires) | removed |
 | your bytes did not match the declared SHA-256 | removed; start a new ticket |
 | a stored piece changed on the server's own disk | kept, so a storage check can show the damaged one; the rejection's event names its offset |
 
@@ -92,7 +103,7 @@ Only pieces are removed, never an accepted file, so this works the same while a 
 
 ## Bounds and evidence
 
-This engineering profile has a 1 GiB file ceiling, 4,096 chunks per upload, 128 open tickets per actor, existing file/storage quotas, one-frame SFTP admission, eight handles/session and bounded writers/time. These are operational development budgets, not edition limits. Assembly temporarily needs another full-file allocation on disk. An open ticket never expires, so an abandoned one keeps its pieces until it is aborted. Configurable larger estates, 100 GiB/1 TiB gates, expiry of abandoned tickets, cleanup of strays from a crash in the middle of a piece, fairness, distributed backends and endurance remain open.
+This engineering profile has a 1 GiB file ceiling, 4,096 chunks per upload, 128 open tickets per actor, existing file/storage quotas, one-frame SFTP admission, eight handles/session and bounded writers/time. These are operational development budgets, not edition limits. Assembly temporarily needs another full-file allocation on disk. The pieces of an expired ticket stay until its account returns, so an account that never does keeps them. Configurable larger estates, 100 GiB/1 TiB gates, cleanup of strays from a crash in the middle of a piece, fairness, distributed backends and endurance remain open.
 
 `python3 scripts/qualify-uploads.py` uses real PostgreSQL, stock curl and OpenSSH. It verifies private checkpoint receipts, exact retries, wrong offsets/digests, foreign actors, raw-chunk download denial, wrong-store rejection, a killed SFTP server, restart of both protocol services, CLI status and stock reput, independently matched final bytes, complete-prefix recovery, bound-destination denial, replay, CLI creation and abort, and that no piece is left once every ticket has ended. The broader foundation command also runs real database/storage isolation, conflict/corruption/revocation tests, race checks, bounded fuzzing and the previous HTTPS/SFTP journeys. No complete customer journey or enterprise qualification is inferred.
 

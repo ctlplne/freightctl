@@ -125,6 +125,10 @@ export interface Upload {
   revision: number;
   file_id?: string;
   acceptance?: string;
+  // When an unfinished upload ends by itself. An expired one is "aborted":
+  // its pieces are removed and the file starts over in a new upload.
+  expires_at?: string;
+  expired?: true;
 }
 export interface UploadPage {
   uploads: Upload[];
@@ -338,6 +342,16 @@ export function asSession(value: unknown): Session {
     },
   };
 }
+// utc reads an instant the server gives in UTC, to the microsecond.
+function utc(o: Record<string, unknown>, field: string): string {
+  const v = text(o, field, 32);
+  if (
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(v) ||
+    !Number.isFinite(Date.parse(v))
+  )
+    throw new ApiError("invalid_server_response", 502);
+  return v;
+}
 export function asUpload(
   value: unknown,
   expected?: Partial<
@@ -358,6 +372,12 @@ export function asUpload(
   };
   if (o.file_id !== undefined && o.file_id !== "") u.file_id = id(o, "file_id");
   if (o.acceptance !== undefined) u.acceptance = text(o, "acceptance", 128);
+  if (o.expires_at !== undefined) u.expires_at = utc(o, "expires_at");
+  if (o.expired !== undefined) {
+    if (o.expired !== true || u.state !== "aborted" || u.expires_at === undefined)
+      throw new ApiError("invalid_server_response", 502);
+    u.expired = true;
+  }
   if (o.segment_size !== undefined) {
     const segment = number(o, "segment_size", 8388608);
     // Whole 64 KiB blocks, at most 4096 segments, and no contiguous

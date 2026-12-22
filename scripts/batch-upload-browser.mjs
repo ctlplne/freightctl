@@ -25,7 +25,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, dropped: 0, chosen: 0, refused_in_page: 0, failed_on_server: 0, search_results: 0, cut_at: 0, uploaded_earlier: 0, resumed: false, accessibility: 0, external_requests: 0, phase_ms: {} };
+const summary = { phase: "launch", browser: "", node: process.version, dropped: 0, chosen: 0, refused_in_page: 0, failed_on_server: 0, search_results: 0, cut_at: 0, uploaded_earlier: 0, resumed: false, expired_shown: false, accessibility: 0, external_requests: 0, phase_ms: {} };
 const started = Date.now();
 function phase(name) {
   summary.phase_ms[summary.phase] = Date.now() - started;
@@ -189,6 +189,23 @@ try {
   for (const f of config.resume) await listing.getByRole("link", { name: "Download " + f.name, exact: true }).waitFor();
   summary.resumed = true;
   await accessible(page, "batch continued after an interruption");
+
+  phase("expired");
+  // The saved uploads say when an unfinished one ends, and that one nobody
+  // came back for has ended and why.
+  await page.getByRole("button", { name: "Uploads", exact: true }).click();
+  const saved = page.getByRole("table").filter({ hasText: "Saved uploads for this account" });
+  const waiting = saved.getByRole("row").filter({ hasText: "/inbound/waiting.csv" });
+  await waiting.getByText(/^expires \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/).waitFor();
+  const ended = saved.getByRole("row").filter({ hasText: "/inbound/abandoned.csv" });
+  await ended.getByText("expired", { exact: true }).waitFor();
+  await ended.getByRole("button", { name: "Inspect upload" }).click();
+  const details = page.getByRole("region", { name: "Saved upload details" });
+  await details.getByText("Expired: nobody finished it in time, so its pieces were removed. Send the file again from the start.", { exact: true }).waitFor();
+  assert.equal(await details.getByText("Expires", { exact: true }).count(), 0, "an ended upload still offers an end");
+  assert.ok(config.waiting !== config.abandoned && (await json("/uploads")).uploads.some((u) => u.id === config.abandoned && u.expired === true && u.state === "aborted"));
+  await accessible(page, "an expired upload");
+  summary.expired_shown = true;
 
   assert.equal(summary.external_requests, 0);
   phase("complete");

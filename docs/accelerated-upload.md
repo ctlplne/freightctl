@@ -87,7 +87,9 @@ by TCP's own rules.
 If the run is interrupted, the CLI prints the session ID. Run the same
 command with `--resume <id>` instead of `--path`: it reads the
 `received_ranges` the server holds and sends only the missing segments. A
-resume with a different file is refused (`session_describes_other_bytes`).
+resume with a different file is refused (`session_describes_other_bytes`),
+and so is one after the session [expired](protocols/resumable-uploads.md#when-an-upload-expires)
+(`session_aborted`): run the command again with `--path`.
 
 ## Running it
 
