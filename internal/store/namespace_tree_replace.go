@@ -59,17 +59,28 @@ func (t *Transaction) removePreparedTree(ctx context.Context, tree []PathEntry, 
 }
 
 func (t *Transaction) treeCopyCapacity(ctx context.Context, maximum, incoming, replacing int) error {
-	if maximum < 1 {
-		maximum = 10000
-	}
 	if incoming < 1 || incoming+replacing > 1000 || replacing < 0 {
 		return ErrLimit
 	}
-	var total int
-	if err := t.Tx.QueryRow(ctx, `SELECT count(*) FROM namespace_entries WHERE NOT deleted`).Scan(&total); err != nil {
+	return t.roomForEntries(ctx, maximum, incoming, replacing)
+}
+
+// DefaultNamespaceEntries is how many files and folders a partner may have
+// at once, unless the operator says otherwise.
+const DefaultNamespaceEntries = 1_000_000
+
+// roomForEntries says whether a partner's folder tree may grow. PostgreSQL
+// keeps the number with every change (migration 198), so asking costs the
+// same for ten entries and for a million.
+func (t *Transaction) roomForEntries(ctx context.Context, maximum, incoming, replacing int) error {
+	if maximum < 1 {
+		maximum = DefaultNamespaceEntries
+	}
+	var active int64
+	if err := t.Tx.QueryRow(ctx, `SELECT coalesce((SELECT active FROM namespace_sizes),0)`).Scan(&active); err != nil {
 		return err
 	}
-	if total-replacing > maximum-incoming {
+	if active-int64(replacing) > int64(maximum-incoming) {
 		return ErrLimit
 	}
 	return nil

@@ -78,7 +78,29 @@ func setup(t *testing.T) *fixture {
 	a := enroll(secure.NewID(), secure.NewID())
 	b := enroll(a.Tenant, secure.NewID())
 	c := enroll(secure.NewID(), a.Partner)
+	// Whatever a test did to its partners' folders, their sizes are true.
+	t.Cleanup(func() {
+		if wrong := wrongSizes(t, admin, a.Tenant, c.Tenant); len(wrong) != 0 {
+			t.Error("folder trees with a wrong size:", wrong)
+		}
+	})
 	return &fixture{ctx: ctx, admin: admin, db: db, root: root, a: a, b: b, c: c, service: &custody.Service{DB: db, Disk: disk, MaxFile: 1 << 20, MaxStored: 4 << 20}}
+}
+
+// wrongSizes compares the number PostgreSQL keeps for each partner's folder
+// tree (migration 198) with its entries.
+func wrongSizes(t *testing.T, admin *pgxpool.Pool, tenants ...string) (wrong []string) {
+	t.Helper()
+	rows, err := admin.Query(context.Background(), `SELECT p.partner_id::text||' says '||coalesce(s.active,0)||', has '||n.active FROM partners p
+		LEFT JOIN namespace_sizes s USING(tenant_id,partner_id), LATERAL (SELECT count(*) AS active FROM namespace_entries e WHERE (e.tenant_id,e.partner_id)=(p.tenant_id,p.partner_id) AND NOT e.deleted) n
+		WHERE p.tenant_id=ANY($1::uuid[]) AND coalesce(s.active,0)<>n.active`, tenants)
+	if err == nil {
+		wrong, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	}
+	if err != nil {
+		t.Error("compare the sizes of folder trees", err)
+	}
+	return wrong
 }
 
 func accept(t *testing.T, f *fixture, key string, data []byte) *store.File {

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "F1063",
+  "observed_at": "2026-12-23",
+  "base_candidate": "8cf80260",
+  "qualification_claim": false,
+  "scope": "GOAL section 19 (one million file records in the reference estate) and D230: each new file made the server count all entries of its partner's folder tree.",
+  "first_failures": [
+    "Beside a million entries an upload by path took 9.3 seconds (median) and one of 100 was refused; into an empty tree 1.2 seconds on the same busy machine. A ceiling of 10,000 entries per partner hid it.",
+    "TestStorageChecksReachEveryObjectInTheEnd missed one of three objects in 400 checks: a check began at a random name, so an object whose name closely follows another's was hardly ever first. It now begins at a random object."
+  ],
+  "contract": "PostgreSQL keeps one number per partner, changed by triggers in the transaction that adds, removes or revives entries (migration 198). No other statement may write it. Whether another entry fits is answered from it. Ceiling: --namespace-max-entries, now a million by default.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; stock curl 8.23. No inference.",
+    "uploads_by_path_before": [
+      "before: partner has        0 entries: 100/100 uploads of 1 KiB by path,     3.2 files/s, median   1246 ms, p95   1677 ms, answers {'201': 100}",
+      "before: partner has   100000 entries: 100/100 uploads of 1 KiB by path,     1.6 files/s, median   2380 ms, p95   3441 ms, answers {'201': 100}",
+      "before: partner has  1000000 entries: 99/100 uploads of 1 KiB by path,     0.4 files/s, median   9348 ms, p95  12634 ms, answers {'201': 99, '503': 1}"
+    ],
+    "uploads_by_path_after": [
+      "after: partner has        0 entries: 100/100 uploads of 1 KiB by path,    28.9 files/s, median    129 ms, p95    216 ms, answers {'201': 100}",
+      "after: partner has   100000 entries: 100/100 uploads of 1 KiB by path,    22.2 files/s, median    158 ms, p95    240 ms, answers {'201': 100}",
+      "after: partner has  1000000 entries: 100/100 uploads of 1 KiB by path,    22.6 files/s, median    152 ms, p95    314 ms, answers {'201': 100}"
+    ],
+    "comparison": "The machine was busier during the first run (load above 100), so compare within a run: a million entries made an upload 7.5 times slower than an empty tree before, and 1.2 times after.",
+    "tests": "Every custody test compares the number of its partners with their entries when it ends (122 tests); TestAFolderTreeKnowsItsSize, also with ten uploads at once into room for two; TestALargeTreeIsNotCounted.",
+    "upgrade": "The development database with 3,064 partner trees and 43,024 entries: every number right after migration 198.",
+    "red": "Six break checks, all noticed, none editing the shared tree.",
+    "logs": {
+      "suites": {
+        "sha256": "de8d929247faf33526dd4c2eceb54cb0fd39aaa72d625db64d1598d70a6cb467",
+        "bytes": 47893
+      },
+      "reds": {
+        "sha256": "e68db4e1f0dfbcdd505934aae87f6b73889ec2232ec4cc21c6650aac48bee349",
+        "bytes": 661
+      },
+      "before": {
+        "sha256": "2c84f2d1d31703702102086d227d52a87f18c54a40747cd8cf9001b0b2274fd4",
+        "bytes": 437
+      },
+      "after": {
+        "sha256": "ac05b0625b224544c38172268ab1a0f527d2c111050373bef8dc230f74edf61e",
+        "bytes": 426
+      }
+    }
+  },
+  "limits": "The million entries were folders written by the database administrator. Files of one partner are still published one after another. One folder with a million files was not listed in a browser."
+}

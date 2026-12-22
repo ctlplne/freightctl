@@ -111,7 +111,7 @@ The server cannot make an ambiguous CLOSE exactly once across reconnects without
 | Files open for upload | 32 by default, `--ssh-max-writers`; valid 1–1024, legacy SCP included. One account may have a quarter open and one tenant half. The next one is refused with the reason and works once another has ended. |
 | Writer extents | At most 1,024 merged ranges; missing ranges fail CLOSE. |
 | File/storage | Same configured limits as HTTPS; 64 MiB default file, 1 GiB current engineering ceiling, 1 GiB default custody quota. |
-| Namespace | 10,000 active partner entries by default; one subtree move at most 1,000 entries. |
+| Namespace | 1,000,000 active partner entries by default; one subtree move at most 1,000 entries. |
 
 Think of a restaurant that never gives more than a quarter of its tables to one party, so there is always room for somebody else. A share is never less than four. An open upload holds no lock and no database connection while its client is slow, so many can be open at once; `scripts/qualify-slow-senders.py` shows it with stock OpenSSH.
 

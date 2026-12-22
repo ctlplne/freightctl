@@ -3684,6 +3684,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1062-agent-clock-and-linux-tests.json"
       ]
+    },
+    {
+      "id": "D230",
+      "severity": "Performance for partners with many files",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "8cf80260",
+      "journey": "TestALargeTreeIsNotCounted and the before/after measurement",
+      "title": "Every new file counted the partner's whole folder tree",
+      "first_failure": "9.3 seconds per upload beside a million entries.",
+      "cause": "The ceiling was checked with a count of all entries.",
+      "resolution": "PostgreSQL keeps the number with every change.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1063-large-folder-trees.json"
+      ]
     }
   ]
 }

@@ -189,7 +189,7 @@ protected credential references;duplicate/aliased fields,trailing data,root null
 and ambiguous keys remain refused. Browser POST uses the ordinary session,
 same-origin and CSRF checks. This adds no schema or inference requirement.
 
-The active-entry default is 10,000 per partner (`--namespace-max-entries`); one subtree move is bounded to 1,000 entries, command JSON to 16 KiB and path-command duration to ten seconds. No sparse writes, links, mounts onto host directories, arbitrary ownership assignment, recursive unbounded mutation or automatic deletion is offered. Larger estates and configurable reservations remain open.
+A partner may have a million files and folders at once (`--namespace-max-entries` chooses another ceiling). PostgreSQL keeps their number in the transaction that adds or removes one, like a librarian with a counter in hand, so whether another fits is answered at once however many there are; one subtree move is bounded to 1,000 entries, command JSON to 16 KiB and path-command duration to ten seconds. No sparse writes, links, mounts onto host directories, arbitrary ownership assignment, recursive unbounded mutation or automatic deletion is offered. Larger estates and configurable reservations remain open.
 
 Direct `GET .../files/{id}` follows the same mount and current mode checks. For non-admin identities an archived revision is readable only through a live permitted namespace entry; unlisted IDs cannot escape the mount. Root admins can inspect retained custody. A root non-admin can access its own never-published raw upload; publishing it brings it under the namespace rules. Mounted identities cannot create raw unbound uploads. Global event/export/reconciliation views fail rather than leaking names outside a mount.
 

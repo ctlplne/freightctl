@@ -391,15 +391,8 @@ func (t *Transaction) ApplyPathCommand(ctx context.Context, key string, command 
 			if command.ExpectedRevision != nil {
 				return nil, ErrRevision
 			}
-			if maxEntries < 1 {
-				maxEntries = 10000
-			}
-			var total int
-			if err = t.Tx.QueryRow(ctx, `SELECT count(*) FROM namespace_entries WHERE NOT deleted`).Scan(&total); err != nil {
+			if err = t.roomForEntries(ctx, maxEntries, 1, 0); err != nil {
 				return nil, err
-			}
-			if total >= maxEntries {
-				return nil, ErrLimit
 			}
 			next = PathEntry{ID: secure.NewID(), Path: actual, Owner: t.Actor, Revision: 1, Modified: time.Now().UTC(), Kind: "dir", Mode: 0750}
 		}
@@ -523,15 +516,8 @@ func (t *Transaction) ApplyPathCommand(ctx context.Context, key string, command 
 			} else if command.TargetRevision != nil {
 				return nil, ErrRevision
 			}
-			if maxEntries < 1 {
-				maxEntries = 10000
-			}
-			var total int
-			if err = t.Tx.QueryRow(ctx, `SELECT count(*) FROM namespace_entries WHERE NOT deleted`).Scan(&total); err != nil {
+			if err = t.roomForEntries(ctx, maxEntries, 1, 0); err != nil {
 				return nil, err
-			}
-			if total >= maxEntries {
-				return nil, ErrLimit
 			}
 			next = PathEntry{ID: secure.NewID(), Path: target, Owner: t.Actor, Revision: 1, Modified: time.Now().UTC(), Kind: "file", Mode: 0640, FileID: old.FileID, Size: old.Size}
 			properties, err := t.EntryProperties(ctx, old)

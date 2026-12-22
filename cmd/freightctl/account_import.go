@@ -52,7 +52,7 @@ func runAccountImport(args []string, stdout, stderr io.Writer) error {
 	source := f.String("source-file", "", "protected list: one label per line, or CSV with a label column")
 	tokenDir := f.String("token-dir", "", "private folder for the new accounts' credential files")
 	out := f.String("out", "", "new file for the JSON result")
-	maxEntries := f.Int("namespace-max-entries", 10000, "partner namespace entry bound for new home folders")
+	maxEntries := f.Int("namespace-max-entries", store.DefaultNamespaceEntries, "partner namespace entry bound for new home folders")
 	if err := f.Parse(args); err != nil {
 		return err
 	}

@@ -543,7 +543,7 @@ func runEstateFilesRestore(args []string, output, stderr io.Writer) error {
 	maxFile := f.Int64("max-file-bytes", 64<<20, "destination file budget")
 	maxStored := f.Int64("max-stored-bytes", 1<<30, "destination custody quota")
 	storedObjects(f)
-	maxEntries := f.Int("namespace-max-entries", 10000, "destination namespace quota")
+	maxEntries := f.Int("namespace-max-entries", store.DefaultNamespaceEntries, "destination namespace quota")
 	const usage = "freightctl estate-files-restore --tenant <uuid> --partner <uuid> --input-dir <export dir> [--destination-root /] [--accounts <estate-restore report>] [--max-file-bytes N] [--max-stored-bytes N] [--namespace-max-entries N] [--token-file <token>] [--dsn-file <dsn>] [--storage <custody root>]"
 	if err := f.Parse(args); err != nil || f.NArg() != 0 || *in == "" {
 		return errors.New(usage)

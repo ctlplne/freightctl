@@ -213,7 +213,7 @@ func run(args []string) error {
 	emergencyReason := f.String("reason", "", "emergency-access: why access is opened, such as a ticket reference (1 to 110 bytes of printable text); recorded in the audit history")
 	emergencyLifetime := f.Duration("lifetime", time.Hour, "emergency-access: how long the emergency account works, 1m to 24h in whole seconds")
 	namespaceRoot := f.String("namespace-root", "/", "canonical directory mounted as this identity's virtual root")
-	namespaceMax := f.Int("namespace-max-entries", 10000, "active virtual entries allowed per partner")
+	namespaceMax := f.Int("namespace-max-entries", store.DefaultNamespaceEntries, "active virtual entries allowed per partner")
 	readPath := f.String("path", "/", "canonical virtual path for namespace-stat, namespace-list, namespace-search (the folder to search below) explicit namespace-properties content read, or the file whose published revisions namespace-revisions lists")
 	searchQuery := f.String("query", "", "namespace-search: 2 to 100 characters a name must contain, case-insensitively; account-list: a label substring or an account id prefix")
 	pathAfter := f.String("path-after", "", "last virtual path from the previous namespace page")

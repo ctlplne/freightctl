@@ -101,7 +101,7 @@ func runPartnerConfig(name string, args []string, stdout, stderr io.Writer) erro
 	token := f.String("token-file", "", "protected credential of the configuring account")
 	request := f.String("request-file", "", "the partner configuration (freightctl-partner-config/v1)")
 	reviewed := f.String("plan-sha256", "", "config-apply: the plan_sha256 you reviewed")
-	maxEntries := f.Int("namespace-max-entries", 10000, "partner namespace entry bound for new folders")
+	maxEntries := f.Int("namespace-max-entries", store.DefaultNamespaceEntries, "partner namespace entry bound for new folders")
 	storage := f.String("storage", "", "existing private custody root; needed when the file names schedules, which are bound to the storage they read")
 	if err := f.Parse(args); err != nil {
 		return err

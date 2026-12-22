@@ -98,7 +98,7 @@ func TestStorageChecksReachEveryObjectInTheEnd(t *testing.T) {
 		files[accept(t, f, secure.NewID(), []byte("ten bytes!")).ID] = true
 	}
 	f.service.ReconcileMaxBytes = 10
-	for range 400 {
+	for range 60 { // each has a chance of one in three every time
 		report, err := f.service.Reconcile(f.ctx, f.a)
 		if err != nil || !(report.Counts["verified"] == 1 && report.Counts["not_checked_budget"] == 2) {
 			t.Fatal(report, err)
@@ -112,7 +112,7 @@ func TestStorageChecksReachEveryObjectInTheEnd(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("never verified in 400 checks:", len(files))
+	t.Fatal("never verified in 60 checks:", len(files))
 }
 
 // TestAStorageCheckKnowsATransferThatWaits: what a partner sent before its

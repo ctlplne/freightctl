@@ -27,7 +27,7 @@ func runCheckWorker(args []string, stdout, stderr io.Writer) error {
 	dsn := f.String("dsn-file", ".private/pg-runtime.dsn", "protected runtime database reference")
 	token := f.String("token-file", "", "protected credential of an account that manages intake and may run checks")
 	storage := f.String("storage", ".private/custody", "private custody root")
-	entries := f.Int("namespace-max-entries", 10000, "partner namespace entry bound when a release publishes a file")
+	entries := f.Int("namespace-max-entries", store.DefaultNamespaceEntries, "partner namespace entry bound when a release publishes a file")
 	release := f.Bool("release-passed", false, "also release files whose required checks passed; without it they wait for a person")
 	poll := f.Duration("poll", 5*time.Second, "wait between passes (1s to 1h)")
 	once := f.Bool("once", false, "work through what waits now, then exit")

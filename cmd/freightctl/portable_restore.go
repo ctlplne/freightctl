@@ -29,7 +29,7 @@ func portableFilesRestore(args []string, output io.Writer) error {
 	maxFile := flags.Int64("max-file-bytes", 64<<20, "destination file budget")
 	maxStored := flags.Int64("max-stored-bytes", 1<<30, "destination custody quota")
 	storedObjects(flags)
-	maxEntries := flags.Int("namespace-max-entries", 10000, "destination namespace quota")
+	maxEntries := flags.Int("namespace-max-entries", store.DefaultNamespaceEntries, "destination namespace quota")
 	const usage = "freightctl bundle-restore --tenant <uuid> --partner <uuid> --input <protected tar> --request-file <selection> --idempotency-key <key>"
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		_, err = io.WriteString(output, usage+"\n")

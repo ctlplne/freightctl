@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -541,7 +542,12 @@ func (s *Service) reconcile(ctx context.Context, scope store.Scope, patience tim
 	if err != nil {
 		return nil, err
 	}
-	begin, _ := parseObjectID(secure.NewID())
+	// It begins after a random object, not at a random name: with names, one
+	// that closely follows another would hardly ever be the first.
+	var begin objectID
+	if len(objects) > 0 {
+		begin = objects[rand.N(len(objects))]
+	}
 	last := objectID(bytes.Repeat([]byte{0xff}, 16))
 	if err = c.compare(ctx, objects, begin, last); err != nil {
 		return nil, err
