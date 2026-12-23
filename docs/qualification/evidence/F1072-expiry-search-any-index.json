@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1072",
+  "observed_at": "2026-12-23",
+  "base_candidate": "7e7dba84",
+  "qualification_claim": false,
+  "scope": "What the finished GitHub runs of eac8f3f0 showed about recent slices: the search for expired files (F1070) still met the time limit there, one test of the metrics had an old number, and one Windows test read Unix permission bits.",
+  "first_failures": [
+    "Linux, both architectures: TestTheSweepFindsWhatIsDueAmongManyFiles, '0 of 4 found after 10.02s ERROR: canceling statement due to statement timeout (SQLSTATE 57014)'. The same test passed on the Mac.",
+    "The stock Prometheus test expects 13 alert rules; F1068 added the fourteenth.",
+    "Windows: TestTheTallySurvivesDamage expects mode 0600; Windows shows 0666 for every writable file and keeps the real rights in the access list."
+  ],
+  "cause": "F1070 looked each old file up by itself. For a partner whose rows PostgreSQL does not know of yet, it expects one row whichever index it reads, so the index by file and the index by folder cost exactly the same to it (8.43 and 8.43). When it takes the one by folder, it reads all the partner's paths for every old file. That choice was not observed directly on GitHub: it was shown here from the costs, and by removing the index by file, which gives the same error after the same ten seconds.",
+  "contract": "The search reads 10,000 accepted files, then asks the paths, deletions and holds once each which of these they contain, and puts the question about use for a hundred files at a time. Whatever index PostgreSQL takes, it reads a partner's paths at most once per 10,000 files.",
+  "correction": "F1070 measured 300,000 files in 0.18 seconds. That was with fresh statistics and many files due, so the search ended after the first hundred. It said nothing about a partner with nothing due, or with statistics that are out of date.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load average 85 to 200 during the measurements; Go 1.27.5; PostgreSQL 16.15. No inference.",
+    "tests": "TestTheSweepDoesNotDependOnOneIndex: 15,000 files in a database of its own without the index by file; due are the first, the first of the second part and the last, and not those in a folder, being deleted, held or being checked. Released search: time limit. Now: 0.2 to 1.9 seconds. TestTheSweepFindsWhatIsDueAmongManyFiles: 0.5 to 1.8 seconds.",
+    "scale": "Nothing due, so that everything is read. 100,000 files: 5.7 to 6.5 seconds with statistics from before they came, 5.3 to 8.5 with fresh ones. 300,000 files with statistics from empty tables: 77 and 90 seconds in 31 parts, some 2.5 to 3 seconds each. The scale run's own test ends as failed because its made-up rows leave out the folder sizes that the fixture checks afterwards.",
+    "red": "Eight break checks. One was missed at first: files in use counted as due. The test now has such a file, and all eight are noticed.",
+    "suites": "Retention, deletion, hold and expiry tests of custody; the refused-files test; units of custody, store and protectedfs. promtool passes all four rule files and their tests here.",
+    "logs": {
+      "before": {
+        "sha256": "8145530874cf81b186c422ee1c3170d14db33aa36e06f96ab7cf9d45568a2ceb",
+        "bytes": 653
+      },
+      "journeys": {
+        "sha256": "f3aae007fd6b7c7d08cc8bca231d3c07adf352e77e7e29999a584808ed67a02a",
+        "bytes": 1204
+      },
+      "units": {
+        "sha256": "eab02a297c01d846a8820fb5c8d7081283e4567db10389884a884693a33efdcc",
+        "bytes": 180
+      },
+      "reds": {
+        "sha256": "8e17c45dd81277b3436d8a0882b54fbe59e5b8e82b52dacd78ea4209eb1fd9ad",
+        "bytes": 732
+      },
+      "scale_100000": {
+        "sha256": "761bd1cb15bf68253209d81d89941b654b620e9596286c60b926cd42c0909642",
+        "bytes": 659
+      },
+      "scale_300000": {
+        "sha256": "bb310b617875ead78fe771574bbaab3c1f5bf71639125d22e8ea96b0130e4e40",
+        "bytes": 494
+      }
+    }
+  },
+  "limits": "Not confirmed on GitHub yet; the search, the metrics test and the Windows test all have to pass there. With statistics that are out of date the time grows with the square of a partner's files, until PostgreSQL analyses the tables, which it normally does by itself. 300,000 files with fresh statistics and a million files were not measured."
+}

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +48,9 @@ const maxDeletionObjects = 4200
 
 // expiredPart is how many files the search for expired ones reads at once.
 const expiredPart = 10_000
+
+// expiredAsk is how many of them one question about their use covers.
+const expiredAsk = 100
 
 var retentionKey = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 var caseReference = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)
@@ -777,38 +781,99 @@ func (s *Store) ExpiredFiles(ctx context.Context, scope Scope, limit int) ([]str
 	}
 	// Most old files lie in a folder or are deleted, and there can be
 	// millions. So the files are read in the order they arrived, a part at a
-	// time, and each is looked up by itself (LIMIT 1 keeps PostgreSQL from
-	// reading all paths of the partner instead): no question to it grows
-	// with their number.
+	// time.
 	ids := []string{}
-	var after time.Time
-	event := "00000000-0000-0000-0000-000000000000"
+	last := acceptedFile{Event: "00000000-0000-0000-0000-000000000000"}
 	for {
-		var read int
-		var found []string
-		if err = t.Tx.QueryRow(ctx, `WITH part AS MATERIALIZED (
-				SELECT e.happened_at,e.event_id,e.resource_id FROM events e
-				WHERE (e.tenant_id,e.partner_id)=($1,$2) AND e.kind='FileAccepted' AND e.happened_at<=$3 AND (e.happened_at,e.event_id)>($4,$5)
-				ORDER BY e.happened_at,e.event_id LIMIT $6),
-			idle AS MATERIALIZED (
-				SELECT part.happened_at,part.event_id,part.resource_id AS file_id FROM part
-				WHERE (SELECT true FROM namespace_entries n WHERE (n.tenant_id,n.partner_id,n.file_id)=($1,$2,part.resource_id) AND NOT n.deleted LIMIT 1) IS NULL
-				AND (SELECT true FROM file_deletions d WHERE (d.tenant_id,d.partner_id,d.file_id)=($1,$2,part.resource_id) LIMIT 1) IS NULL
-				AND (SELECT true FROM legal_holds h WHERE (h.tenant_id,h.partner_id,h.file_id)=($1,$2,part.resource_id) AND h.released_event_id IS NULL LIMIT 1) IS NULL
-				AND (SELECT true FROM files f WHERE (f.tenant_id,f.partner_id,f.file_id,f.accepted_event_id)=($1,$2,part.resource_id,part.event_id) LIMIT 1)),
-			due AS (
-				SELECT file_id FROM (SELECT * FROM idle ORDER BY happened_at,event_id OFFSET 0) i WHERE (i.happened_at<=$8 OR freightctl_file_refused($1,$2,i.file_id)) IS TRUE AND freightctl_file_in_use($1,$2,i.file_id) IS NULL LIMIT $7)
-			SELECT (SELECT count(*) FROM part),coalesce((SELECT max(happened_at) FROM part),$4),
-				coalesce((SELECT event_id FROM part ORDER BY happened_at DESC,event_id DESC LIMIT 1),$5)::text,
-				ARRAY(SELECT file_id::text FROM due)`,
-			t.Scope.Tenant, t.Scope.Partner, *until, after, event, expiredPart, limit-len(ids), all).Scan(&read, &after, &event, &found); err != nil {
+		rows, err := t.Tx.Query(ctx, `SELECT e.happened_at,e.event_id::text,e.resource_id::text FROM events e
+			WHERE (e.tenant_id,e.partner_id)=($1,$2) AND e.kind='FileAccepted' AND e.happened_at<=$3 AND (e.happened_at,e.event_id)>($4,$5::uuid)
+			ORDER BY e.happened_at,e.event_id LIMIT $6`, t.Scope.Tenant, t.Scope.Partner, *until, last.At, last.Event, expiredPart)
+		if err != nil {
 			return nil, err
 		}
-		if ids = append(ids, found...); len(ids) >= limit || read < expiredPart {
+		part, err := pgx.CollectRows(rows, pgx.RowToStructByPos[acceptedFile])
+		if err != nil {
+			return nil, err
+		}
+		idle, err := t.withoutPlaceDeletionOrHold(ctx, part)
+		if err != nil {
+			return nil, err
+		}
+		for few := range slices.Chunk(idle, expiredAsk) {
+			found, err := t.dueAmong(ctx, few, all, limit-len(ids))
+			if err != nil {
+				return nil, err
+			}
+			if ids = append(ids, found...); len(ids) >= limit {
+				break
+			}
+		}
+		if len(ids) >= limit || len(part) < expiredPart {
 			break
 		}
+		last = part[len(part)-1]
 	}
 	return ids, t.Tx.Commit(ctx)
+}
+
+type acceptedFile struct {
+	At          time.Time
+	Event, File string
+}
+
+// withoutPlaceDeletionOrHold leaves out the files that lie in a folder, were
+// deleted or are held. Each table is asked once about all of them, not once
+// for each file. That matters when PostgreSQL's idea of how many rows a
+// partner has is out of date, as after a large import: every index that
+// starts with tenant and partner then looks equally good to it, and one that
+// does not know the file makes it read all paths of the partner per question.
+// Asked once, even the worst choice reads them once. QueryExecModeExec has
+// PostgreSQL see the list itself while it plans; it then looks files up in it
+// by hash, not by going through the list for every row.
+func (t *Transaction) withoutPlaceDeletionOrHold(ctx context.Context, files []acceptedFile) ([]acceptedFile, error) {
+	if len(files) == 0 {
+		return nil, nil
+	}
+	list := make([]string, len(files))
+	for i, f := range files {
+		list[i] = f.File
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT file_id::text FROM namespace_entries WHERE (tenant_id,partner_id)=($1::uuid,$2::uuid) AND NOT deleted AND file_id=ANY($3::uuid[])
+		UNION ALL SELECT file_id::text FROM file_deletions WHERE (tenant_id,partner_id)=($1::uuid,$2::uuid) AND file_id=ANY($3::uuid[])
+		UNION ALL SELECT file_id::text FROM legal_holds WHERE (tenant_id,partner_id)=($1::uuid,$2::uuid) AND released_event_id IS NULL AND file_id=ANY($3::uuid[])`,
+		pgx.QueryExecModeExec, t.Scope.Tenant, t.Scope.Partner, list)
+	if err != nil {
+		return nil, err
+	}
+	kept := make(map[string]bool, len(files))
+	var id string
+	if _, err = pgx.ForEachRow(rows, []any{&id}, func() error { kept[id] = true; return nil }); err != nil {
+		return nil, err
+	}
+	var idle []acceptedFile
+	for _, f := range files {
+		if !kept[f.File] {
+			idle = append(idle, f)
+		}
+	}
+	return idle, nil
+}
+
+// dueAmong says, in the same order, which of a few files are due: arrived
+// before all, or refused by their check, and in use nowhere.
+func (t *Transaction) dueAmong(ctx context.Context, files []acceptedFile, all *time.Time, limit int) ([]string, error) {
+	list, events, at := make([]string, len(files)), make([]string, len(files)), make([]time.Time, len(files))
+	for i, f := range files {
+		list[i], events[i], at[i] = f.File, f.Event, f.At
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT u.file::text FROM unnest($3::uuid[],$4::uuid[],$5::timestamptz[]) WITH ORDINALITY u(file,event,at,place)
+		WHERE (SELECT f.accepted_event_id FROM files f WHERE (f.tenant_id,f.partner_id,f.file_id)=($1,$2,u.file))=u.event
+		AND (u.at<=$6::timestamptz OR freightctl_file_refused($1,$2,u.file)) IS TRUE AND freightctl_file_in_use($1,$2,u.file) IS NULL
+		ORDER BY u.place LIMIT $7`, t.Scope.Tenant, t.Scope.Partner, list, events, at, all, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // RefuseDeletedRecovery refuses restoring, into this same partner, a source

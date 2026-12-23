@@ -3771,7 +3771,7 @@
       "title": "The search for expired files ran into PostgreSQL's time limit",
       "first_failure": "ERROR: canceling statement due to statement timeout (SQLSTATE 57014)",
       "cause": "Every old file was asked about in full, and the tables behind that question had no index by file.",
-      "resolution": "Migration 200 and a search in parts.",
+      "resolution": "Migration 200 and a search in parts. That was not enough on GitHub's hosts: see D237.",
       "regression_evidence": [
         "docs/qualification/evidence/F1070-retention-by-itself.json"
       ]
@@ -3789,6 +3789,21 @@
       "resolution": "A sweep finishes those first.",
       "regression_evidence": [
         "docs/qualification/evidence/F1070-retention-by-itself.json"
+      ]
+    },
+    {
+      "id": "D237",
+      "severity": "Retention: with many files, expired files could still stay depending on PostgreSQL's statistics",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "eac8f3f0",
+      "journey": "TestTheSweepFindsWhatIsDueAmongManyFiles on both Linux hosts",
+      "title": "The repaired search for expired files depended on PostgreSQL choosing one of two indexes that looked equally good",
+      "first_failure": "0 of 4 found after 10.02s ERROR: canceling statement due to statement timeout (SQLSTATE 57014)",
+      "cause": "One lookup per file. When the statistics did not know the partner's rows, each lookup could read all its paths.",
+      "resolution": "Each table is asked once per 10,000 files.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1072-expiry-search-any-index.json"
       ]
     }
   ]

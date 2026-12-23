@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -504,8 +505,17 @@ func TestTheTallySurvivesDamage(t *testing.T) {
 		t.Fatal(err)
 	}
 	add("a restore and a recount")
-	st, err := os.Lstat(file)
-	if err != nil || st.Mode().Perm() != 0o600 {
+	// Only this account may read or write it. Windows says so in the file's
+	// access list, which ValidateFile reads, and not in the mode bits.
+	left, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer left.Close()
+	if err = protectedfs.ValidateFile(left); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := left.Stat(); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatal(st.Mode(), err)
 	}
 }
