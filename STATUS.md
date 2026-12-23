@@ -10,8 +10,7 @@ adds `--tenant-storage-percent`, so that one tenant cannot fill the storage
 all tenants share, and `storage-tenants`, which lists what each holds.
 
 [F1067](docs/qualification/evidence/F1067-windows-finished-uploads.json)
-lets a Windows server finish uploads (D234). Its proof on a Windows host is
-still owed.
+lets a Windows server finish uploads (D234). A Windows host confirmed it.
 
 [F1066](docs/qualification/evidence/F1066-windows-references.json)
 lets PostgreSQL store Windows paths for a mail password and a clamd socket

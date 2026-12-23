@@ -2,6 +2,8 @@ package protectedfs
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -136,7 +138,7 @@ func TestAFileThatWasClosedCanStillBeSealed(t *testing.T) {
 			t.Error(name, "other bytes", err)
 		}
 	}
-	if f, err := OpenSealableAt(root, "missing"); !os.IsNotExist(err) {
+	if f, err := OpenSealableAt(root, "missing"); !errors.Is(err, fs.ErrNotExist) {
 		if err == nil {
 			f.Close()
 		}

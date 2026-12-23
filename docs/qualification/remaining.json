@@ -3354,7 +3354,7 @@
         "F1042: stock curl on verified loopback HTTPS and real PostgreSQL proves full COPY, shallow COPY and MOVE whole-target collection overwrite. No-management 403 and stale-target 412 leave the old member intact; accepted 204 replaces without merge, preserves exact source/old custody semantics and recovers the original private receipt. The initial shallow assertion mistake is retained and repaired; ordinary and race journeys pass. Native Linux stock-client and complete C-WEBDAV/J02 qualification remain open.",
         "F1065 (D232): the Windows server can open its tally and incoming files a second time, and agents flush directories there; both passed on GitHub's Windows host at b93c8e3c. Open on Windows: unit tests that assume Unix paths, permission bits or systemd.",
         "F1066 (migration 199, D233): PostgreSQL stores Windows paths for a mail password and a clamd socket; no Windows server has used them yet.",
-        "F1067 (D234): a Windows server can finish an upload that arrived outside the storage lock; still has to pass on GitHub's Windows host.",
+        "F1067 (D234): a Windows server can finish an upload that arrived outside the storage lock; confirmed on GitHub's Windows host at a19013d8.",
         "GitHub's Linux run of b93c8e3c: 'Remote agent under stock systemd' and 'Independent stock FTPS producer' stop while they build their test images, the first at a Debian package install with fixed version numbers. No freightctl code runs there. Repair at FINISH (S003), for example by installing from a dated Debian snapshot."
       ],
       "current_item": {

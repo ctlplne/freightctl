@@ -18,6 +18,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
 func tallyStore(t *testing.T) (*Disk, string) {
@@ -485,7 +486,14 @@ func TestTheTallySurvivesDamage(t *testing.T) {
 	}
 	add("the file was removed")
 	// A restore puts another file at its place, with old numbers in it.
-	if err = os.WriteFile(file+"-restored", line, 0o600); err != nil {
+	restored, err := protectedfs.CreateAt(d.root(), UsageName+"-restored")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = restored.Write(line); err != nil {
+		t.Fatal(err)
+	}
+	if err = restored.Close(); err != nil {
 		t.Fatal(err)
 	}
 	// Through the root, since os.Rename cannot replace an open file on Windows.

@@ -12,7 +12,7 @@
   "focused_green": {
     "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15. No inference.",
     "confirmed_on_windows": "The run of b93c8e3c confirms F1065: the command package ends after 59 seconds instead of an hour, protectedfs with TestOnlySharedFilesTakeASecondWriter passes, and so do TestMoveSentKeepsEarlierFiles and TestAgentRestartStatusAndReleaseRecord.",
-    "owed_on_windows": "This change is compiled and vetted for windows/amd64 only. TestAFileThatWasClosedCanStillBeSealed covers the exact sequence on every system; the next GitHub run has to show it and the tally tests.",
+    "owed_on_windows": "GitHub's Windows run of a19013d8: TestTheTallyFollowsEveryChange, TestAReceiverIsAliveUntilItsFileIsNamedOrGone, TestARecountStopsNobodyAndNeverEndsLow and TestProcessesShareOneTally pass, so uploads finish there. TestAFileThatWasClosedCanStillBeSealed did what it should but asked for the missing file in a way that overlooks a wrapped error, and TestTheTallySurvivesDamage put a file without private permissions in place of the tally, which the server rightly refused. Both tests are corrected and wait for the next run.",
     "units": "protectedfs, custody, checks, architecture: pass on the Mac.",
     "custody": "Full integration suite: 124 pass; stock lftp 4.9.2 and the stock XLSX sources are missing here (three tests).",
     "security": "govulncheck 1.9.0 on this Mac: no vulnerability in called code or imported packages. GitHub's own macOS job was cancelled because no runner was free; its Linux and Windows jobs passed.",
@@ -28,8 +28,17 @@
       "windows_before": {
         "sha256": "f53cc174c95102ac287f4bdc391f91db2447b37dd1ad0eef79548da670965bae",
         "bytes": 23000
+      },
+      "windows_after": {
+        "sha256": "273b1299a39b1165113654e7dadf9123e487f4c6d297c0a516bd938958731c86",
+        "bytes": 22107
+      },
+      "corrected_tests": {
+        "sha256": "6d7855b9e01ec0cbd75f5f6cafe1451e3d41ae5426474621b385e38d68956a3d",
+        "bytes": 8279
       }
-    }
+    },
+    "browser": "TestProducerProcessingNativeBrowserSelectsOutputContractAndKeepsIngress passed in the run of a19013d8: one timeout, no fault found."
   },
-  "limits": "TestProducerProcessingNativeBrowserSelectsOutputContractAndKeepsIngress timed out once in that run and runs only on GitHub's Linux hosts; the next run decides whether it is more than that. Windows unit tests that assume Unix paths or permission bits stay deferred (S003)."
+  "limits": "Windows unit tests that assume Unix paths or permission bits stay deferred (S003)."
 }
