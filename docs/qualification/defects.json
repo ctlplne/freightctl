@@ -3760,6 +3760,36 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1067-windows-finished-uploads.json"
       ]
+    },
+    {
+      "id": "D235",
+      "severity": "Retention: with some 20,000 files in a partner, expired files were never deleted",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "d3dd13cf",
+      "journey": "TestTheSweepFindsWhatIsDueAmongManyFiles",
+      "title": "The search for expired files ran into PostgreSQL's time limit",
+      "first_failure": "ERROR: canceling statement due to statement timeout (SQLSTATE 57014)",
+      "cause": "Every old file was asked about in full, and the tables behind that question had no index by file.",
+      "resolution": "Migration 200 and a search in parts.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1070-retention-by-itself.json"
+      ]
+    },
+    {
+      "id": "D236",
+      "severity": "Retention: after a crash, a file could be recorded as being deleted while its bytes stayed",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "d3dd13cf",
+      "journey": "TestTheRetentionWorkerDeletesWhatIsDue",
+      "title": "A sweep did not finish interrupted deletions",
+      "first_failure": "The interrupted file is not among the sweep's results and its object remains.",
+      "cause": "The search left out every file whose deletion had begun.",
+      "resolution": "A sweep finishes those first.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1070-retention-by-itself.json"
+      ]
     }
   ]
 }

@@ -62,12 +62,36 @@ reappears on disk.
 
 ## Expiry sweep
 
-`retention-sweep` (`POST …/retention/sweep`) deletes up to 100 files whose
-`expire_after_seconds` has passed. Each file uses the key
-`<sweep key>:<file id>`, so a repeated sweep resumes instead of duplicating.
+`retention-sweep` (`POST …/retention/sweep`) first finishes deletions that
+were interrupted after they began, whoever began them, and then deletes files
+whose `expire_after_seconds` has passed: up to 100 in all. Each file uses the
+key `<sweep key>:<file id>`, so a repeated sweep does nothing twice.
 Held and in-use files are not candidates, so they never use up the limit. A
 file that becomes held or used between listing and deletion is skipped and
-listed with its reason, never forced.
+listed with its reason, never forced. So is one whose bytes would not go
+(`bytes_still_present`) or that has more than 4,200 copies
+(`too_many_copies`). When the disk refuses to delete a file, the sweep ends
+with that error, but only after it has deleted the others.
+
+The search reads the old files in the order they arrived, 10,000 at a time,
+and rules out those in a folder or already deleted by an index. So it gets
+through however many files a partner has.
+
+`retention-worker` does that by itself, like a cleaner who comes every night
+with the same instructions:
+
+```sh
+freightctl retention-worker --tenant TENANT --partner PARTNER --token-file .private/retention.token --storage /var/lib/freightctl/custody
+```
+
+It deletes everything that is due, however much that is, and looks again
+every hour (`--poll`, one minute to a day). `--once` makes one pass, for a
+scheduler you already have. Each pass that deleted or skipped something
+prints one line of JSON. The policy still decides: without
+`expire_after_seconds` it only finishes interrupted deletions. Its account
+needs root `admin` and `manage_paths`, so keep the credential on the server
+that holds the storage. Several workers may run side by side. When the
+account loses its rights, the worker stops with an error.
 
 ## Surfaces
 
@@ -79,7 +103,7 @@ listed with its reason, never forced.
 | Place hold | `POST …/files/{file}/legal-holds` | `legal-hold-place --file-id --case-reference` |
 | Release hold | `POST …/legal-holds/{hold}/release` | `legal-hold-release --hold-id` |
 | Delete bytes | `POST …/files/{file}/deletion` | `file-delete --file-id` |
-| Sweep expired | `POST …/retention/sweep` | `retention-sweep --retention-limit` |
+| Sweep expired | `POST …/retention/sweep` | `retention-sweep --retention-limit`, or `retention-worker` for every hour |
 
 Agents use the same calls as MCP tools (`retention_policy`,
 `set_retention_policy`, `file_retention`, `place_legal_hold`,

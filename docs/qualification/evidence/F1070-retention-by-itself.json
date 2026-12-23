@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "F1070",
+  "observed_at": "2026-12-23",
+  "base_candidate": "d3dd13cf",
+  "qualification_claim": false,
+  "scope": "The retention policy says when files expire, but nothing deleted them unless somebody called retention-sweep. Building a worker for it showed two defects of the sweep.",
+  "first_failures": [
+    "With 20,000 old files of one partner ExpiredFiles ends with 'canceling statement due to statement timeout' after ten seconds, each time, so no file ever expired. With 2,000 it took 0.3 seconds, which is why no test had shown it. The two-worker test met the same timeout once with 117 files on the busy machine.",
+    "A deletion that was interrupted between its two phases was never finished by a later sweep, although docs/retention.md said so: files whose deletion had begun were left out of the search.",
+    "Indexes alone did not help, and a first new query still read all of a partner's paths for each part."
+  ],
+  "contract": "Migration 200 indexes by file the six tables that say whether a file is in use. The search reads accepted files in the order they arrived, 10,000 in one question, looks each up in the paths, deletions and holds, and asks for the full check only about the rest. A sweep first finishes interrupted deletions, whoever began them, with at most half of its places. A file whose bytes the disk will not give up no longer keeps the others; its error comes at the end. retention-worker repeats the sweep until nothing is due, every hour by default, and ends when its account loses its rights.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15. No inference.",
+    "scale": "Finding the first hundred due files among 2,000, 20,000, 100,000 and 300,000: 0.04, 0.10, 0.65 and 0.18 seconds (second question each). Before: 0.3 seconds, then the time limit from 20,000 on.",
+    "tests": "TestTheSweepFindsWhatIsDueAmongManyFiles (30,000 files; the due ones are the first two, one in the middle and the last), TestTheRetentionWorkerDeletesWhatIsDue (two workers at once; each file deleted once on record), TestAFileThatWillNotGoKeepsNoOther, TestTheRetentionWorkerKeepsGoing, TestRetentionCLIHoldsDeletesAndReplays.",
+    "red": "Ten break checks, all noticed, one of them the missing index.",
+    "suites": "Full storage integration suite: 135 pass; stock lftp 4.9.2 and the stock XLSX sources are missing here. Retention, ledger and migration tests of store, API and command line; units; 51 contracts.",
+    "logs": {
+      "before": {
+        "sha256": "90983e12c53d922bcbc2cb80e154888f3af65ac9e6dcf00b3827596749bf1c21",
+        "bytes": 1091
+      },
+      "after": {
+        "sha256": "44e1288d501022ab230726ff46917d24f97334c58d5435da2fa783cfc5bce6e9",
+        "bytes": 869
+      },
+      "reds": {
+        "sha256": "9884d7d4d6f0d964cadea66ed16961fdc790f51bb52c287f12b400e2b8840524",
+        "bytes": 1385
+      },
+      "custody": {
+        "sha256": "8b03c717cbf5472f72a6b11f28fe50228ea1b743565d3f0b890739737c45afde",
+        "bytes": 24102
+      },
+      "journeys": {
+        "sha256": "77a7bb1a719d26824790e10f8ff187f02955841cad1197da7ca00ee565847bfa",
+        "bytes": 5290
+      },
+      "units": {
+        "sha256": "9549e5e88c3254475990111356a4f7f18661f633d574d6038d46f8ab8650f749",
+        "bytes": 93698
+      }
+    }
+  },
+  "limits": "All files share one age limit; files that failed their check cannot have a shorter one yet. When very many files are due at once, each hundred searches from the oldest file again. Building the indexes locks the six tables for the moment the upgrade takes. A million files were not measured."
+}

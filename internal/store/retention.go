@@ -45,6 +45,9 @@ func (e *InUseError) Is(target error) bool { return target == ErrFileInUse }
 const MaxRetentionSeconds = 315360000 // ten years
 const maxDeletionObjects = 4200
 
+// expiredPart is how many files the search for expired ones reads at once.
+const expiredPart = 10_000
+
 var retentionKey = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 var caseReference = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)
 
@@ -693,6 +696,37 @@ func (s *Store) CompleteFileDeletion(ctx context.Context, scope Scope, file stri
 	return d, t.Tx.Commit(ctx)
 }
 
+// InterruptedDeletion is one that began, so that the file is unavailable, but
+// whose bytes were not confirmed gone, for example because the server died.
+type InterruptedDeletion struct{ FileID, Reason string }
+
+// InterruptedDeletions lists them, the longest waiting first. One that
+// another program is just carrying out is among them; finishing it twice
+// does no harm.
+func (s *Store) InterruptedDeletions(ctx context.Context, scope Scope, limit int) ([]InterruptedDeletion, error) {
+	if limit < 1 || limit > 100 {
+		return nil, ErrRetentionInput
+	}
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.requireRoot("admin", "manage_paths"); err != nil {
+		return nil, err
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT d.file_id::text,d.reason FROM file_deletions d JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(d.tenant_id,d.partner_id,d.requested_event_id)
+		WHERE d.state='removing' ORDER BY e.happened_at,d.file_id LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[InterruptedDeletion])
+	if err != nil {
+		return nil, err
+	}
+	return list, t.Tx.Commit(ctx)
+}
+
 // ExpiredFiles lists, oldest first, files whose expire_after has passed and
 // that are not held, not in use and not already being deleted.
 func (s *Store) ExpiredFiles(ctx context.Context, scope Scope, limit int) ([]string, error) {
@@ -714,28 +748,43 @@ func (s *Store) ExpiredFiles(ctx context.Context, scope Scope, limit int) ([]str
 		}
 		return []string{}, err
 	}
-	rows, err := t.Tx.Query(ctx, `SELECT f.file_id::text FROM files f JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(f.tenant_id,f.partner_id,f.accepted_event_id)
-		WHERE e.happened_at+$1::bigint*interval '1 second'<=clock_timestamp()
-		AND NOT EXISTS(SELECT 1 FROM file_deletions d WHERE (d.tenant_id,d.partner_id,d.file_id)=(f.tenant_id,f.partner_id,f.file_id))
-		AND NOT EXISTS(SELECT 1 FROM legal_holds h WHERE (h.tenant_id,h.partner_id,h.file_id)=(f.tenant_id,f.partner_id,f.file_id) AND h.released_event_id IS NULL)
-		AND freightctl_file_in_use(f.tenant_id,f.partner_id,f.file_id) IS NULL
-		ORDER BY e.happened_at,f.file_id LIMIT $2`, *p.ExpireAfterSeconds, limit)
-	if err != nil {
+	var until time.Time
+	if err = t.Tx.QueryRow(ctx, `SELECT clock_timestamp()-$1::bigint*interval '1 second'`, *p.ExpireAfterSeconds).Scan(&until); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	// Most old files lie in a folder or are deleted, and there can be
+	// millions. So the files are read in the order they arrived, a part at a
+	// time, and each is looked up by itself (LIMIT 1 keeps PostgreSQL from
+	// reading all paths of the partner instead): no question to it grows
+	// with their number.
 	ids := []string{}
-	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
+	var after time.Time
+	event := "00000000-0000-0000-0000-000000000000"
+	for {
+		var read int
+		var found []string
+		if err = t.Tx.QueryRow(ctx, `WITH part AS MATERIALIZED (
+				SELECT e.happened_at,e.event_id,e.resource_id FROM events e
+				WHERE (e.tenant_id,e.partner_id)=($1,$2) AND e.kind='FileAccepted' AND e.happened_at<=$3 AND (e.happened_at,e.event_id)>($4,$5)
+				ORDER BY e.happened_at,e.event_id LIMIT $6),
+			idle AS MATERIALIZED (
+				SELECT part.happened_at,part.event_id,part.resource_id AS file_id FROM part
+				WHERE (SELECT true FROM namespace_entries n WHERE (n.tenant_id,n.partner_id,n.file_id)=($1,$2,part.resource_id) AND NOT n.deleted LIMIT 1) IS NULL
+				AND (SELECT true FROM file_deletions d WHERE (d.tenant_id,d.partner_id,d.file_id)=($1,$2,part.resource_id) LIMIT 1) IS NULL
+				AND (SELECT true FROM legal_holds h WHERE (h.tenant_id,h.partner_id,h.file_id)=($1,$2,part.resource_id) AND h.released_event_id IS NULL LIMIT 1) IS NULL
+				AND (SELECT true FROM files f WHERE (f.tenant_id,f.partner_id,f.file_id,f.accepted_event_id)=($1,$2,part.resource_id,part.event_id) LIMIT 1)),
+			due AS (
+				SELECT file_id FROM (SELECT * FROM idle ORDER BY happened_at,event_id OFFSET 0) i WHERE freightctl_file_in_use($1,$2,i.file_id) IS NULL LIMIT $7)
+			SELECT (SELECT count(*) FROM part),coalesce((SELECT max(happened_at) FROM part),$4),
+				coalesce((SELECT event_id FROM part ORDER BY happened_at DESC,event_id DESC LIMIT 1),$5)::text,
+				ARRAY(SELECT file_id::text FROM due)`,
+			t.Scope.Tenant, t.Scope.Partner, until, after, event, expiredPart, limit-len(ids)).Scan(&read, &after, &event, &found); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		if ids = append(ids, found...); len(ids) >= limit || read < expiredPart {
+			break
+		}
 	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	rows.Close()
 	return ids, t.Tx.Commit(ctx)
 }
 

@@ -114,4 +114,31 @@ func TestRetentionCLIHoldsDeletesAndReplays(t *testing.T) {
 	if _, err = command("retention-sweep", "-idempotency-key", "cli-sweep", "-retention-limit", "101"); !errors.Is(err, store.ErrRetentionInput) && !errors.Is(err, store.ErrLimit) {
 		t.Fatalf("unbounded sweep accepted: %v", err)
 	}
+
+	// The worker finishes a deletion that began before the server died, and
+	// says what it did in one line.
+	disk, err = custody.OpenExisting(storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.Disk = disk
+	late, _, err := service.Accept(ctx, scope, "cli-interrupted", int64(len(data)), secure.Digest(data), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk.Close()
+	if _, err = db.StartFileDeletion(ctx, scope, "cli-began", late.ID, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = command("retention-worker", "-once"); err != nil || bytes.Count(out, []byte("\n")) != 1 || json.Unmarshal(out, &sweep) != nil || len(sweep.Deleted) != 1 || sweep.Deleted[0] != late.ID {
+		t.Fatalf("worker: %v %s", err, out)
+	}
+	if _, err = os.Lstat(filepath.Join(storage, custody.Name(scope.Tenant, scope.Partner, late.ID))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the interrupted deletion left its bytes: %v", err)
+	}
+	for _, wrong := range []string{"1s", "48h"} {
+		if _, err = command("retention-worker", "-once", "-poll", wrong); !errors.Is(err, store.ErrRetentionInput) {
+			t.Fatalf("poll %s: %v", wrong, err)
+		}
+	}
 }

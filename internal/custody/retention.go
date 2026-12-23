@@ -3,6 +3,7 @@ package custody
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 
 	"github.com/ctlplne/freightctl/internal/store"
@@ -88,26 +89,42 @@ func (s *Service) DeleteFile(ctx context.Context, scope store.Scope, key, file, 
 	return r, nil
 }
 
-// SweepExpiredFiles deletes up to limit files whose policy expiry has
-// passed, each through DeleteFile with reason retention_expired. Held and
-// in-use files are not candidates; one that becomes held or used between
-// listing and deletion is skipped and reported, never forced.
+// SweepResult names the files whose bytes are gone now, and why others stay.
 type SweepResult struct {
 	Deleted []string          `json:"deleted"`
 	Skipped map[string]string `json:"skipped"`
 }
 
+// SweepExpiredFiles finishes deletions that were interrupted and then deletes
+// files whose policy expiry has passed, up to limit in all, each through
+// DeleteFile. Held and in-use files are not candidates; one that becomes held
+// or used between listing and deletion is skipped and reported, never forced.
+// One file that cannot go does not keep the others; its error comes at the
+// end.
 func (s *Service) SweepExpiredFiles(ctx context.Context, scope store.Scope, keyPrefix string, limit int) (*SweepResult, error) {
 	if len(keyPrefix) < 1 || len(keyPrefix) > 64 {
 		return nil, store.ErrRetentionInput
 	}
-	ids, err := s.DB.ExpiredFiles(ctx, scope, limit)
+	// Half of the places at most, so that some which cannot be finished
+	// leave room for the others.
+	due, err := s.DB.InterruptedDeletions(ctx, scope, max(1, limit/2))
 	if err != nil {
 		return nil, err
 	}
+	if room := limit - len(due); room > 0 {
+		ids, err := s.DB.ExpiredFiles(ctx, scope, room)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			due = append(due, store.InterruptedDeletion{FileID: id, Reason: "retention_expired"})
+		}
+	}
 	out := &SweepResult{Deleted: []string{}, Skipped: map[string]string{}}
-	for _, id := range ids {
-		if _, err = s.DeleteFile(ctx, scope, keyPrefix+":"+id, id, "retention_expired"); err != nil {
+	var failed error
+	for _, d := range due {
+		id := d.FileID
+		if _, err = s.DeleteFile(ctx, scope, keyPrefix+":"+id, id, d.Reason); err != nil {
 			var busy *store.InUseError
 			switch {
 			case errors.As(err, &busy):
@@ -116,14 +133,20 @@ func (s *Service) SweepExpiredFiles(ctx context.Context, scope store.Scope, keyP
 				out.Skipped[id] = "legal_hold"
 			case errors.Is(err, store.ErrRetentionPeriod):
 				out.Skipped[id] = "retention_period"
-			default:
+			case errors.Is(err, store.ErrLimit):
+				out.Skipped[id] = "too_many_copies"
+			case errors.Is(err, ErrDeletionIncomplete):
+				out.Skipped[id] = "bytes_still_present"
+			case ctx.Err() != nil, errors.Is(err, store.ErrUnauthorized), errors.Is(err, store.ErrForbidden), store.IsDatabaseUnreachable(err):
 				return out, err
+			default: // this file's own trouble, such as a damaged disk block
+				failed = errors.Join(failed, fmt.Errorf("file %s: %w", id, err))
 			}
 			continue
 		}
 		out.Deleted = append(out.Deleted, id)
 	}
-	return out, nil
+	return out, failed
 }
 
 // ReapplyResult reports one outcome per ledger entry: deleted, resumed (an

@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1070](docs/qualification/evidence/F1070-retention-by-itself.json)
+adds `retention-worker`, which deletes expired files by itself, and repairs
+the sweep: with 20,000 files nothing ever expired (D235), and interrupted
+deletions were never finished (D236).
+
 [F1069](docs/qualification/evidence/F1069-clients-behind-the-gateway.json)
 lets every server know the clients behind the gateway by their own addresses
 (`--proxy-from`), so that a few slow ones no longer shut out the rest.
