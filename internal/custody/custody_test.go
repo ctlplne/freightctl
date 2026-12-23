@@ -75,7 +75,7 @@ func TestRejectIncompleteAndEscape(t *testing.T) {
 	if err = d.Stage("../../escaped", strings.NewReader(""), 0, secure.Digest(nil), 1<<40); err == nil {
 		t.Fatal("escaped custody root")
 	}
-	if err = d.Capacity(11, 10); !errors.Is(err, ErrCapacity) {
+	if err = d.Capacity("", 11, 10); !errors.Is(err, ErrCapacity) {
 		t.Fatal("quota ignored", err)
 	}
 	outside := filepath.Join(t.TempDir(), "outside")

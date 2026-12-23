@@ -239,7 +239,7 @@ func payloadEntries(t *testing.T, path string) []os.DirEntry {
 		}
 		if entry.Name() == custody.UsageName {
 			st, err := entry.Info()
-			if err != nil || st.Size() != 256 || st.Mode().Perm() != 0600 {
+			if err != nil || st.Size() < 512 || st.Size()%256 != 0 || st.Mode().Perm() != 0600 {
 				t.Fatal("invalid storage tally", err)
 			}
 			continue

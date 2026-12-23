@@ -146,7 +146,7 @@ func (s *Service) MaterializeRecheck(ctx context.Context, t *store.Transaction, 
 		if reuse != nil && !sigExists {
 			additional += reuse.Size
 		}
-		if err = s.Disk.Capacity(additional, s.MaxStored); err != nil {
+		if err = s.Disk.Capacity(Name(t.Scope.Tenant, t.Scope.Partner, slot.FileID), additional, s.MaxStored); err != nil {
 			return nil, nil, err
 		}
 		file := &store.File{ID: slot.FileID, Size: source.Size, SHA256: source.SHA256}

@@ -186,7 +186,7 @@ func (in *incoming) publish(size int64, digest string) (err error) {
 			return fmt.Errorf("%w (%v)", ErrStorageStale, err)
 		}
 		if err == nil {
-			l.noted(size, 1)
+			l.noted(in.name, size, 1)
 		}
 		return err
 	}); err != nil {

@@ -63,6 +63,45 @@ func exact(t *testing.T, d *Disk, path, after string) {
 	if b, o := truth(t, path); bytes != b || objects != o {
 		t.Fatalf("after %s the tally says %d bytes in %d objects, the directory has %d in %d", after, bytes, objects, b, o)
 	}
+	list, err := d.Tenants()
+	if err != nil {
+		t.Fatal(after, err)
+	}
+	held := tenantTruth(t, path)
+	for _, u := range list {
+		if held[u.Tenant] != u {
+			t.Fatalf("after %s the tally says %+v, the directory has %+v", after, u, held[u.Tenant])
+		}
+		delete(held, u.Tenant)
+	}
+	if len(held) != 0 {
+		t.Fatalf("after %s the tally knows nothing of %v", after, held)
+	}
+}
+
+// tenantTruth adds the directory up for each tenant.
+func tenantTruth(t *testing.T, path string) map[string]TenantUse {
+	t.Helper()
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := map[string]TenantUse{}
+	for _, e := range entries {
+		tenant, _, found := strings.Cut(strings.TrimPrefix(e.Name(), "recv_"), "_")
+		if !found || strings.HasPrefix(e.Name(), ".") || strings.HasSuffix(e.Name(), "-synced") {
+			continue
+		}
+		st, err := e.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		held[tenant] = TenantUse{Tenant: tenant, Bytes: held[tenant].Bytes + st.Size(), Objects: held[tenant].Objects + 1}
+	}
+	return held
 }
 
 func sample(n int) (io.Reader, int64, string) {
@@ -202,14 +241,14 @@ func (r failingSource) Read([]byte) (int, error) { return 0, r.err }
 // quota nor a reservation looks at what the store holds.
 func TestAskingForRoomReadsNoDirectory(t *testing.T) {
 	d, path := tallyStore(t)
-	if err := d.Capacity(1, 100); err != nil {
+	if err := d.Capacity("", 1, 100); err != nil {
 		t.Fatal(err)
 	}
 	// Anything that adds the directory up refuses this entry.
 	if err := os.Mkdir(filepath.Join(path, "foreign"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Capacity(1, 100); err != nil {
+	if err := d.Capacity("", 1, 100); err != nil {
 		t.Fatal("asking for room read the whole store", err)
 	}
 	in, err := d.reserve(object(), 10, 100)
@@ -220,7 +259,7 @@ func TestAskingForRoomReadsNoDirectory(t *testing.T) {
 	if _, err = d.Recount(t.Context()); err == nil {
 		t.Fatal("a recount accepted something that is not a file")
 	}
-	if err = d.Capacity(1, 100); err != nil {
+	if err = d.Capacity("", 1, 100); err != nil {
 		t.Fatal("a failed recount spoiled the tally", err)
 	}
 }
@@ -230,14 +269,14 @@ func TestTheStoreRefusesWhatDoesNotFit(t *testing.T) {
 	d.objects = 3
 	for i := range 3 {
 		body, size, sum := sample(100)
-		if err := d.Capacity(size, 1000); err != nil {
+		if err := d.Capacity("", size, 1000); err != nil {
 			t.Fatal(i, err)
 		}
 		if err := d.Stage(object(), body, size, sum, 1<<40); err != nil {
 			t.Fatal(i, err)
 		}
 	}
-	if err := d.Capacity(0, 1000); !errors.Is(err, ErrCapacity) {
+	if err := d.Capacity("", 0, 1000); !errors.Is(err, ErrCapacity) {
 		t.Fatal("a fourth object found room among three", err)
 	}
 	if _, err := d.reserve(object(), 1, 1000); !errors.Is(err, ErrCapacity) {
@@ -247,16 +286,16 @@ func TestTheStoreRefusesWhatDoesNotFit(t *testing.T) {
 	if d.ObjectLimit() != DefaultObjectLimit {
 		t.Fatal(d.ObjectLimit())
 	}
-	if err := d.Capacity(700, 1000); err != nil {
+	if err := d.Capacity("", 700, 1000); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Capacity(701, 1000); !errors.Is(err, ErrCapacity) {
+	if err := d.Capacity("", 701, 1000); !errors.Is(err, ErrCapacity) {
 		t.Fatal("one byte too many found room", err)
 	}
 	if _, err := d.reserve(object(), 701, 1000); !errors.Is(err, ErrCapacity) {
 		t.Fatal(err)
 	}
-	if err := d.Capacity(0, 299); !errors.Is(err, ErrCapacity) {
+	if err := d.Capacity("", 0, 299); !errors.Is(err, ErrCapacity) {
 		t.Fatal("a store over a lowered quota accepts more", err)
 	}
 	exact(t, d, path, "refusals")
@@ -287,7 +326,7 @@ func TestARefusalCountsAgainFirst(t *testing.T) {
 	exact(t, d, path, "a second look")
 	in.discard()
 	set(t, d, func(l *tally) { l.bytes = 1 << 40 }) // counted a moment ago
-	if err = d.Capacity(10, 1000); !errors.Is(err, ErrCapacity) {
+	if err = d.Capacity("", 10, 1000); !errors.Is(err, ErrCapacity) {
 		t.Fatal("every refusal reads the whole store", err)
 	}
 }
@@ -428,9 +467,10 @@ func TestTheTallySurvivesDamage(t *testing.T) {
 	add("the first object")
 	file := filepath.Join(path, UsageName)
 	line, err := os.ReadFile(file)
-	if err != nil || len(line) != tallyLine {
+	if err != nil || len(line) != tenantRows+3*tallyLine {
 		t.Fatal(len(line), err)
 	}
+	line = line[:tallyLine] // as a program from before the tenants' lines leaves it
 	for name, damage := range map[string][]byte{
 		"an empty file": {}, "zeros": make([]byte, tallyLine), "half a line": line[:100],
 		"another number": []byte(strings.Replace(string(line), "bytes ", "bytes 9", 1)[:tallyLine-1] + "\n"),
@@ -559,6 +599,19 @@ func TestARecountStopsNobodyAndNeverEndsLow(t *testing.T) {
 		if b, o := truth(t, path); bytes < b || objects < o {
 			t.Fatalf("round %d ended low: %d bytes in %d objects, really %d in %d", round, bytes, objects, b, o)
 		}
+		list, err := other.Tenants()
+		if err != nil {
+			t.Fatal(err)
+		}
+		low := tenantTruth(t, path)
+		for _, u := range list {
+			if held := low[u.Tenant]; u.Bytes >= held.Bytes && u.Objects >= held.Objects {
+				delete(low, u.Tenant)
+			}
+		}
+		if len(low) != 0 {
+			t.Fatalf("round %d ended low for %d tenants", round, len(low))
+		}
 		if _, err = other.Recount(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -607,7 +660,7 @@ func TestStorageWithoutFileLocksCountsEveryTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	exact(t, d, path, "a file from elsewhere") // it really counts each time
-	if err := d.Capacity(851, 1000); !errors.Is(err, ErrCapacity) {
+	if err := d.Capacity("", 851, 1000); !errors.Is(err, ErrCapacity) {
 		t.Fatal(err)
 	}
 	if _, err := d.Recount(t.Context()); err != nil {
@@ -617,7 +670,7 @@ func TestStorageWithoutFileLocksCountsEveryTime(t *testing.T) {
 		t.Fatal("a tally was kept without locks", len(line), err)
 	}
 	d.tally.hold = func(*os.File) error { return refused }
-	if err := d.Capacity(1, 1000); !errors.Is(err, refused) {
+	if err := d.Capacity("", 1, 1000); !errors.Is(err, refused) {
 		t.Fatal("trouble with the storage was taken for missing locks", err)
 	}
 }

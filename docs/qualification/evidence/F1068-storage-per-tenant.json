@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "F1068",
+  "observed_at": "2026-12-23",
+  "base_candidate": "a19013d8",
+  "qualification_claim": false,
+  "scope": "GOAL.md asks for per-tenant disk quotas. All tenants of a server share one storage, and one of them could fill it, after which every other tenant was refused.",
+  "first_failures": [
+    "The first full storage suite failed in 14 tests: a shared test helper expected the tally file to be exactly 256 bytes long.",
+    "Of the first fifteen break checks four went unnoticed. Two showed code that did nothing and is gone, one lacked a test, and one breaks a number that the running recount replaces anyway. A renamed file was at first noticed only by chance and has its own test now."
+  ],
+  "contract": "--tenant-storage-percent (1 to 100, default 100) is the most of --max-stored-bytes and of --max-stored-objects one tenant may hold. The tally file has one line per tenant after its first line, each with its own checksum, changed under the same lock. Everything stored for the tenant counts: files, pieces, generated copies and room reserved for arriving files. A tenant at its limit gets 507 tenant_storage_quota_reached over HTTPS and the ordinary full-quota answer over other protocols; others go on. The background recount completes the lines after an upgrade or damage without stopping anybody. freightctl storage-tenants lists what each tenant holds; /metrics gives the largest tenant's figures without naming it, and an alert warns at 80 percent.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; promtool. No inference.",
+    "journey": "TestOneTenantCannotFillTheStorage: three tenants send files over HTTPS to a storage of 4 MiB with half per tenant. The first stops at 2 MiB, the second gets all its files in, the third is told that the storage is full; the operator's command names who holds what, also right after an upgrade.",
+    "every_change": "All earlier tally tests (damage, crashes, several processes, recounts under load) now compare each tenant's line with the directory.",
+    "red": "Fourteen break checks on the final code, all noticed.",
+    "cost": "Reserving and giving back room with 1, 1,000 and 10,000 tenants in the tally: 10.7, 9.0 and 9.5 ms on the loaded machine (6.5, 6.9 and 7.6 ms in an earlier run). Making the file takes most of it.",
+    "suites": "Full storage integration suite: 130 pass; stock lftp 4.9.2 and the stock XLSX sources are missing here. Unit suites, OFTP2, PeSIT, recheck and projection journeys, 459 web tests, 51 contracts, promtool's rule tests.",
+    "logs": {
+      "units": {
+        "sha256": "411c952fde2e6e164761f0aade6f743806df4fb0c377d3a03e462f64e95d5c4f",
+        "bytes": 94032
+      },
+      "custody": {
+        "sha256": "ef9e7a09b65153671043b34da6b962b722f25918e12e00ae7115e596169a829b",
+        "bytes": 23538
+      },
+      "journeys": {
+        "sha256": "8afdcb0721771913aea714e0d3bdb610f562be9f5c09e228f1afe04da3b8aba8",
+        "bytes": 27558
+      },
+      "reds": {
+        "sha256": "efdb092be6e44ecec98a33fc246b9d1e6eef54bfc1507100dc996aa531d81819",
+        "bytes": 2348
+      },
+      "bench": {
+        "sha256": "d19c495249a00eb117d16e2aacd8d6e2c7fc3ff66df32c3188d41e6826c6c74a",
+        "bytes": 170
+      }
+    }
+  },
+  "limits": "One percentage for all tenants; a tenant cannot have its own yet, and partners of one tenant share its part. Every program that stores files needs the same setting. A program from before this version, still running beside a new one, leaves the tenant lines behind until the next recount. After a crash a tenant at its limit may be refused for up to ten minutes for room it no longer uses. Not run on Linux, Windows or NFS yet."
+}

@@ -120,7 +120,7 @@ func stageProjection(ctx context.Context, disk *custody.Disk, scope store.Scope,
 			continue
 		}
 		if state == "sealed" {
-			if err = disk.Capacity(0, maxStored); err != nil {
+			if err = disk.Capacity(name, 0, maxStored); err != nil {
 				return nil, report, err
 			}
 			if !computed {

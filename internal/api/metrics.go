@@ -11,6 +11,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/custody"
 	telemetry "github.com/ctlplne/freightctl/internal/metrics"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 )
@@ -191,6 +192,22 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 				telemetry.Gauge{Name: "freightctl_custody_quota_bytes", Help: "Custody byte quota (--max-stored-bytes); new bytes are refused at it.", Value: float64(s.Service.MaxStored)},
 				telemetry.Gauge{Name: "freightctl_custody_objects", Help: "Objects in the custody root.", Value: float64(objects)},
 				telemetry.Gauge{Name: "freightctl_custody_object_limit", Help: "Custody object ceiling (--max-stored-objects); new bytes are refused at it.", Value: float64(s.Service.Disk.ObjectLimit())},
+			)
+		}
+		// How near the largest tenant is to what one tenant may hold. Which
+		// tenant that is stays with whoever may read the storage (freightctl
+		// storage-tenants). Omitted until the tenants have been counted.
+		if tenants, err := s.Service.Disk.Tenants(); err == nil {
+			var most custody.TenantUse
+			for _, u := range tenants {
+				most.Bytes, most.Objects = max(most.Bytes, u.Bytes), max(most.Objects, u.Objects)
+			}
+			bytes, objects := s.Service.Disk.TenantLimit(s.Service.MaxStored)
+			gauges = append(gauges,
+				telemetry.Gauge{Name: "freightctl_custody_largest_tenant_bytes", Help: "The most bytes any one tenant holds in the custody root.", Value: float64(most.Bytes)},
+				telemetry.Gauge{Name: "freightctl_custody_tenant_limit_bytes", Help: "How many bytes one tenant may hold (--tenant-storage-percent of the byte quota).", Value: float64(bytes)},
+				telemetry.Gauge{Name: "freightctl_custody_largest_tenant_objects", Help: "The most objects any one tenant holds in the custody root.", Value: float64(most.Objects)},
+				telemetry.Gauge{Name: "freightctl_custody_tenant_limit_objects", Help: "How many objects one tenant may hold (--tenant-storage-percent of the object ceiling).", Value: float64(objects)},
 			)
 		}
 		// The filesystem under the custody root, as the operating system

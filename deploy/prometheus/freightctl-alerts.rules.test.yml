@@ -241,6 +241,182 @@
           "exp_alerts": []
         }
       ]
+    },
+    {
+      "name": "a tenant near its part of the bytes warns after ten minutes",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_custody_largest_tenant_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "85x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "100x30"
+        },
+        {
+          "series": "freightctl_custody_largest_tenant_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "1x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "500x30"
+        },
+        {
+          "series": "freightctl_custody_quota_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "200x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "9m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:8443",
+                "job": "freightctl",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "A tenant holds over 80% of the storage one tenant may take",
+                "description": "At its limit that tenant's new files are refused with 507 tenant_storage_quota_reached; the others go on. freightctl storage-tenants on the server names it. Remove its expired files under retention policy or raise --tenant-storage-percent."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "so does one near its part of the files",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_custody_largest_tenant_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "1x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "100x30"
+        },
+        {
+          "series": "freightctl_custody_largest_tenant_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "450x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "500x30"
+        },
+        {
+          "series": "freightctl_custody_quota_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "200x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "9m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "instance": "files-1:8443",
+                "job": "freightctl",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "A tenant holds over 80% of the storage one tenant may take",
+                "description": "At its limit that tenant's new files are refused with 507 tenant_storage_quota_reached; the others go on. freightctl storage-tenants on the server names it. Remove its expired files under retention policy or raise --tenant-storage-percent."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a tenant at half of its part raises nothing",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_custody_largest_tenant_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "50x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "100x30"
+        },
+        {
+          "series": "freightctl_custody_largest_tenant_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "250x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "500x30"
+        },
+        {
+          "series": "freightctl_custody_quota_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "200x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "9m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "where no tenant has a limit of its own, the storage's own alerts are enough",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "freightctl_custody_largest_tenant_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "95x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "100x30"
+        },
+        {
+          "series": "freightctl_custody_largest_tenant_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "450x30"
+        },
+        {
+          "series": "freightctl_custody_tenant_limit_objects{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "500x30"
+        },
+        {
+          "series": "freightctl_custody_quota_bytes{instance=\"files-1:8443\",job=\"freightctl\"}",
+          "values": "100x30"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "9m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlTenantStorageNearLimit",
+          "exp_alerts": []
+        }
+      ]
     }
   ]
 }

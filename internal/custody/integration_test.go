@@ -282,7 +282,7 @@ func TestFailedAcceptanceRollsBackAndCountsOrphans(t *testing.T) {
 	if count(t, f, "files") != 0 || count(t, f, "idempotency") != 0 || count(t, f, "events") != 1 {
 		t.Fatal("rollback left a partial journal/index/key")
 	}
-	if err = f.service.Disk.Capacity(1, int64(len(data))); !errors.Is(err, custody.ErrCapacity) {
+	if err = f.service.Disk.Capacity("", 1, int64(len(data))); !errors.Is(err, custody.ErrCapacity) {
 		t.Fatal("orphan omitted from quota", err)
 	}
 	if _, stream, err := f.service.Download(f.ctx, f.a, file.ID); !errors.Is(err, store.ErrNotFound) {

@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"hash/crc32"
 	"io"
 	"io/fs"
 	"math"
 	"math/rand/v2"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +23,8 @@ import (
 // 10,000 objects on the whole server kept that bearable.
 //
 // So the store keeps a tally, like the counter at a car park's gate: one
-// line in a small private file beside the objects. Whoever makes, resizes,
+// line in a small private file beside the objects, and one for each tenant
+// (tally_tenants.go). Whoever makes, resizes,
 // renames or removes a file there does it together with its line in the
 // tally, under a file lock that every freightctl process takes for just
 // that moment. Asking whether something fits costs the same for ten objects
@@ -124,18 +125,14 @@ func (t *tally) encode() []byte {
 	}
 	line := fmt.Sprintf("freightctl-usage-v1 bytes %d objects %d counted %d recount %s began %d added %d %d",
 		t.bytes, t.objects, unixMilli(t.counted), pass, unixMilli(t.began), t.passBytes, t.passObjects)
-	line += fmt.Sprintf(" check %08x", crc32.ChecksumIEEE([]byte(line)))
-	return []byte(line + strings.Repeat(" ", tallyLine-1-len(line)) + "\n")
+	return sealLine(line)
 }
 
 // decodeTally reads the line back, or says it is not one: new, cut short,
 // or left behind by a machine that lost power while it was written.
 func decodeTally(b []byte) (*tally, bool) {
-	if len(b) != tallyLine || b[tallyLine-1] != '\n' {
-		return nil, false
-	}
-	line, sum, found := strings.Cut(strings.TrimRight(string(b), " \n"), " check ")
-	if !found || sum != fmt.Sprintf("%08x", crc32.ChecksumIEEE([]byte(line))) {
+	line, ok := openLine(b)
+	if !ok {
 		return nil, false
 	}
 	t := &tally{}
@@ -166,6 +163,8 @@ type tallyHandle struct {
 	file *os.File
 	root *os.Root
 	hold func(*os.File) error // holdFile, except in a test
+	// Where this process saw each tenant's line.
+	tenants tenantIndex
 }
 
 func (h *tallyHandle) close() {
@@ -177,7 +176,7 @@ func (h *tallyHandle) close() {
 func (h *tallyHandle) drop() {
 	if h.file != nil {
 		_ = h.file.Close()
-		h.file, h.root = nil, nil
+		h.file, h.root, h.tenants = nil, nil, tenantIndex{}
 	}
 }
 
@@ -257,25 +256,25 @@ type ledger struct {
 	saved tally
 	file  *os.File // nil where the storage has no file locks
 	limit int64
+	// The tenants' lines: which part one may hold, whether a recount has
+	// added them up, and those this change has looked at.
+	percent  int64
+	known    bool
+	damaged  bool
+	failed   error
+	index    *tenantIndex
+	used     map[string]*tenantUse
+	savedUse map[string]tenantUse
 }
 
 func (l *ledger) save() error {
-	if l.file == nil || l.tally == l.saved {
-		return nil
+	if l.file != nil && l.tally != l.saved {
+		if _, err := l.file.WriteAt(l.encode(), 0); err != nil {
+			return err
+		}
+		l.saved = l.tally
 	}
-	if _, err := l.file.WriteAt(l.encode(), 0); err != nil {
-		return err
-	}
-	l.saved = l.tally
-	return nil
-}
-
-// room says whether bytes more in objects more files fit.
-func (l *ledger) room(bytes, objects, maximum int64) error {
-	if bytes > maximum-l.bytes || l.objects+max(objects, 1) > l.limit {
-		return ErrCapacity
-	}
-	return nil
+	return l.saveTenants()
 }
 
 // Tallied says whether this storage has file locks, and so a tally that lets
@@ -299,15 +298,18 @@ func (d *Disk) tallied(fresh bool, change func(l *ledger) error) error {
 	root := d.root()
 	file, err := d.tally.lock(root)
 	if errors.Is(err, errNoTally) {
-		l := &ledger{limit: min(d.objectLimit(), unlockedObjectLimit)}
+		l := &ledger{limit: min(d.objectLimit(), unlockedObjectLimit), percent: d.tenantPercent()}
 		if fresh {
 			// The caller holds the database's custody lock, so no receiver
 			// is just starting.
-			if l.bytes, l.objects, err = d.addUp(context.Background(), func(st fs.FileInfo) bool {
+			seen, err := d.addUp(context.Background(), func(st fs.FileInfo) bool {
 				return d.abandoned(st, time.Now()) && d.root().Remove(st.Name()) == nil
-			}); err != nil {
+			})
+			if err != nil {
 				return err
 			}
+			l.bytes, l.objects = seen.bytes, seen.objects
+			l.known, l.used, l.savedUse = true, seen.tenants, map[string]tenantUse{}
 		}
 		return change(l)
 	}
@@ -319,21 +321,28 @@ func (d *Disk) tallied(fresh bool, change func(l *ledger) error) error {
 			d.tally.drop()
 		}
 	}()
-	line := make([]byte, tallyLine)
+	line := make([]byte, tenantRows)
 	n, err := file.ReadAt(line, 0)
 	if err != nil && err != io.EOF {
 		return err
 	}
-	l := &ledger{file: file, limit: d.objectLimit()}
-	if t, ok := decodeTally(line[:n]); ok {
+	l := &ledger{file: file, limit: d.objectLimit(), percent: d.tenantPercent()}
+	if t, ok := decodeTally(line[:min(n, tallyLine)]); ok {
 		l.tally, l.saved = *t, *t
+		if err = l.loadTenants(&d.tally, line[min(n, tallyLine):n]); err != nil {
+			return err
+		}
 	} else {
 		// A new store, one from before the tally, or a line that did not
 		// survive. Nothing changes while the lock is held, so this is exact.
-		if l.bytes, l.objects, err = d.addUp(context.Background(), nil); err != nil {
+		seen, err := d.addUp(context.Background(), nil)
+		if err != nil {
 			return err
 		}
-		l.counted = time.Now()
+		if err = l.newTenants(&d.tally, seen.tenants, true); err != nil {
+			return err
+		}
+		l.bytes, l.objects, l.counted = seen.bytes, seen.objects, time.Now()
 		if err = l.save(); err != nil {
 			return err
 		}
@@ -352,17 +361,24 @@ func (d *Disk) objectLimit() int64 {
 	return objectLimit
 }
 
+// tallySum is what a full reading of the directory finds.
+type tallySum struct {
+	bytes, objects int64
+	tenants        map[string]*tenantUse
+}
+
 // addUp reads the whole directory. An abandoned incoming file is handed to
 // clear, if there is one, and not counted when that removed it.
-func (d *Disk) addUp(ctx context.Context, clear func(fs.FileInfo) bool) (bytes, objects int64, err error) {
+func (d *Disk) addUp(ctx context.Context, clear func(fs.FileInfo) bool) (seen *tallySum, err error) {
 	f, err := d.root().Open(".")
 	if err != nil {
-		return 0, 0, err
+		return nil, err
 	}
 	defer f.Close()
+	seen = &tallySum{tenants: map[string]*tenantUse{}}
 	for {
 		if err = ctx.Err(); err != nil {
-			return 0, 0, err
+			return nil, err
 		}
 		entries, readErr := f.ReadDir(256)
 		for _, e := range entries {
@@ -374,21 +390,29 @@ func (d *Disk) addUp(ctx context.Context, clear func(fs.FileInfo) bool) (bytes, 
 				continue // it went while this looked
 			}
 			if err != nil {
-				return 0, 0, err
+				return nil, err
 			}
 			if !st.Mode().IsRegular() {
-				return 0, 0, errors.New("unexpected non-file in custody root")
+				return nil, errors.New("unexpected non-file in custody root")
 			}
 			if clear != nil && strings.HasPrefix(st.Name(), incomingPrefix) && clear(st) {
 				continue
 			}
-			bytes, objects = bytes+st.Size(), objects+1
+			seen.bytes, seen.objects = seen.bytes+st.Size(), seen.objects+1
+			if tenant := tenantOf(st.Name()); tenant != "" {
+				u := seen.tenants[tenant]
+				if u == nil {
+					u = &tenantUse{}
+					seen.tenants[tenant] = u
+				}
+				u.bytes, u.objects = u.bytes+st.Size(), u.objects+1
+			}
 		}
 		if readErr == io.EOF {
-			return bytes, objects, nil
+			return seen, nil
 		}
 		if readErr != nil {
-			return 0, 0, readErr
+			return nil, readErr
 		}
 	}
 }
@@ -398,7 +422,7 @@ var ErrRecounting = errors.New("the custody store is being recounted already")
 
 // Recount adds the store up again while everybody else goes on, removes what
 // dead receivers left, and says how many incoming files are still too fresh
-// to judge.
+// to judge, or that it has to look again for another reason.
 func (d *Disk) Recount(ctx context.Context) (undecided int, err error) {
 	defer d.heal(&err)
 	pass, now, busy := secure.NewID(), time.Now(), false
@@ -419,7 +443,7 @@ func (d *Disk) Recount(ctx context.Context) (undecided int, err error) {
 	if busy {
 		return 0, ErrRecounting
 	}
-	bytes, objects, err := d.addUp(ctx, func(st fs.FileInfo) bool {
+	seen, err := d.addUp(ctx, func(st fs.FileInfo) bool {
 		if gone := d.clearAbandoned(st); gone {
 			return true
 		}
@@ -433,7 +457,14 @@ func (d *Disk) Recount(ctx context.Context) (undecided int, err error) {
 			return nil // it took so long that another process began anew
 		}
 		if err == nil {
-			l.bytes, l.objects, l.counted = bytes+l.passBytes, objects+l.passObjects, time.Now()
+			complete, failed := l.settleTenants(&d.tally, seen.tenants, pass)
+			if failed != nil {
+				return failed
+			}
+			if !complete {
+				undecided++ // a damaged line: soon again
+			}
+			l.bytes, l.objects, l.counted = seen.bytes+l.passBytes, seen.objects+l.passObjects, time.Now()
 		}
 		l.pass, l.began, l.passBytes, l.passObjects = "", time.Time{}, 0, 0
 		return nil
@@ -481,7 +512,11 @@ func (d *Disk) roomFor(change func(l *ledger) error) error {
 		return change(l)
 	}
 	err := d.tallied(true, seen)
-	if !errors.Is(err, ErrCapacity) || time.Since(counted) < time.Minute {
+	patience := time.Minute
+	if errors.Is(err, ErrTenantCapacity) {
+		patience = recountOften // a tenant that is full must not keep the store busy
+	}
+	if !errors.Is(err, ErrCapacity) || time.Since(counted) < patience {
 		return err
 	}
 	if _, failed := d.Recount(context.Background()); failed != nil {
@@ -490,14 +525,14 @@ func (d *Disk) roomFor(change func(l *ledger) error) error {
 	return d.tallied(true, seen)
 }
 
-// Capacity says whether incoming more bytes fit, without taking them.
-// Retained orphans count as well.
-func (d *Disk) Capacity(incoming, maximum int64) (err error) {
+// Capacity says whether incoming more bytes fit under the name of an object,
+// without taking them. Retained orphans count as well.
+func (d *Disk) Capacity(name string, incoming, maximum int64) (err error) {
 	defer d.heal(&err)
 	if err = d.CheckIdentity(); err != nil {
 		return err
 	}
-	return d.roomFor(func(l *ledger) error { return l.room(incoming, 0, maximum) })
+	return d.roomFor(func(l *ledger) error { return l.room(name, incoming, 0, maximum) })
 }
 
 // Usage reports stored bytes and objects as the quota sees them, room that
@@ -522,10 +557,10 @@ func (d *Disk) ObjectLimit() int64 { return d.objectLimit() }
 // at it; if that fails, the file goes again.
 func (d *Disk) create(name string, size, maximum int64, then func(*os.File) error) (f *os.File, err error) {
 	err = d.roomFor(func(l *ledger) error {
-		if err := l.room(size, 1, maximum); err != nil {
+		if err := l.room(name, size, 1, maximum); err != nil {
 			return err
 		}
-		l.add(size, 1)
+		l.add(name, size, 1)
 		if err := l.save(); err != nil {
 			return err
 		}
@@ -535,7 +570,7 @@ func (d *Disk) create(name string, size, maximum int64, then func(*os.File) erro
 		}
 		made, err := create(d.root(), name)
 		if err != nil {
-			l.subtract(size, 1)
+			l.subtract(name, size, 1)
 			return err
 		}
 		if size > 0 {
@@ -547,7 +582,7 @@ func (d *Disk) create(name string, size, maximum int64, then func(*os.File) erro
 		if err != nil {
 			_ = made.Close()
 			if d.root().Remove(name) == nil {
-				l.subtract(size, 1)
+				l.subtract(name, size, 1)
 			}
 			return err
 		}
@@ -563,6 +598,7 @@ const unlimited = math.MaxInt64
 
 // resize gives an open file of the store another length.
 func (d *Disk) resize(f *os.File, size, maximum int64) error {
+	name := filepath.Base(f.Name())
 	change := func(l *ledger) error {
 		st, err := f.Stat()
 		if err != nil {
@@ -570,19 +606,19 @@ func (d *Disk) resize(f *os.File, size, maximum int64) error {
 		}
 		more := size - st.Size()
 		if more > 0 {
-			if more > maximum-l.bytes {
-				return ErrCapacity
+			if err = l.space(name, more, maximum); err != nil {
+				return err
 			}
-			l.add(more, 0)
+			l.add(name, more, 0)
 			if err = l.save(); err != nil {
 				return err
 			}
 		}
 		if err = f.Truncate(size); err != nil {
-			l.subtract(max(0, more), 0)
+			l.subtract(name, max(0, more), 0)
 			return err
 		}
-		l.subtract(max(0, -more), 0)
+		l.subtract(name, max(0, -more), 0)
 		return nil
 	}
 	if maximum == unlimited {
@@ -593,15 +629,16 @@ func (d *Disk) resize(f *os.File, size, maximum int64) error {
 
 // grew counts what was appended to f since it had *counted bytes.
 func (d *Disk) grew(f *os.File, counted *int64) error {
+	name := filepath.Base(f.Name())
 	return d.tallied(false, func(l *ledger) error {
 		st, err := f.Stat()
 		if err != nil {
 			return err
 		}
 		if more := st.Size() - *counted; more >= 0 {
-			l.add(more, 0)
+			l.add(name, more, 0)
 		} else {
-			l.subtract(-more, 0)
+			l.subtract(name, -more, 0)
 		}
 		*counted = st.Size()
 		return nil
@@ -632,7 +669,7 @@ func (d *Disk) unlinkAfter(first func(), names ...string) error {
 				continue
 			}
 			if !uncounted(name) {
-				l.subtract(st.Size(), 1)
+				l.subtract(name, st.Size(), 1)
 			}
 		}
 		return failed
@@ -652,7 +689,7 @@ func (d *Disk) clearAbandoned(st fs.FileInfo) (gone bool) {
 			return nil
 		}
 		if d.root().Remove(st.Name()) == nil {
-			l.subtract(now.Size(), 1)
+			l.subtract(st.Name(), now.Size(), 1)
 			gone = true
 		}
 		return nil

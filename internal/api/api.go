@@ -766,6 +766,8 @@ func errorStatus(err error) (int, string) {
 		return 400, "invalid_upload_contract"
 	case errors.Is(err, custody.ErrIntegrity):
 		return 422, "integrity_mismatch"
+	case errors.Is(err, custody.ErrTenantCapacity):
+		return 507, "tenant_storage_quota_reached"
 	case errors.Is(err, custody.ErrCapacity):
 		return 507, "storage_quota_reached"
 	case errors.Is(err, custody.ErrStorageFull):

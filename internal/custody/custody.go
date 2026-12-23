@@ -29,6 +29,7 @@ type Disk struct {
 	tally    tallyHandle
 	locks    atomic.Bool
 	objects  int64 // this store's own object ceiling; zero for the process's
+	percent  int64 // and how much of it one tenant may hold; likewise
 }
 
 // root is the current handle on the storage directory. It changes only when

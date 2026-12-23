@@ -169,7 +169,8 @@
         "docs/qualification/evidence/F1056-files-stored-side-by-side.json",
         "docs/qualification/evidence/F1058-fewer-trips-per-transaction.json",
         "docs/qualification/evidence/F1063-large-folder-trees.json",
-        "docs/qualification/evidence/F1064-storage-that-was-moved.json"
+        "docs/qualification/evidence/F1064-storage-that-was-moved.json",
+        "docs/qualification/evidence/F1068-storage-per-tenant.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -295,7 +296,7 @@
         "F1063 (migration 198): a partner's folder tree keeps its size, so an upload beside a million entries costs what one into an empty tree costs; the default ceiling is a million. Open: files of one partner are published one after another.",
         "F1064: a storage directory that is moved or replaced under a running server is noticed before the next file is stored, by /readyz and by the shipped alert.",
         "F1048: unfinished upload tickets expire (7 days by default) and are refused with 410; pieces of an expired ticket whose account never returns stay until it next uploads.",
-        "F1049: uploads reserve their room first and receive their bytes with no lock held, so a slow sender holds up nobody. Still open: fair shares of the storage quota between tenants."
+        "F1049: uploads reserve their room first and receive their bytes with no lock held, so a slow sender holds up nobody. F1068: --tenant-storage-percent keeps one tenant from filling the storage. Still open: a different limit for a single tenant, and limits per partner."
       ],
       "current_item": {
         "id": "F425",
@@ -3353,7 +3354,8 @@
         "F1042: stock curl on verified loopback HTTPS and real PostgreSQL proves full COPY, shallow COPY and MOVE whole-target collection overwrite. No-management 403 and stale-target 412 leave the old member intact; accepted 204 replaces without merge, preserves exact source/old custody semantics and recovers the original private receipt. The initial shallow assertion mistake is retained and repaired; ordinary and race journeys pass. Native Linux stock-client and complete C-WEBDAV/J02 qualification remain open.",
         "F1065 (D232): the Windows server can open its tally and incoming files a second time, and agents flush directories there; both passed on GitHub's Windows host at b93c8e3c. Open on Windows: unit tests that assume Unix paths, permission bits or systemd.",
         "F1066 (migration 199, D233): PostgreSQL stores Windows paths for a mail password and a clamd socket; no Windows server has used them yet.",
-        "F1067 (D234): a Windows server can finish an upload that arrived outside the storage lock; still has to pass on GitHub's Windows host."
+        "F1067 (D234): a Windows server can finish an upload that arrived outside the storage lock; still has to pass on GitHub's Windows host.",
+        "GitHub's Linux run of b93c8e3c: 'Remote agent under stock systemd' and 'Independent stock FTPS producer' stop while they build their test images, the first at a Debian package install with fixed version numbers. No freightctl code runs there. Repair at FINISH (S003), for example by installing from a dated Debian snapshot."
       ],
       "current_item": {
         "id": "F425",

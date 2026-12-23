@@ -178,7 +178,7 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 		return nil, ErrInput
 	}
 	name := Name(scope.Tenant, scope.Partner, store.OFTPInboundFileID(scope, b.Key()))
-	if err := s.Disk.Capacity(bound-offset, s.MaxStored); err != nil {
+	if err := s.Disk.Capacity(name, bound-offset, s.MaxStored); err != nil {
 		return nil, err
 	}
 	partial, err := s.Disk.openPrivate(name+oftpPartialSuffix, offset == 0)

@@ -17,6 +17,39 @@ freightctl's own configured quota (`MaxStored`) is a different refusal, set
 by an administrator inside freightctl: `507 storage_quota_reached` over
 HTTPS, and `552` (exceeded storage allocation) over FTP.
 
+## One tenant may not take it all
+
+All tenants of a server share its storage. Think of a house whose flats
+share one cellar: without a rule, whoever moves in first can fill it, and
+nobody else can put anything down.
+
+`--tenant-storage-percent 40` is such a rule: no tenant may hold more than
+40 percent of `--max-stored-bytes` or of `--max-stored-objects`. The default
+is 100, which means no rule. Several tenants together may be promised more
+than there is (three times 40), since few use all of theirs.
+
+A tenant at its limit gets `507 tenant_storage_quota_reached` over HTTPS,
+and the same answers as for a full quota over the other protocols: `552`
+over FTP, `452` for mail. Everybody else goes on. Deleting files gives the
+room back at once. What counts is everything stored for the tenant: files,
+pieces of unfinished uploads, encrypted copies, and the room reserved for
+files that are just arriving.
+
+Give every program that stores files the same value: `serve`, `serve-sftp`,
+`serve-ftps` and the other servers and workers. Each one checks what it
+stores itself.
+
+`freightctl storage-tenants --storage DIR` on the server lists what each
+tenant holds, the largest first, with the limits. `/metrics` reports how
+much the largest tenant holds and what one may hold, without naming it, and
+the alert `FreightctlTenantStorageNearLimit` warns at 80 percent.
+
+The tenants are counted when a server starts and then kept up to date with
+every change. Until the first count after an upgrade is done, only what a
+tenant stored since then counts toward its limit. A limit that is reached is checked against a new count at
+most every ten minutes, so after a crash a tenant may be refused that long
+for room it no longer uses.
+
 ## What is kept
 
 - **A resumable upload** (HTTPS uploads, tus, the browser) keeps every chunk

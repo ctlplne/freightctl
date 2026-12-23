@@ -191,7 +191,8 @@ shared layers, so any route may give them:
 | `storage_check_too_long` | 503 | A partner's files could not all be compared in the 75 seconds a web request has | Run `freightctl reconcile`, which may take longer |
 | `database_storage_full` | 507 | PostgreSQL's data volume is full, so nothing was recorded or acknowledged | Operator: free space or add storage; retry the same request |
 | `database_unavailable` | 503 | PostgreSQL could not be reached or the connection to it dropped, so nothing after that was recorded or acknowledged | Retry once it is reachable; operator: check `/readyz` and the database |
-| `storage_quota_reached` | 507 | The partner's stored-bytes quota is reached | Delete files or raise the quota |
+| `storage_quota_reached` | 507 | The server's storage quota, which all tenants share, is reached | Operator: remove files under retention or raise the quota |
+| `tenant_storage_quota_reached` | 507 | The tenant holds as much of the storage as one tenant may; others are not affected | Delete files, or ask the operator for a larger part ([storage](storage-full.md#one-tenant-may-not-take-it-all)) |
 
 The browser turns each of these codes into a sentence saying what happened
 and what to do next (`web/src/shared-refusals.ts`), so nobody has to look a

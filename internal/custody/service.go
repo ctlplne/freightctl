@@ -212,7 +212,7 @@ func (s *Service) commitAcceptance(ctx context.Context, scope store.Scope, key s
 		f.ID = in.object() // its room was reserved before its bytes arrived
 	} else if sealed != nil {
 		f.ID = sealed.id // and these bytes count toward the quota already
-		if err = s.Disk.Capacity(0, s.MaxStored); err != nil {
+		if err = s.Disk.Capacity(Name(scope.Tenant, scope.Partner, f.ID), 0, s.MaxStored); err != nil {
 			return nil, false, err
 		}
 	}

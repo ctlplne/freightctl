@@ -49,7 +49,7 @@ func TestGeneratedArtifactRefusesOverflowCancellationAndIncompleteGeneration(t *
 		t.Fatal(size, hash, err)
 	}
 	requireObjectProtectionForTest(t, filepath.Join(path, name), protectedfs.PrivateSealed)
-	if err = disk.Capacity(1, 4); !errors.Is(err, ErrCapacity) {
+	if err = disk.Capacity("", 1, 4); !errors.Is(err, ErrCapacity) {
 		t.Fatal("unaccepted sealed artifact escaped quota", err)
 	}
 }

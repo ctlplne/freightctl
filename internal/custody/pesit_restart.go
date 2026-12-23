@@ -113,7 +113,7 @@ func (s *Service) OpenPeSITPartial(ctx context.Context, scope store.Scope, actor
 		s.Disk.removePeSITPartial(name)
 		p.Bytes, p.Articles = 0, 0
 	}
-	if err := s.Disk.Capacity(p.bound-p.Bytes, s.MaxStored); err != nil {
+	if err := s.Disk.Capacity(name, p.bound-p.Bytes, s.MaxStored); err != nil {
 		return nil, err
 	}
 	f, err := s.Disk.openPrivate(name+pesitPartialSuffix, p.Point == 0)
