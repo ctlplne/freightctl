@@ -67,9 +67,29 @@ test("policy reads null as no policy and sends an exact command with a meaning-b
   assert.notEqual(other.calls.at(-1).options.headers["Idempotency-Key"], key, "keys are per actor");
 });
 
+test("files that failed their check can have a shorter limit of their own", async () => {
+  const t = transport();
+  const both = { ...policy, expire_refused_after_seconds: 172800 };
+  t.set({ policy: both, replayed: false });
+  const plain = t.calls.length;
+  const r = await t.api.setRetentionPolicy(1, 86400, 864000, 172800);
+  assert.equal(r.policy.expire_refused_after_seconds, 172800);
+  const put = t.calls[plain];
+  assert.deepEqual(JSON.parse(put.options.body), { expected_revision: 1, minimum_seconds: 86400, expire_after_seconds: 864000, expire_refused_after_seconds: 172800 });
+  await t.api.setRetentionPolicy(1, 86400, 864000);
+  assert.notEqual(t.calls.at(-1).options.headers["Idempotency-Key"], put.options.headers["Idempotency-Key"], "another meaning, another key");
+  assert.equal("expire_refused_after_seconds" in JSON.parse(t.calls.at(-1).options.body), false);
+  t.set(view({ refused: true, policy: both }));
+  assert.equal((await t.api.fileRetention(file)).refused, true);
+  for (const bad of [view({ refused: false }), view({ refused: "yes" }), view({ policy: { ...policy, expire_refused_after_seconds: 864001 } }), view({ policy: { ...policy, expire_refused_after_seconds: null } })]) {
+    t.set(bad);
+    await assert.rejects(() => t.api.fileRetention(file), { code: "invalid_server_response" });
+  }
+});
+
 test("policy commands outside the database bounds never leave the browser", async () => {
   const t = transport();
-  for (const args of [[-1, 0, null], [0, -1, null], [0, 315360001, null], [0, 0, 3599], [0, 86400, 3600], [0, 0.5, null]]) {
+  for (const args of [[-1, 0, null], [0, -1, null], [0, 315360001, null], [0, 0, 3599], [0, 86400, 3600], [0, 0.5, null], [0, 0, null, 3599], [0, 0, 7200, 7201], [0, 7200, null, 3600]]) {
     await assert.rejects(() => t.api.setRetentionPolicy(...args), { code: "invalid_retention_command" });
   }
   assert.equal(t.calls.length, 0);

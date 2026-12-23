@@ -289,10 +289,10 @@ func TestEstateExchangeEndpointBindsOnlyItsNewID(t *testing.T) {
 // revision, is refused.
 func TestEstateRetentionPolicyBindsOnlyTheExpectedRevision(t *testing.T) {
 	const tenant, partner = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
-	expiry := int64(30 * 24 * 3600)
+	expiry, refused := int64(30*24*3600), int64(7*24*3600)
 	doc := custody.PortableRetentionPolicy{SchemaVersion: 1, Profile: custody.PortableRetentionPolicyProfile, SourceTenant: tenant, SourcePartner: partner,
 		Source:           custody.RetentionPolicyExportReference{Partner: partner, Revision: 2},
-		Registration:     store.RetentionPolicyCommand{MinimumSeconds: 24 * 3600, ExpireAfterSeconds: &expiry},
+		Registration:     store.RetentionPolicyCommand{MinimumSeconds: 24 * 3600, ExpireAfterSeconds: &expiry, ExpireRefusedAfterSeconds: &refused},
 		RequiredBindings: []string{"expected_revision"},
 	}
 	encode := func(v any) []byte {
@@ -307,7 +307,8 @@ func TestEstateRetentionPolicyBindsOnlyTheExpectedRevision(t *testing.T) {
 	bound := &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: {"expected_revision": json.RawMessage(`5`)}}}
 	got, err := decodeEstateMember(manifest, member, encode(doc), bound)
 	if err != nil || got.retention == nil || !got.bound || got.retentionCmd.ExpectedRevision != 5 || got.retentionCmd.MinimumSeconds != 24*3600 ||
-		got.retentionCmd.ExpireAfterSeconds == nil || *got.retentionCmd.ExpireAfterSeconds != expiry {
+		got.retentionCmd.ExpireAfterSeconds == nil || *got.retentionCmd.ExpireAfterSeconds != expiry ||
+		got.retentionCmd.ExpireRefusedAfterSeconds == nil || *got.retentionCmd.ExpireRefusedAfterSeconds != refused {
 		t.Fatalf("decoded %+v %v", got, err)
 	}
 	if _, err = decodeEstateMember(manifest, member, encode(doc), &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: {

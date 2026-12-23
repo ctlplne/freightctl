@@ -56,16 +56,22 @@ var caseReference = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)
 func ValidCaseReference(reference string) bool { return caseReference.MatchString(reference) }
 
 type RetentionPolicy struct {
-	Revision           int64     `json:"revision"`
-	MinimumSeconds     int64     `json:"minimum_seconds"`
-	ExpireAfterSeconds *int64    `json:"expire_after_seconds"`
-	ChangedAt          time.Time `json:"changed_at"`
+	Revision           int64  `json:"revision"`
+	MinimumSeconds     int64  `json:"minimum_seconds"`
+	ExpireAfterSeconds *int64 `json:"expire_after_seconds"`
+	// ExpireRefusedAfterSeconds is a shorter limit for files whose content
+	// failed its check, which nobody can release.
+	ExpireRefusedAfterSeconds *int64    `json:"expire_refused_after_seconds,omitempty"`
+	ChangedAt                 time.Time `json:"changed_at"`
 }
 
 type RetentionPolicyCommand struct {
 	ExpectedRevision   int64  `json:"expected_revision"`
 	MinimumSeconds     int64  `json:"minimum_seconds"`
 	ExpireAfterSeconds *int64 `json:"expire_after_seconds"`
+	// A command without it means the same as before there was one, and
+	// leaves refused files to the limit for all files.
+	ExpireRefusedAfterSeconds *int64 `json:"expire_refused_after_seconds,omitempty"`
 }
 
 type LegalHold struct {
@@ -102,6 +108,7 @@ type FileRetention struct {
 	SHA256        string           `json:"sha256"`
 	AcceptedAt    time.Time        `json:"accepted_at"`
 	State         string           `json:"state"`
+	Refused       bool             `json:"refused,omitempty"`
 	Policy        *RetentionPolicy `json:"policy"`
 	DeletableFrom time.Time        `json:"deletable_from"`
 	ExpiresAt     *time.Time       `json:"expires_at,omitempty"`
@@ -187,9 +194,9 @@ func (t *Transaction) retentionReceipt(ctx context.Context, key, meaning, event 
 
 func (t *Transaction) currentRetentionPolicy(ctx context.Context) (*RetentionPolicy, error) {
 	p := &RetentionPolicy{}
-	err := t.Tx.QueryRow(ctx, `SELECT r.revision,r.minimum_seconds,r.expire_after_seconds,e.happened_at FROM retention_policies r
+	err := t.Tx.QueryRow(ctx, `SELECT r.revision,r.minimum_seconds,r.expire_after_seconds,r.expire_refused_after_seconds,e.happened_at FROM retention_policies r
 		JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(r.tenant_id,r.partner_id,r.changed_event_id) ORDER BY r.revision DESC LIMIT 1`).
-		Scan(&p.Revision, &p.MinimumSeconds, &p.ExpireAfterSeconds, &p.ChangedAt)
+		Scan(&p.Revision, &p.MinimumSeconds, &p.ExpireAfterSeconds, &p.ExpireRefusedAfterSeconds, &p.ChangedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -230,8 +237,11 @@ func (s *Store) RetentionPolicy(ctx context.Context, scope Scope) (*RetentionPol
 // retention sweep. Both count from the file's acceptance.
 // ValidRetentionCommand checks a policy the way saving it would: a minimum
 // of 0 to 10 years and an optional expiry of at least one hour and at least
-// the minimum.
+// the minimum. Refused files may expire sooner than all files, never later.
 func ValidRetentionCommand(c RetentionPolicyCommand) bool {
+	if r := c.ExpireRefusedAfterSeconds; r != nil && (*r < 3600 || *r < c.MinimumSeconds || *r > MaxRetentionSeconds || c.ExpireAfterSeconds != nil && *r > *c.ExpireAfterSeconds) {
+		return false
+	}
 	return c.ExpectedRevision >= 0 && c.MinimumSeconds >= 0 && c.MinimumSeconds <= MaxRetentionSeconds &&
 		(c.ExpireAfterSeconds == nil || (*c.ExpireAfterSeconds >= 3600 && *c.ExpireAfterSeconds <= MaxRetentionSeconds && *c.ExpireAfterSeconds >= c.MinimumSeconds))
 }
@@ -274,12 +284,12 @@ func (s *Store) SetRetentionPolicy(ctx context.Context, scope Scope, key string,
 		return nil, ErrRevision
 	}
 	event, err := t.Append(ctx, "RetentionPolicyChanged", t.Scope.Partner, map[string]any{"request_key": key, "request_hash": meaning,
-		"revision": revision, "minimum_seconds": c.MinimumSeconds, "expire_after_seconds": c.ExpireAfterSeconds})
+		"revision": revision, "minimum_seconds": c.MinimumSeconds, "expire_after_seconds": c.ExpireAfterSeconds, "expire_refused_after_seconds": c.ExpireRefusedAfterSeconds})
 	if err != nil {
 		return nil, err
 	}
-	if _, err = t.Tx.Exec(ctx, `INSERT INTO retention_policies(tenant_id,partner_id,revision,minimum_seconds,expire_after_seconds,actor_id,changed_event_id) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		t.Scope.Tenant, t.Scope.Partner, revision, c.MinimumSeconds, c.ExpireAfterSeconds, t.Actor, event); err != nil {
+	if _, err = t.Tx.Exec(ctx, `INSERT INTO retention_policies(tenant_id,partner_id,revision,minimum_seconds,expire_after_seconds,expire_refused_after_seconds,actor_id,changed_event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+		t.Scope.Tenant, t.Scope.Partner, revision, c.MinimumSeconds, c.ExpireAfterSeconds, c.ExpireRefusedAfterSeconds, t.Actor, event); err != nil {
 		return nil, retentionError(err)
 	}
 	if r.Policy, err = t.currentRetentionPolicy(ctx); err != nil {
@@ -367,11 +377,18 @@ func (t *Transaction) fileRetention(ctx context.Context, id string) (*FileRetent
 	if v.Policy, err = t.currentRetentionPolicy(ctx); err != nil {
 		return nil, err
 	}
+	if err = t.Tx.QueryRow(ctx, `SELECT freightctl_file_refused($1,$2,$3)`, t.Scope.Tenant, t.Scope.Partner, id).Scan(&v.Refused); err != nil {
+		return nil, err
+	}
 	v.DeletableFrom = v.AcceptedAt
 	if v.Policy != nil {
 		v.DeletableFrom = v.AcceptedAt.Add(time.Duration(v.Policy.MinimumSeconds) * time.Second)
-		if v.Policy.ExpireAfterSeconds != nil {
-			x := v.AcceptedAt.Add(time.Duration(*v.Policy.ExpireAfterSeconds) * time.Second)
+		limit := v.Policy.ExpireAfterSeconds
+		if v.Refused && v.Policy.ExpireRefusedAfterSeconds != nil {
+			limit = v.Policy.ExpireRefusedAfterSeconds // the shorter one
+		}
+		if limit != nil {
+			x := v.AcceptedAt.Add(time.Duration(*limit) * time.Second)
 			v.ExpiresAt = &x
 		}
 	}
@@ -727,7 +744,7 @@ func (s *Store) InterruptedDeletions(ctx context.Context, scope Scope, limit int
 	return list, t.Tx.Commit(ctx)
 }
 
-// ExpiredFiles lists, oldest first, files whose expire_after has passed and
+// ExpiredFiles lists, oldest first, files whose limit has passed and
 // that are not held, not in use and not already being deleted.
 func (s *Store) ExpiredFiles(ctx context.Context, scope Scope, limit int) ([]string, error) {
 	if limit < 1 || limit > 100 {
@@ -742,15 +759,21 @@ func (s *Store) ExpiredFiles(ctx context.Context, scope Scope, limit int) ([]str
 		return nil, err
 	}
 	p, err := t.currentRetentionPolicy(ctx)
-	if err != nil || p == nil || p.ExpireAfterSeconds == nil {
+	if err != nil || p == nil || p.ExpireAfterSeconds == nil && p.ExpireRefusedAfterSeconds == nil {
 		if err == nil {
 			err = t.Tx.Commit(ctx)
 		}
 		return []string{}, err
 	}
-	var until time.Time
-	if err = t.Tx.QueryRow(ctx, `SELECT clock_timestamp()-$1::bigint*interval '1 second'`, *p.ExpireAfterSeconds).Scan(&until); err != nil {
+	// Files from before all are due, and those from before refused if they
+	// failed their check; that is the later moment of the two.
+	var all, refused *time.Time
+	if err = t.Tx.QueryRow(ctx, `SELECT now-$1::bigint*interval '1 second',now-$2::bigint*interval '1 second' FROM (SELECT clock_timestamp() AS now) c`, p.ExpireAfterSeconds, p.ExpireRefusedAfterSeconds).Scan(&all, &refused); err != nil {
 		return nil, err
+	}
+	until := refused
+	if until == nil {
+		until = all
 	}
 	// Most old files lie in a folder or are deleted, and there can be
 	// millions. So the files are read in the order they arrived, a part at a
@@ -774,11 +797,11 @@ func (s *Store) ExpiredFiles(ctx context.Context, scope Scope, limit int) ([]str
 				AND (SELECT true FROM legal_holds h WHERE (h.tenant_id,h.partner_id,h.file_id)=($1,$2,part.resource_id) AND h.released_event_id IS NULL LIMIT 1) IS NULL
 				AND (SELECT true FROM files f WHERE (f.tenant_id,f.partner_id,f.file_id,f.accepted_event_id)=($1,$2,part.resource_id,part.event_id) LIMIT 1)),
 			due AS (
-				SELECT file_id FROM (SELECT * FROM idle ORDER BY happened_at,event_id OFFSET 0) i WHERE freightctl_file_in_use($1,$2,i.file_id) IS NULL LIMIT $7)
+				SELECT file_id FROM (SELECT * FROM idle ORDER BY happened_at,event_id OFFSET 0) i WHERE (i.happened_at<=$8 OR freightctl_file_refused($1,$2,i.file_id)) IS TRUE AND freightctl_file_in_use($1,$2,i.file_id) IS NULL LIMIT $7)
 			SELECT (SELECT count(*) FROM part),coalesce((SELECT max(happened_at) FROM part),$4),
 				coalesce((SELECT event_id FROM part ORDER BY happened_at DESC,event_id DESC LIMIT 1),$5)::text,
 				ARRAY(SELECT file_id::text FROM due)`,
-			t.Scope.Tenant, t.Scope.Partner, until, after, event, expiredPart, limit-len(ids)).Scan(&read, &after, &event, &found); err != nil {
+			t.Scope.Tenant, t.Scope.Partner, *until, after, event, expiredPart, limit-len(ids), all).Scan(&read, &after, &event, &found); err != nil {
 			return nil, err
 		}
 		if ids = append(ids, found...); len(ids) >= limit || read < expiredPart {

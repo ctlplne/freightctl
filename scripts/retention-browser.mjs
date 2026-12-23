@@ -34,7 +34,8 @@ const bundled = await build({
         window.calls.push({ method: options.method, path: path.replace(/^.*partners\\/[^/]+/, ""), body, key: options.headers?.["Idempotency-Key"] });
         if (path.endsWith("/retention/policy") && options.method === "GET") return decode(policy);
         if (path.endsWith("/retention/policy")) {
-          policy = { revision: (policy?.revision ?? 0) + 1, minimum_seconds: body.minimum_seconds, expire_after_seconds: body.expire_after_seconds, changed_at: "2026-12-03T10:00:01Z" };
+          policy = { revision: (policy?.revision ?? 0) + 1, minimum_seconds: body.minimum_seconds, expire_after_seconds: body.expire_after_seconds,
+            ...(body.expire_refused_after_seconds === undefined ? {} : { expire_refused_after_seconds: body.expire_refused_after_seconds }), changed_at: "2026-12-03T10:00:01Z" };
           return decode({ policy, replayed: false });
         }
         if (path.endsWith("/retention")) return decode(window.corrupt ? { ...view(), state: "in_use" } : view());
@@ -101,6 +102,18 @@ try {
   const put = await page.evaluate(() => window.calls.find((c) => c.method === "PUT"));
   assert.deepEqual(put.body, { expected_revision: 0, minimum_seconds: 30 * 86400, expire_after_seconds: 365 * 86400 });
   assert.match(put.key, /^browser-retention-policy-[0-9a-f]{64}$/);
+  // Files that failed their check get a shorter limit; one beyond the limit
+  // for all files is refused before anything is sent.
+  const refusedDays = policy.getByLabel("Delete files that failed their check after", { exact: false });
+  await refusedDays.fill("366");
+  await policy.getByRole("button", { name: "Record new policy revision" }).click();
+  await page.waitForFunction(() => window.notice && !window.notice.startsWith("Policy revision"));
+  assert.equal(await page.evaluate(() => window.calls.filter((c) => c.method === "PUT").length), 1);
+  await refusedDays.fill("30");
+  await policy.getByRole("button", { name: "Record new policy revision" }).click();
+  await policy.getByText("sweep files older than 365 day(s); sweep files that failed their check after 30 day(s)", { exact: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls.filter((c) => c.method === "PUT").at(-1).body),
+    { expected_revision: 1, minimum_seconds: 30 * 86400, expire_after_seconds: 365 * 86400, expire_refused_after_seconds: 30 * 86400 });
 
   const one = panel.getByRole("region", { name: "File retention" });
   await one.getByLabel("File ID").fill(file);

@@ -34,7 +34,7 @@ template is the only removal, and it must be written down.
      "permissions": ["list", "read", "write"], "lifetime_days": 30},
     {"id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", "retired": true}
   ],
-  "retention": {"minimum_seconds": 86400, "expire_after_seconds": 2592000},
+  "retention": {"minimum_seconds": 86400, "expire_after_seconds": 2592000, "expire_refused_after_seconds": 604800},
   "account_inactivity": {"inactive_days": 90},
   "branding": {"display_name": "Acme Logistics", "accent": "#176249", "message": "Upload manifests here."}
 }
@@ -46,7 +46,7 @@ template is the only removal, and it must be written down.
 | `account_groups` | at most 100, by ID ([account groups](account-groups.md)): a label and member account IDs; `"retired": true` with only the ID retires one; groups are planned before folders. Optional `account_inactivity` is the group's own, [stricter unused-accounts rule](account-inactivity.md#a-stricter-rule-for-one-group) (`inactive_days` 7 to 3650, or `null` to keep it off), planned after the groups so a group the file creates exists first; leaving it out keeps the group's rule as it is |
 | `folders` | at most 200; canonical paths below `/`; `mode` in octal (`"0750"`: owner, then every other account of the partner); each named once; a folder's parent must exist or be in the file (parents are made first); optional `group_id` names the folder's account group (`""` for none; omitted keeps its group), which must exist or be declared active in the file |
 | `account_templates` | at most 100, by ID ([account templates](account-templates.md)); `"retired": true` with only the ID retires one; a retired template stays retired, so a new shape needs a new ID |
-| `retention` | the [retention policy](retention.md): minimum 0 to 10 years, expiry at least an hour and at least the minimum |
+| `retention` | the [retention policy](retention.md): minimum 0 to 10 years, expiry at least an hour and at least the minimum; optionally a shorter expiry for files that failed their check |
 | `account_inactivity` | the [unused-accounts rule](account-inactivity.md): `inactive_days` 7 to 3650, or `null` to keep the rule off; the field must be written out, so a file cannot turn the rule off by leaving it out |
 | `branding` | name, accent (readable against white text) and message ([branding](branding.md)); the logo is set with `branding-set` and kept |
 | `workflows` | at most 50, each an existing workflow's `id` and the `definition` its newest version should hold ([workflows](workflows.md)), read as strictly as `workflow-draft` reads one; each named once |

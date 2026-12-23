@@ -8,6 +8,7 @@ export interface RetentionPolicy {
   revision: number;
   minimum_seconds: number;
   expire_after_seconds: number | null;
+  expire_refused_after_seconds?: number;
   changed_at: string;
 }
 export interface LegalHold {
@@ -36,6 +37,7 @@ export interface FileRetention {
   sha256: string;
   accepted_at: string;
   state: RetentionState;
+  refused?: true;
   policy: RetentionPolicy | null;
   deletable_from: string;
   expires_at?: string;
@@ -83,10 +85,11 @@ function optionalAt(o: Record<string, unknown>, key: string): { [k: string]: str
 }
 
 export function asRetentionPolicy(value: unknown): RetentionPolicy {
-  const o = exact(value, ["revision", "minimum_seconds", "expire_after_seconds", "changed_at"]);
+  const o = exact(value, ["revision", "minimum_seconds", "expire_after_seconds", "changed_at"], ["expire_refused_after_seconds"]);
   const minimum = count(o.minimum_seconds, 0, MAX_RETENTION_SECONDS);
   const expire = o.expire_after_seconds === null ? null : count(o.expire_after_seconds, Math.max(3600, minimum), MAX_RETENTION_SECONDS);
-  return { revision: count(o.revision, 1, Number.MAX_SAFE_INTEGER), minimum_seconds: minimum, expire_after_seconds: expire, changed_at: at(o.changed_at) };
+  const refused = o.expire_refused_after_seconds === undefined ? {} : { expire_refused_after_seconds: count(o.expire_refused_after_seconds, Math.max(3600, minimum), expire ?? MAX_RETENTION_SECONDS) };
+  return { revision: count(o.revision, 1, Number.MAX_SAFE_INTEGER), minimum_seconds: minimum, expire_after_seconds: expire, ...refused, changed_at: at(o.changed_at) };
 }
 export function asOptionalRetentionPolicy(value: unknown): RetentionPolicy | null {
   return value === null ? null : asRetentionPolicy(value);
@@ -119,7 +122,7 @@ function asDeletion(value: unknown, file?: string): FileDeletion {
 // deletion record, an in_use state names a known reason, and a held state has
 // an active hold. Anything else is a server error, not something to display.
 export function asFileRetention(value: unknown, file: string): FileRetention {
-  const o = exact(value, ["observed_at", "file_id", "size_bytes", "sha256", "accepted_at", "state", "policy", "deletable_from", "holds"], ["expires_at", "in_use", "deletion"]);
+  const o = exact(value, ["observed_at", "file_id", "size_bytes", "sha256", "accepted_at", "state", "policy", "deletable_from", "holds"], ["expires_at", "in_use", "deletion", "refused"]);
   if (id(o.file_id) !== file || typeof o.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(o.sha256)) bad();
   if (typeof o.state !== "string" || !(retentionStates as readonly string[]).includes(o.state) || !Array.isArray(o.holds) || o.holds.length > 101) bad();
   const holds = o.holds.map((h) => asHold(h, file));
@@ -127,6 +130,7 @@ export function asFileRetention(value: unknown, file: string): FileRetention {
   const state = o.state as RetentionState;
   if ((state === "removing" || state === "deleted") !== (deletion !== undefined) || (deletion && deletion.state !== state)) bad();
   if ((state === "in_use") !== (o.in_use !== undefined) || (o.in_use !== undefined && !(inUseReasons as readonly string[]).includes(o.in_use as string))) bad();
+  if (o.refused !== undefined && o.refused !== true) bad();
   if (state === "held" && !holds.some((h) => h.released_at === undefined)) bad();
   return {
     observed_at: at(o.observed_at),
@@ -135,6 +139,7 @@ export function asFileRetention(value: unknown, file: string): FileRetention {
     sha256: o.sha256,
     accepted_at: at(o.accepted_at),
     state,
+    ...(o.refused ? { refused: true as const } : {}),
     policy: asOptionalRetentionPolicy(o.policy),
     deletable_from: at(o.deletable_from),
     ...optionalAt(o, "expires_at"),

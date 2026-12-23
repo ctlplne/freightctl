@@ -4684,6 +4684,12 @@
               "minimum": 3600,
               "maximum": 315360000,
               "description": "Omit for no expiry. Must be at least minimum_seconds."
+            },
+            "expire_refused_after_seconds": {
+              "type": "integer",
+              "minimum": 3600,
+              "maximum": 315360000,
+              "description": "A shorter limit for files whose content failed its check. Omit to treat them like all files. Must be at least minimum_seconds and at most expire_after_seconds."
             }
           },
           "required": [

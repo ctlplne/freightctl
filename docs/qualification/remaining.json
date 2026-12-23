@@ -1314,7 +1314,8 @@
         "docs/qualification/evidence/F958-cancel-from-runs.json",
         "docs/qualification/evidence/F971-partner-config-browser-workflow.json",
         "docs/qualification/evidence/F973-sync-case-clashes.json",
-        "docs/qualification/evidence/F1070-retention-by-itself.json"
+        "docs/qualification/evidence/F1070-retention-by-itself.json",
+        "docs/qualification/evidence/F1071-refused-files-expire.json"
       ],
       "remaining_details": [
         "F037 adds reviewed outbound SFTP schedules: frozen time-zone rules, weekday/holiday and missing/repeated-time policy, complete published-file selection, once-per-family revision claims, atomic admission/events/receipts, bounded missed-run/capacity handling and live sending cutoff. Browser/API/CLI share ordinary workflow/file/connection/key and independent exact-file dispatch guards. Thirteen new real PostgreSQL/race cases pass within 82 workflow cases;62 frontend contracts and six calendar cases pass. The selected native replay passes111 steps on 360 unchanged inputs, with 285 operation outputs, three unique browser summaries and 15 selected WCAG states. Original staged worker death retains the 30-second lease; takeover uses attempt/fence2. Actual uncertain publication reconciles under stock read-only SFTP after cutoff without another attempt/fence/write. Full J03 collection/late arrivals/batches/downstream business receipt, general triggers/connectors/migration, native platforms, scale and independent adoption remain required. No model/scanner started; full F026 aggregate remains owner-deferred.",
@@ -1449,7 +1450,7 @@
         "F958: cancel a workflow run from the browser's Runs list.",
         "F971: the partner configuration browser walk plans and applies a workflow draft.",
         "F973: folder sync skips names that differ only in case, with a reason, instead of picking one at random.",
-        "F1070 (migration 200, D235, D236): retention-worker deletes expired files by itself, the search works with any number of files, and interrupted deletions are finished. Open: a shorter age limit for files that failed their check."
+        "F1070 (migration 200, D235, D236): retention-worker deletes expired files by itself, the search works with any number of files, and interrupted deletions are finished. F1071 (migration 201): files that failed their check can have a shorter age limit."
       ],
       "current_item": {
         "id": "F341",
@@ -2064,7 +2065,7 @@
         "F1032: the macOS native architecture guard found direct TLS and X.509 imports in the AS2 slow-sender test. Its pinned loopback dial now runs inside integration-only internal/crypto; exact architecture red/green, wrong-peer/remote refusals and the original real-PostgreSQL AS2 journey pass locally with race detection. The original CI job stays red; its separate route-index failure is deferred under S003. Native replay and full AS2 qualification remain due.",
         "F1025: the native inbound AS2 test now races changed ciphertext under one Message-ID. A signed OpenSSL-verified MDN and held file belong to one winner; the other gets 409 without that MDN. Both retries preserve the original outcome and PostgreSQL cardinality. Local race test passes; stock application competition, process death at this boundary, native CI and full profile prerequisites remain open.",
         "F1026: one native AS2 process refused a third stock OpenSSL TLS request while two verified TLS clients held incomplete bodies, then recovered ordinary exact retry after their closure. The three-second probe deadline and PostgreSQL absence checks passed locally with race detection. Production bounds, larger streams, stock AS2 application competition and native CI remain open.",
-        "F1059 (migration 195): an account that manages intake checks and releases the held files of all accounts, under both names; check-worker does it without a person and releases only when told to; refused files no longer count against an account's ceiling. Open: a named reviewer per folder, and clearing refused files on a schedule."
+        "F1059 (migration 195): an account that manages intake checks and releases the held files of all accounts, under both names; check-worker does it without a person and releases only when told to; refused files no longer count against an account's ceiling. F1071: refused files can be cleared on a schedule. Open: a named reviewer per folder."
       ],
       "current_item": {
         "id": "F425",

@@ -63,7 +63,7 @@ func (s *Service) PreparePortableRetentionPolicy(ctx context.Context, scope stor
 	manifest := PortableRetentionPolicy{
 		SchemaVersion: 1, Profile: PortableRetentionPolicyProfile,
 		SourceTenant: scope.Tenant, SourcePartner: scope.Partner, Source: ref,
-		Registration:     store.RetentionPolicyCommand{MinimumSeconds: p.MinimumSeconds, ExpireAfterSeconds: p.ExpireAfterSeconds},
+		Registration:     store.RetentionPolicyCommand{MinimumSeconds: p.MinimumSeconds, ExpireAfterSeconds: p.ExpireAfterSeconds, ExpireRefusedAfterSeconds: p.ExpireRefusedAfterSeconds},
 		RequiredBindings: []string{"expected_revision"},
 	}
 	return portability.WritePreparedJSON(ctx, tx, "PortableRetentionPolicyExportPrepared", ref.Partner, ref, manifest, output)

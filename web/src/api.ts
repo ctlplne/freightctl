@@ -676,15 +676,16 @@ export class Api {
   async retentionPolicy(signal?: AbortSignal): Promise<RetentionPolicy | null> {
     return this.request(`${this.prefix}/retention/policy`, { method: "GET", ...(signal ? { signal } : {}) }, asOptionalRetentionPolicy);
   }
-  async setRetentionPolicy(expectedRevision: number, minimumSeconds: number, expireAfterSeconds: number | null): Promise<RetentionResult> {
+  async setRetentionPolicy(expectedRevision: number, minimumSeconds: number, expireAfterSeconds: number | null, expireRefusedAfterSeconds: number | null = null): Promise<RetentionResult> {
     const valid = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= MAX_RETENTION_SECONDS;
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !valid(minimumSeconds) ||
-      (expireAfterSeconds !== null && (!valid(expireAfterSeconds) || expireAfterSeconds < 3600 || expireAfterSeconds < minimumSeconds)))
+      (expireAfterSeconds !== null && (!valid(expireAfterSeconds) || expireAfterSeconds < 3600 || expireAfterSeconds < minimumSeconds)) ||
+      (expireRefusedAfterSeconds !== null && (!valid(expireRefusedAfterSeconds) || expireRefusedAfterSeconds < 3600 || expireRefusedAfterSeconds < minimumSeconds || (expireAfterSeconds !== null && expireRefusedAfterSeconds > expireAfterSeconds))))
       throw new ApiError("invalid_retention_command", 400);
-    const body = { expected_revision: expectedRevision, minimum_seconds: minimumSeconds, expire_after_seconds: expireAfterSeconds };
+    const body = { expected_revision: expectedRevision, minimum_seconds: minimumSeconds, expire_after_seconds: expireAfterSeconds, ...(expireRefusedAfterSeconds === null ? {} : { expire_refused_after_seconds: expireRefusedAfterSeconds }) };
     return this.request(`${this.prefix}/retention/policy`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": this.retentionKey("policy", [expectedRevision, minimumSeconds, expireAfterSeconds]) },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": this.retentionKey("policy", [expectedRevision, minimumSeconds, expireAfterSeconds, ...(expireRefusedAfterSeconds === null ? [] : [expireRefusedAfterSeconds])]) },
       body: JSON.stringify(body),
     }, (v) => asRetentionResult(v, "policy"));
   }

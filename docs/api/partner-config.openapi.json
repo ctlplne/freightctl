@@ -240,6 +240,12 @@
                   "integer"
                 ]
               },
+              "expire_refused_after_seconds": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
               "minimum_seconds": {
                 "type": "integer"
               }

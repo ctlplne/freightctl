@@ -137,7 +137,7 @@ func (f *fake) SetRetention(_ context.Context, key string, c store.RetentionPoli
 	if c.ExpectedRevision != rev {
 		return nil, store.ErrRevision
 	}
-	f.retention = &store.RetentionPolicy{Revision: rev + 1, MinimumSeconds: c.MinimumSeconds, ExpireAfterSeconds: c.ExpireAfterSeconds}
+	f.retention = &store.RetentionPolicy{Revision: rev + 1, MinimumSeconds: c.MinimumSeconds, ExpireAfterSeconds: c.ExpireAfterSeconds, ExpireRefusedAfterSeconds: c.ExpireRefusedAfterSeconds}
 	return &store.RetentionResult{Policy: f.retention}, nil
 }
 func (f *fake) AccountInactivity(context.Context) (*store.AccountInactivity, error) {
@@ -286,6 +286,7 @@ func TestDecodeRefusesEverythingItCannotApply(t *testing.T) {
 		"unknown permission":   swap(`"write", "read"`, `"write", "sudo"`),
 		"retired with fields":  swap(`"lifetime_days": 30}`, `"lifetime_days": 30, "retired": true}`),
 		"expiry under an hour": swap(`"expire_after_seconds": 2592000`, `"expire_after_seconds": 60`),
+		"refused files later":  swap(`"expire_after_seconds": 2592000`, `"expire_after_seconds": 2592000, "expire_refused_after_seconds": 2592001`),
 		"pale accent":          swap(`"#176249"`, `"#f0f0f0"`),
 		"template id":          swap(`"3F2C8A10-5D4E-4B7A-9C1D-2E6F7A8B9C0D"`, `"supplier"`),
 	} {
@@ -679,5 +680,38 @@ func TestScheduleSelectionsArePlannedAsDraftsOfNewVersions(t *testing.T) {
 	}
 	if _, err = Decode(file(id, map[string]any{"name": "Nightly settlement"})); !errors.Is(err, ErrConfig) {
 		t.Fatal("an incomplete selection", err)
+	}
+}
+
+// TestTheLimitForRefusedFilesIsPartOfTheRetentionPolicy: changing only that
+// limit is a change, applying it saves it, and leaving it out takes it away.
+func TestTheLimitForRefusedFilesIsPartOfTheRetentionPolicy(t *testing.T) {
+	month, week := int64(2592000), int64(604800)
+	f := &fake{retention: &store.RetentionPolicy{Revision: 4, MinimumSeconds: 86400, ExpireAfterSeconds: &month}}
+	plan := func(retention string) (*Config, *Plan) {
+		t.Helper()
+		c, err := Decode([]byte(`{"schema": "freightctl-partner-config/v1", "retention": ` + retention + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := MakePlan(t.Context(), f, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, p
+	}
+	with := `{"minimum_seconds": 86400, "expire_after_seconds": 2592000, "expire_refused_after_seconds": 604800}`
+	c, p := plan(with)
+	if len(p.Changes) != 1 || p.Changes[0].Action != "update" || p.Changes[0].ExpectedRevision != 4 {
+		t.Fatalf("%+v", p.Changes)
+	}
+	if _, err := Apply(t.Context(), f, f, c, p.PlanSHA256); err != nil || f.retention.ExpireRefusedAfterSeconds == nil || *f.retention.ExpireRefusedAfterSeconds != week {
+		t.Fatal("the limit was not saved", f.retention, err)
+	}
+	if _, p = plan(with); p.Changes[0].Action != "unchanged" {
+		t.Fatalf("%+v", p.Changes)
+	}
+	if _, p = plan(`{"minimum_seconds": 86400, "expire_after_seconds": 2592000}`); p.Changes[0].Action != "update" {
+		t.Fatalf("%+v", p.Changes)
 	}
 }

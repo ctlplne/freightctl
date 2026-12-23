@@ -49,6 +49,7 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
   const [policy, setPolicy] = useState<RetentionPolicy | null | undefined>(undefined),
     [minimumDays, setMinimumDays] = useState("0"),
     [expiryDays, setExpiryDays] = useState(""),
+    [refusedDays, setRefusedDays] = useState(""),
     [fileID, setFileID] = useState(""),
     [view, setView] = useState<FileRetention | null>(null),
     [caseReference, setCaseReference] = useState(""),
@@ -79,6 +80,7 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
     setPolicy(p);
     setMinimumDays(p ? String(Math.ceil(p.minimum_seconds / DAY)) : "0");
     setExpiryDays(p?.expire_after_seconds ? String(Math.ceil(p.expire_after_seconds / DAY)) : "");
+    setRefusedDays(p?.expire_refused_after_seconds ? String(Math.ceil(p.expire_refused_after_seconds / DAY)) : "");
   }
   useEffect(() => {
     owner.current = stamp;
@@ -94,12 +96,14 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
   function savePolicy(event: FormEvent) {
     event.preventDefault();
     const minimum = Number(minimumDays) * DAY,
-      expiry = expiryDays.trim() === "" ? null : Number(expiryDays) * DAY;
-    if (!Number.isSafeInteger(minimum) || minimum < 0 || minimum > MAX_RETENTION_SECONDS || (expiry !== null && (!Number.isSafeInteger(expiry) || expiry < Math.max(DAY, minimum) || expiry > MAX_RETENTION_SECONDS))) {
+      expiry = expiryDays.trim() === "" ? null : Number(expiryDays) * DAY,
+      refused = refusedDays.trim() === "" ? null : Number(refusedDays) * DAY;
+    if (!Number.isSafeInteger(minimum) || minimum < 0 || minimum > MAX_RETENTION_SECONDS || (expiry !== null && (!Number.isSafeInteger(expiry) || expiry < Math.max(DAY, minimum) || expiry > MAX_RETENTION_SECONDS)) ||
+      (refused !== null && (!Number.isSafeInteger(refused) || refused < Math.max(DAY, minimum) || refused > (expiry ?? MAX_RETENTION_SECONDS)))) {
       onNotice(retentionMessages.invalid_retention_command!);
       return;
     }
-    void run(() => api.setRetentionPolicy(policy?.revision ?? 0, minimum, expiry), (r) => {
+    void run(() => api.setRetentionPolicy(policy?.revision ?? 0, minimum, expiry, refused), (r) => {
       showPolicy(r.policy!);
       onNotice(r.replayed ? "That exact policy change was already recorded." : `Policy revision ${r.policy!.revision} recorded.`);
     });
@@ -181,7 +185,8 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
         ) : (
           <p>
             Revision {policy.revision}: keep every file at least {days(policy.minimum_seconds)}
-            {policy.expire_after_seconds !== null ? `; sweep files older than ${days(policy.expire_after_seconds)}` : "; files never expire by themselves"}. Changed <time dateTime={policy.changed_at}>{policy.changed_at}</time>.
+            {policy.expire_after_seconds !== null ? `; sweep files older than ${days(policy.expire_after_seconds)}` : "; files never expire by themselves"}
+            {policy.expire_refused_after_seconds !== undefined && `; sweep files that failed their check after ${days(policy.expire_refused_after_seconds)}`}. Changed <time dateTime={policy.changed_at}>{policy.changed_at}</time>.
           </p>
         )}
         {can("admin", "accounts_manage") && policy !== undefined && (
@@ -193,6 +198,10 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
             <label>
               Delete after (days, empty for never)
               <input inputMode="numeric" pattern="[0-9]{0,4}" value={expiryDays} disabled={busy} onChange={(e) => setExpiryDays(e.target.value)} />
+            </label>
+            <label>
+              Delete files that failed their check after (days, empty to treat them like all files)
+              <input inputMode="numeric" pattern="[0-9]{0,4}" value={refusedDays} disabled={busy} onChange={(e) => setRefusedDays(e.target.value)} />
             </label>
             <button disabled={busy}>Record new policy revision</button>
           </form>
@@ -267,6 +276,7 @@ export function Retention({ api, session, refresh, onError, onNotice }: { api: A
               <dd>
                 <strong>{view.state}</strong>: {stateHelp[view.state]}
                 {view.in_use && ` Reason: ${inUseHelp[view.in_use]}.`}
+                {view.refused && " Its content failed its check, so nobody can release it."}
               </dd>
               <dt>Size and SHA-256</dt>
               <dd>{view.size_bytes} bytes, <code>{view.sha256}</code></dd>

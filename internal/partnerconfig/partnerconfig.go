@@ -138,8 +138,9 @@ type Template struct {
 }
 
 type Retention struct {
-	MinimumSeconds     int64  `json:"minimum_seconds"`
-	ExpireAfterSeconds *int64 `json:"expire_after_seconds"`
+	MinimumSeconds            int64  `json:"minimum_seconds"`
+	ExpireAfterSeconds        *int64 `json:"expire_after_seconds"`
+	ExpireRefusedAfterSeconds *int64 `json:"expire_refused_after_seconds,omitempty"`
 }
 
 // Branding is the partner's name, accent and message. A logo is set with
@@ -360,8 +361,8 @@ func Decode(raw []byte) (*Config, error) {
 		}
 		c.AccountTemplates[i] = t
 	}
-	if r := c.Retention; r != nil && !store.ValidRetentionCommand(store.RetentionPolicyCommand{MinimumSeconds: r.MinimumSeconds, ExpireAfterSeconds: r.ExpireAfterSeconds}) {
-		return nil, problem("retention: minimum 0 to 10 years; expiry at least one hour and at least the minimum")
+	if r := c.Retention; r != nil && !store.ValidRetentionCommand(store.RetentionPolicyCommand{MinimumSeconds: r.MinimumSeconds, ExpireAfterSeconds: r.ExpireAfterSeconds, ExpireRefusedAfterSeconds: r.ExpireRefusedAfterSeconds}) {
+		return nil, problem("retention: minimum 0 to 10 years; each expiry at least one hour and at least the minimum, and refused files no later than all files")
 	}
 	if a := c.AccountInactivity; a != nil && a.InactiveDays != nil && (*a.InactiveDays < store.MinInactiveDays || *a.InactiveDays > store.MaxInactiveDays) {
 		return nil, problem("account_inactivity: inactive_days %d to %d, or null to keep the rule off", store.MinInactiveDays, store.MaxInactiveDays)
@@ -520,8 +521,8 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 		switch {
 		case cur == nil:
 			add(Change{Resource: "retention", Key: "partner", Action: "create", To: r})
-		case cur.MinimumSeconds != r.MinimumSeconds || !sameOptional(cur.ExpireAfterSeconds, r.ExpireAfterSeconds):
-			add(Change{Resource: "retention", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: Retention{cur.MinimumSeconds, cur.ExpireAfterSeconds}, To: r})
+		case cur.MinimumSeconds != r.MinimumSeconds || !sameOptional(cur.ExpireAfterSeconds, r.ExpireAfterSeconds) || !sameOptional(cur.ExpireRefusedAfterSeconds, r.ExpireRefusedAfterSeconds):
+			add(Change{Resource: "retention", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: Retention{cur.MinimumSeconds, cur.ExpireAfterSeconds, cur.ExpireRefusedAfterSeconds}, To: r})
 		default:
 			add(Change{Resource: "retention", Key: "partner", Action: "unchanged", ExpectedRevision: cur.Revision})
 		}
@@ -744,7 +745,7 @@ func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) 
 		case "retention":
 			want := c.Retention
 			var res *store.RetentionResult
-			if res, err = e.SetRetention(ctx, key, store.RetentionPolicyCommand{ExpectedRevision: ch.ExpectedRevision, MinimumSeconds: want.MinimumSeconds, ExpireAfterSeconds: want.ExpireAfterSeconds}); err == nil {
+			if res, err = e.SetRetention(ctx, key, store.RetentionPolicyCommand{ExpectedRevision: ch.ExpectedRevision, MinimumSeconds: want.MinimumSeconds, ExpireAfterSeconds: want.ExpireAfterSeconds, ExpireRefusedAfterSeconds: want.ExpireRefusedAfterSeconds}); err == nil {
 				o.Revision = res.Policy.Revision
 				if res.Replayed {
 					o.Result = "replayed"

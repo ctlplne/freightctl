@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "F1071",
+  "observed_at": "2026-12-23",
+  "base_candidate": "eac8f3f0",
+  "qualification_claim": false,
+  "scope": "Files that failed their check can never be released, but stayed as long as any other file and used up storage, since F1068 also the tenant's own part of it.",
+  "first_failures": [
+    "Before this slice the policy had one age limit for all files.",
+    "The first test of PostgreSQL's size rule for the new limit proved nothing, because a trigger refused those rows earlier; it now asks the rule itself."
+  ],
+  "contract": "A retention policy can carry expire_refused_after_seconds: at least an hour and the minimum period, at most expire_after_seconds, and usable without it. It counts from the file's arrival and concerns files whose check says rejected; one that waits, passed or could not be checked is not concerned. Minimum period, legal holds and use keep a refused file as well, and its report stays as evidence. Migration 201: the deleting account sees nobody's checks; the isolated reader role answers only whether one file was refused, inside one's own workspace. HTTPS, command line, agents, partner file, estate export and the browser know the limit; a command without it means what it meant before.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; Chromium-family browser 159 with Playwright. No inference.",
+    "service": "TestRefusedFilesExpireSooner: an account that may only delete removes exactly the refused file past its limit; PostgreSQL refuses the waiting, the young and the held one also past the service.",
+    "other_surfaces": "TestTheLimitForRefusedFilesIsPartOfTheRetentionPolicy, TestEstateRetentionPolicyBindsOnlyTheExpectedRevision, web/tests/retention.test.mjs and the browser walk scripts/retention-browser.mjs.",
+    "red": "Fifteen break checks, nine of them in the migration, all noticed.",
+    "suites": "41 retention, ledger, partner file, estate and exit tests on the upgraded development database; units; 460 web tests; 51 contracts.",
+    "logs": {
+      "units": {
+        "sha256": "38f879ecee86f9a818b1257c32ba0cc265f9ed23e0fb337b4d96f10986ad503d",
+        "bytes": 112223
+      },
+      "journeys": {
+        "sha256": "d27c3903260c25e11cf47124ced9125e47877e7b0d239ea49328a4de5fa41bca",
+        "bytes": 10333
+      },
+      "reds": {
+        "sha256": "a6f3f432a63107d2d0ccec1fcb4f050cba689d1df4b8967e018297dd95fc2422",
+        "bytes": 2335
+      }
+    }
+  },
+  "limits": "A file whose check failed three times without a verdict, or whose policy was replaced, still follows the limit for all files."
+}

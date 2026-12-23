@@ -535,6 +535,9 @@
           "state": {
             "type": "string"
           },
+          "refused": {
+            "type": "boolean"
+          },
           "policy": {
             "type": [
               "null",
@@ -548,6 +551,12 @@
                 "type": "integer"
               },
               "expire_after_seconds": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "expire_refused_after_seconds": {
                 "type": [
                   "null",
                   "integer"
@@ -698,6 +707,12 @@
               "integer"
             ]
           },
+          "expire_refused_after_seconds": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
           "changed_at": {
             "type": "string"
           }
@@ -720,6 +735,12 @@
             "type": "integer"
           },
           "expire_after_seconds": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "expire_refused_after_seconds": {
             "type": [
               "null",
               "integer"
@@ -749,6 +770,12 @@
                 "type": "integer"
               },
               "expire_after_seconds": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "expire_refused_after_seconds": {
                 "type": [
                   "null",
                   "integer"

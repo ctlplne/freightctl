@@ -12,7 +12,12 @@ deleted it.
 1. **Policy.** Each tenant/partner has a versioned policy:
    `minimum_seconds` (0 to 10 years) keeps every file at least that long, and
    optional `expire_after_seconds` (at least one hour and at least the
-   minimum) marks files as due for the sweep. Each change appends the next
+   minimum) marks files as due for the sweep. Optional
+   `expire_refused_after_seconds` is a shorter limit for files whose content
+   failed its [check](intake.md): nobody can release them, yet they take up
+   storage. It must lie between the minimum and `expire_after_seconds`, and
+   also works without the latter. Both limits count from the file's arrival.
+   Each change appends the next
    revision with its own `RetentionPolicyChanged` event; an old revision is
    never edited. Changing the policy needs root `admin` and
    `accounts_manage`.
@@ -64,7 +69,7 @@ reappears on disk.
 
 `retention-sweep` (`POST …/retention/sweep`) first finishes deletions that
 were interrupted after they began, whoever began them, and then deletes files
-whose `expire_after_seconds` has passed: up to 100 in all. Each file uses the
+whose limit has passed: up to 100 in all. Each file uses the
 key `<sweep key>:<file id>`, so a repeated sweep does nothing twice.
 Held and in-use files are not candidates, so they never use up the limit. A
 file that becomes held or used between listing and deletion is skipped and
@@ -88,7 +93,7 @@ It deletes everything that is due, however much that is, and looks again
 every hour (`--poll`, one minute to a day). `--once` makes one pass, for a
 scheduler you already have. Each pass that deleted or skipped something
 prints one line of JSON. The policy still decides: without
-`expire_after_seconds` it only finishes interrupted deletions. Its account
+either limit it only finishes interrupted deletions. Its account
 needs root `admin` and `manage_paths`, so keep the credential on the server
 that holds the storage. Several workers may run side by side. When the
 account loses its rights, the worker stops with an error.

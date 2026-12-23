@@ -125,7 +125,7 @@ The grants `intake_manage`, `check_run` and `check_release` are explicit. Existi
 | Record | 64 bytes–1 MiB; a reader budget bounds parser allocation before an unterminated record can grow with the file. Exact offsets enforce the selected record limit. |
 | HTTP/SFTP reads | Current authority and release gate checked before each bounded descriptor read; HTTP ranges use the same verified descriptor. |
 
-Processing slots are separate from outbound transfer and disabled inference slots. Cancellation is checked between bounded filesystem reads; the client cannot cancel a kernel/filesystem operation that never returns. Late workers cannot publish over a newer result. Protected retention, cleanup, rejected-file handling, configurable fairness/queues and distributed-storage outage qualification remain required. Retained bytes and raw evidence stay out of Git.
+Processing slots are separate from outbound transfer and disabled inference slots. Cancellation is checked between bounded filesystem reads; the client cannot cancel a kernel/filesystem operation that never returns. Late workers cannot publish over a newer result. A [retention policy](retention.md) can delete rejected files after a time of their own. Configurable fairness/queues and distributed-storage outage qualification remain required. Retained bytes and raw evidence stay out of Git.
 
 ## Native verification
 
