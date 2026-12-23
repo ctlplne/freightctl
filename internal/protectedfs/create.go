@@ -106,3 +106,20 @@ func createAt(root *os.Root, name string, shared bool) (*os.File, error) {
 	}
 	return f, nil
 }
+
+// OpenSealableAt opens a private file that CreateAt or CreateSharedAt made
+// and somebody closed again, so that SealReadOnly can end its writing. On
+// Windows an ordinary handle may write the bytes but not change who may.
+func OpenSealableAt(root *os.Root, name string) (*os.File, error) {
+	if root == nil || !privateLeaf(name) {
+		return nil, ErrPrivacy
+	}
+	f, err := platformOpenSealableAt(root, name)
+	if err != nil {
+		return nil, err
+	}
+	if err = ValidateFile(f); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}

@@ -3718,7 +3718,7 @@
     {
       "id": "D232",
       "severity": "Availability on Windows: uploads into a store failed, and agent and sync commands ended with an error",
-      "state": "fixed locally; native CI run owed",
+      "state": "fixed; second handles and directory flushes confirmed on windows-amd64 at b93c8e3c, finished uploads see D234",
       "observed_on": "2026-12-23",
       "candidate": "69bd090c",
       "journey": "TestTheTallyFollowsEveryChange and TestMoveSentKeepsEarlierFiles on windows-amd64",
@@ -3727,7 +3727,8 @@
       "cause": "Every new private file was created for one writer only, and some commands flushed a directory through a read-only handle.",
       "resolution": "CreateSharedAt for the tally and for incoming files with a second handle; SyncDirectory for directories.",
       "regression_evidence": [
-        "docs/qualification/evidence/F1065-windows-second-handles.json"
+        "docs/qualification/evidence/F1065-windows-second-handles.json",
+        "docs/qualification/evidence/F1067-windows-finished-uploads.json"
       ]
     },
     {
@@ -3743,6 +3744,21 @@
       "resolution": "Migration 199 states once what an absolute path is, for Unix and Windows.",
       "regression_evidence": [
         "docs/qualification/evidence/F1066-windows-references.json"
+      ]
+    },
+    {
+      "id": "D234",
+      "severity": "Availability on Windows: a server could not finish uploads",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "b93c8e3c",
+      "journey": "TestTheTallyFollowsEveryChange on windows-amd64",
+      "title": "A finished upload could not be made read-only on Windows",
+      "first_failure": "tally_test.go:127: Access is denied.",
+      "cause": "The file was reopened with a handle that may not change its access list.",
+      "resolution": "OpenSealableAt asks for that right.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1067-windows-finished-uploads.json"
       ]
     }
   ]

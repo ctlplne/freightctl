@@ -87,3 +87,63 @@ func TestSealedDescriptorRequiresPrivateReadabilityAndNoByteMutation(t *testing.
 		t.Fatal("public or unreadable descriptor qualified as sealed")
 	}
 }
+
+// TestAFileThatWasClosedCanStillBeSealed: arriving bytes are written through
+// one handle and closed; the file gets its final name and is opened again to
+// be sealed.
+func TestAFileThatWasClosedCanStillBeSealed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "private")
+	if err := EnsureDirectory(path); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	want := []byte("bytes that arrived")
+	for name, create := range map[string]func(*os.Root, string) (*os.File, error){"alone": CreateAt, "shared": CreateSharedAt} {
+		f, err := create(root, name)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if _, err = f.Write(want); err != nil {
+			t.Fatal(name, err)
+		}
+		if err = f.Close(); err != nil {
+			t.Fatal(name, err)
+		}
+		if err = root.Rename(name, name+"-final"); err != nil {
+			t.Fatal(name, err)
+		}
+		if f, err = OpenSealableAt(root, name+"-final"); err != nil {
+			t.Fatal(name, err)
+		}
+		if err = SealReadOnly(f); err != nil {
+			t.Error(name, "seal it", err)
+		}
+		if state, err := Protection(f); err != nil || state != PrivateSealed {
+			t.Error(name, "not sealed", state, err)
+		}
+		if err = f.Close(); err != nil {
+			t.Error(name, err)
+		}
+		if again, err := root.OpenFile(name+"-final", os.O_RDWR, 0); err == nil {
+			again.Close()
+			t.Error(name, "a sealed file was opened for writing")
+		}
+		if got, err := root.ReadFile(name + "-final"); err != nil || !bytes.Equal(got, want) {
+			t.Error(name, "other bytes", err)
+		}
+	}
+	if f, err := OpenSealableAt(root, "missing"); !os.IsNotExist(err) {
+		if err == nil {
+			f.Close()
+		}
+		t.Error("a missing file", err)
+	}
+	if f, err := OpenSealableAt(root, "../outside"); err == nil {
+		f.Close()
+		t.Error("a file outside the directory")
+	}
+}

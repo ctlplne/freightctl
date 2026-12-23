@@ -12,6 +12,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
 // Bytes from a network can take minutes to arrive, and one server-wide lock
@@ -192,7 +193,7 @@ func (in *incoming) publish(size int64, digest string) (err error) {
 		return err
 	}
 	in.published = true
-	f, err := root.OpenFile(in.name, os.O_RDWR, 0)
+	f, err := protectedfs.OpenSealableAt(root, in.name)
 	if err != nil {
 		return err
 	}

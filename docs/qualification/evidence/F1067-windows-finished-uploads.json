@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "F1067",
+  "observed_at": "2026-12-23",
+  "base_candidate": "bfe31050",
+  "qualification_claim": false,
+  "scope": "GitHub's Windows run of b93c8e3c no longer hung, and so showed that a Windows server could not finish an upload that was received outside the storage lock.",
+  "first_failures": [
+    "TestTheTallyFollowsEveryChange, windows-amd64: publish ends with 'Access is denied.' Four more tally tests fail for the same reason or as its consequence; TestTheTallySurvivesDamage also replaced an open file with os.Rename, which Windows refuses."
+  ],
+  "contract": "An arriving file is closed, gets its final name and is opened again to be made read-only. On Windows that needs a handle with the right to change who may use the file (WRITE_DAC); an ordinary one may only write bytes. protectedfs.OpenSealableAt asks for that right, never follows a link, and refuses a file that others may use.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15. No inference.",
+    "confirmed_on_windows": "The run of b93c8e3c confirms F1065: the command package ends after 59 seconds instead of an hour, protectedfs with TestOnlySharedFilesTakeASecondWriter passes, and so do TestMoveSentKeepsEarlierFiles and TestAgentRestartStatusAndReleaseRecord.",
+    "owed_on_windows": "This change is compiled and vetted for windows/amd64 only. TestAFileThatWasClosedCanStillBeSealed covers the exact sequence on every system; the next GitHub run has to show it and the tally tests.",
+    "units": "protectedfs, custody, checks, architecture: pass on the Mac.",
+    "custody": "Full integration suite: 124 pass; stock lftp 4.9.2 and the stock XLSX sources are missing here (three tests).",
+    "security": "govulncheck 1.9.0 on this Mac: no vulnerability in called code or imported packages. GitHub's own macOS job was cancelled because no runner was free; its Linux and Windows jobs passed.",
+    "logs": {
+      "units": {
+        "sha256": "2a2be3d556e3dfbba20b7d279e98400f12c12b38624814a6a443f9a2e85365fc",
+        "bytes": 25147
+      },
+      "custody": {
+        "sha256": "ffa39aff7a1824934616a4896f697b8dcbb97546b4b24143359b532afe46f400",
+        "bytes": 22998
+      },
+      "windows_before": {
+        "sha256": "f53cc174c95102ac287f4bdc391f91db2447b37dd1ad0eef79548da670965bae",
+        "bytes": 23000
+      }
+    }
+  },
+  "limits": "TestProducerProcessingNativeBrowserSelectsOutputContractAndKeepsIngress timed out once in that run and runs only on GitHub's Linux hosts; the next run decides whether it is more than that. Windows unit tests that assume Unix paths or permission bits stay deferred (S003)."
+}

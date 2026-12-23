@@ -448,7 +448,8 @@ func TestTheTallySurvivesDamage(t *testing.T) {
 	if err = os.WriteFile(file+"-restored", line, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.Rename(file+"-restored", file); err != nil {
+	// Through the root, since os.Rename cannot replace an open file on Windows.
+	if err = d.root().Rename(UsageName+"-restored", UsageName); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = d.Recount(t.Context()); err != nil {

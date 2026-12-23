@@ -23,7 +23,7 @@ func platformDirectory(path string) (*os.File, error) {
 		return nil, err
 	}
 	defer parent.Close()
-	return createRelative(parent, leaf, path, true, false)
+	return openRelative(parent, leaf, path, windows.FILE_CREATE, true, false)
 }
 
 func platformCreateAt(root *os.Root, name string, shared bool) (*os.File, error) {
@@ -32,10 +32,22 @@ func platformCreateAt(root *os.Root, name string, shared bool) (*os.File, error)
 		return nil, err
 	}
 	defer directory.Close()
-	return createRelative(directory, name, name, false, shared)
+	return openRelative(directory, name, name, windows.FILE_CREATE, false, shared)
 }
 
-func createRelative(parent *os.File, name, displayName string, directory, shared bool) (*os.File, error) {
+func platformOpenSealableAt(root *os.Root, name string) (*os.File, error) {
+	directory, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer directory.Close()
+	return openRelative(directory, name, name, windows.FILE_OPEN, false, true)
+}
+
+// openRelative makes a private object below parent, or with FILE_OPEN opens
+// an existing one, with the right to change who may use it. Windows ignores
+// the owner-only descriptor when it opens.
+func openRelative(parent *os.File, name, displayName string, disposition uint32, directory, shared bool) (*os.File, error) {
 	connection, err := parent.SyscallConn()
 	if err != nil {
 		return nil, err
@@ -85,7 +97,7 @@ func createRelative(parent *os.File, name, displayName string, directory, shared
 		createErr = windows.NtCreateFile(&handle,
 			windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE|windows.WRITE_DAC,
 			&attributes, &status, nil, fileAttributes,
-			share, windows.FILE_CREATE, options,
+			share, disposition, options,
 			0, 0)
 		var native windows.NTStatus
 		if errors.As(createErr, &native) {

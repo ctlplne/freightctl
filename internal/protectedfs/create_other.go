@@ -35,3 +35,7 @@ func platformCreateAt(root *os.Root, name string, _ bool) (*os.File, error) {
 	}
 	return root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 }
+
+func platformOpenSealableAt(root *os.Root, name string) (*os.File, error) {
+	return root.OpenFile(name, os.O_RDWR, 0)
+}
