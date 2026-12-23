@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "F1073",
+  "observed_at": "2026-12-23",
+  "base_candidate": "fbb6d0ac",
+  "qualification_claim": false,
+  "scope": "What the finished GitHub runs of fbb6d0ac showed: the expiry search now passes there, and one form test failed once on arm64 because of a fault that is older than this week's work.",
+  "github": {
+    "commit": "fbb6d0ac",
+    "confirmed": "TestTheSweepFindsWhatIsDueAmongManyFiles (30,000 files in 0.36 and 0.40 seconds), TestTheSweepDoesNotDependOnOneIndex, TestTheRetentionWorkerDeletesWhatIsDue and TestRefusedFilesExpireSooner pass on x86_64 and arm64. The stock Prometheus workflow passes on both. The storage package's unit tests, TestTheTallySurvivesDamage among them, pass on windows-amd64.",
+    "security": "Core security passes. The vulnerability scan passes for linux/arm64 and windows/amd64; its macOS job got no machine. The same scan on the Mac finds no vulnerability that the code calls.",
+    "wan": "The emulated slow-network comparison failed on x86_64 now and on arm64 in the run before, each time while the other machine passed. In all fourteen results freightctl's accelerated sender does 8.0 to 10.1 Mbit/s; stock curl's one short sample of 8 MiB does 1.7 to 3.1, and 6.3 and 6.5 in the two that failed. The threshold stays; a fairer sample is deferred with the other nonsecurity repairs (S003).",
+    "still_failing": "The older deferred failures: AS1 line endings, pure-ftpd's stranger certificate, the two steps with outdated Debian pins, three FTPS workflows, the artifact receive browser, the browser/FTPS operator and the DAV application; Windows unit tests that assume Unix."
+  },
+  "first_failures": [
+    "arm64: TestAFormFileIsStoredWithItsSubmissionOrNotAtAll, two requests for one submission: [accepted] and [this submission is not in the state that step needs].",
+    "With one request paused right after it read its submission while another finished, both ways of sending fail each time: a whole file with that error (409 form_submission_state), a file in pieces with 'resource revision changed'.",
+    "A first test for the pieces passed on the unrepaired code. It locked a table, but every transaction locks all tables before it reads, so the request had stopped too early to show anything."
+  ],
+  "cause": "Each request reads its submission and then, in a second question, the stored file or the upload ticket. When another request for the same submission finished in between, the first answer said 'still waiting' and the second one 'already there'.",
+  "contract": "A request that finds the file stored reads the submission again under its lock and answers with its state. For pieces the ticket is read before the submission, since both change in one transaction. The file, the submission and the run are still made once; before the repair, too, nothing was stored twice or lost.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; stock curl. No inference.",
+    "tests": "TestTheSecondOfTwoRequestsHearsOfTheFirst (whole file and pieces, each with one real run), TestTwoRetriesFinishOneStrandedSubmission; form tests of checks, API and workflow.",
+    "red": "Both new tests fail on the released code. Two more break checks (no lock, any text as a submission) are noticed.",
+    "logs": {
+      "before": {
+        "sha256": "21c04e582551d2eecd5a310896dc603d9458576c77686aef4c70a29898d5ec88",
+        "bytes": 582
+      },
+      "journeys": {
+        "sha256": "2d051bb3230a4c6ec451194195b0f97201b0318474531910ee499ac9319ec668",
+        "bytes": 3185
+      },
+      "units": {
+        "sha256": "c534a2d858b2ed067f50df19c390eb64d95d11c301d0e113a1e3137406f6dc65",
+        "bytes": 177
+      },
+      "reds": {
+        "sha256": "9230b04c7b3b4ae51151cc451fa9e5587efe49ba97ae4e0c7e75d56e223cfdf2",
+        "bytes": 188
+      }
+    }
+  },
+  "limits": "Not run on GitHub yet."
+}

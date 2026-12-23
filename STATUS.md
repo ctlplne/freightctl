@@ -5,9 +5,13 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1073](docs/qualification/evidence/F1073-form-requests-at-once.json)
+stops a form from reporting a failure to someone who clicks twice although
+the file was stored (D238).
+
 [F1072](docs/qualification/evidence/F1072-expiry-search-any-index.json)
 repairs the search for expired files again: on GitHub's hosts it still met the
-time limit with 30,000 files (D237). Its confirmation there is owed.
+time limit with 30,000 files (D237). GitHub's hosts confirmed the repair.
 
 [F1071](docs/qualification/evidence/F1071-refused-files-expire.json)
 lets a retention policy delete files that failed their check sooner than

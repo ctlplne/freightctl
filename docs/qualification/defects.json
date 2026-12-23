@@ -3764,7 +3764,7 @@
     {
       "id": "D235",
       "severity": "Retention: with some 20,000 files in a partner, expired files were never deleted",
-      "state": "fixed locally; native CI run owed",
+      "state": "fixed; confirmed by the native CI run of fbb6d0ac",
       "observed_on": "2026-12-23",
       "candidate": "d3dd13cf",
       "journey": "TestTheSweepFindsWhatIsDueAmongManyFiles",
@@ -3773,13 +3773,14 @@
       "cause": "Every old file was asked about in full, and the tables behind that question had no index by file.",
       "resolution": "Migration 200 and a search in parts. That was not enough on GitHub's hosts: see D237.",
       "regression_evidence": [
-        "docs/qualification/evidence/F1070-retention-by-itself.json"
+        "docs/qualification/evidence/F1070-retention-by-itself.json",
+        "docs/qualification/evidence/F1073-form-requests-at-once.json"
       ]
     },
     {
       "id": "D236",
       "severity": "Retention: after a crash, a file could be recorded as being deleted while its bytes stayed",
-      "state": "fixed locally; native CI run owed",
+      "state": "fixed; confirmed by the native CI run of fbb6d0ac",
       "observed_on": "2026-12-23",
       "candidate": "d3dd13cf",
       "journey": "TestTheRetentionWorkerDeletesWhatIsDue",
@@ -3788,13 +3789,14 @@
       "cause": "The search left out every file whose deletion had begun.",
       "resolution": "A sweep finishes those first.",
       "regression_evidence": [
-        "docs/qualification/evidence/F1070-retention-by-itself.json"
+        "docs/qualification/evidence/F1070-retention-by-itself.json",
+        "docs/qualification/evidence/F1073-form-requests-at-once.json"
       ]
     },
     {
       "id": "D237",
       "severity": "Retention: with many files, expired files could still stay depending on PostgreSQL's statistics",
-      "state": "fixed locally; native CI run owed",
+      "state": "fixed; confirmed by the native CI run of fbb6d0ac",
       "observed_on": "2026-12-23",
       "candidate": "eac8f3f0",
       "journey": "TestTheSweepFindsWhatIsDueAmongManyFiles on both Linux hosts",
@@ -3803,7 +3805,23 @@
       "cause": "One lookup per file. When the statistics did not know the partner's rows, each lookup could read all its paths.",
       "resolution": "Each table is asked once per 10,000 files.",
       "regression_evidence": [
-        "docs/qualification/evidence/F1072-expiry-search-any-index.json"
+        "docs/qualification/evidence/F1072-expiry-search-any-index.json",
+        "docs/qualification/evidence/F1073-form-requests-at-once.json"
+      ]
+    },
+    {
+      "id": "D238",
+      "severity": "Forms: a second click or an automatic retry could be told that a submission failed although it was stored",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "fbb6d0ac",
+      "journey": "TestAFormFileIsStoredWithItsSubmissionOrNotAtAll on arm64",
+      "title": "Two requests for one form submission: one could end with a wrong error",
+      "first_failure": "this submission is not in the state that step needs",
+      "cause": "The submission and its file were read in two steps, and another request could finish in between.",
+      "resolution": "The submission is read again under its lock; for pieces the ticket is read first.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1073-form-requests-at-once.json"
       ]
     }
   ]

@@ -48,14 +48,23 @@ func (s *Service) waitingSubmission(ctx context.Context, scope store.Scope, form
 		return nil, nil, nil, 0, err
 	}
 	defer t.Tx.Rollback(ctx)
+	if !store.ValidID(id) {
+		return nil, nil, nil, 0, store.ErrSubmissionNotFound
+	}
+	// The ticket first: its end and the submission's acceptance are one step
+	// of another request, so when it has ended, the submission read after it
+	// says accepted. The other way round it could look as if nothing came.
+	open, all, err := t.SubmissionUploads(ctx, id)
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
 	if f, sub, err = t.FormSubmission(ctx, formID, id, false); err != nil || sub.State != "received" {
 		return f, sub, nil, 0, err
 	}
 	if err = t.SubmissionAcceptable(ctx, f, sub); err != nil {
 		return nil, nil, nil, 0, err
 	}
-	open, all, err := t.SubmissionUploads(ctx, id)
-	if err != nil || open == "" {
+	if open == "" {
 		return f, sub, nil, all, err
 	}
 	ticket, err = t.Upload(ctx, open)

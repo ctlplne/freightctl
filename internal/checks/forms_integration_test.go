@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
@@ -393,6 +394,136 @@ func TestAFormFileIsStoredWithItsSubmissionOrNotAtAll(t *testing.T) {
 	before = stored()
 	if _, err = h.flows.CompleteFormSubmission(h.ctx, h.public, open.Form.ID, late.ID, int64(len(goodCSV)), unread{t}); !errors.Is(err, store.ErrFormClosed) || stored() != before {
 		t.Fatal("a closed form took a file", err, stored()-before)
+	}
+}
+
+// waits returns once so many of this database's sessions wait for a lock.
+func (h *formHarness) waits(sessions int) {
+	h.t.Helper()
+	for range 400 {
+		var n int
+		if err := h.admin.QueryRow(h.ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`).Scan(&n); err != nil {
+			h.t.Fatal(err)
+		}
+		if n == sessions {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	h.t.Fatal("nobody waits for the lock")
+}
+
+// overtaken runs slow, stops it right after it read its submission, runs
+// quick meanwhile, and lets slow go on.
+func (h *formHarness) overtaken(slow, quick func() error) (slowErr, quickErr error) {
+	h.t.Helper()
+	// The first request that reads a submission waits inside that question
+	// until the administrator lets go of lock 41. The answer it then gets is
+	// the one from before it waited.
+	if _, err := h.admin.Exec(h.ctx, `CREATE OR REPLACE FUNCTION freightctl_test_pause() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$ BEGIN
+		IF current_query() LIKE 'SELECT submission_id::text%' AND pg_try_advisory_xact_lock(42) THEN PERFORM pg_advisory_xact_lock_shared(41);END IF;
+		RETURN true;END $$;
+		DROP POLICY IF EXISTS freightctl_test_pause ON secure_form_submissions;
+		CREATE POLICY freightctl_test_pause ON secure_form_submissions AS RESTRICTIVE FOR SELECT USING (freightctl_test_pause())`); err != nil {
+		h.t.Fatal(err)
+	}
+	tx, err := h.admin.Begin(h.ctx)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer tx.Rollback(h.ctx)
+	if _, err = tx.Exec(h.ctx, `SELECT pg_advisory_xact_lock(41)`); err != nil {
+		h.t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- slow() }()
+	h.waits(1)
+	quickErr = quick()
+	tx.Rollback(h.ctx)
+	return <-ended, quickErr
+}
+
+// TestTheSecondOfTwoRequestsHearsOfTheFirst: somebody who clicks twice, or
+// whose browser asks again, gets the answer that is true by then. When one
+// request finished between two looks of the other, that one was told the
+// submission had failed, although its file was stored.
+func TestTheSecondOfTwoRequestsHearsOfTheFirst(t *testing.T) {
+	h := openForms(t)
+	for name, prepare := range map[string]func() (string, func() (string, error)){
+		"the whole file": func() (string, func() (string, error)) {
+			r := h.receive(h.form, goodCSV)
+			return r.ID, func() (string, error) {
+				done, err := h.flows.CompleteFormSubmission(h.ctx, h.public, h.form.Form.ID, r.ID, int64(len(goodCSV)), io.MultiReader(strings.NewReader(goodCSV)))
+				if err != nil {
+					return "", err
+				}
+				return done.State, nil
+			}
+		},
+		"the file in pieces": func() (string, func() (string, error)) {
+			r := h.receive(h.form, goodCSV)
+			if _, err := h.piece(h.form.Form.ID, r.ID, 0, goodCSV); err != nil {
+				t.Fatal(err)
+			}
+			return r.ID, func() (string, error) {
+				done, err := h.flows.CompleteFormUpload(h.ctx, h.public, h.form.Form.ID, r.ID)
+				if err != nil {
+					return "", err
+				}
+				return done.State, nil
+			}
+		},
+	} {
+		id, send := prepare()
+		var slow, quick string
+		slowErr, quickErr := h.overtaken(func() (err error) { slow, err = send(); return err }, func() (err error) { quick, err = send(); return err })
+		if slowErr != nil || quickErr != nil || slow != "started" || quick != "started" {
+			t.Error(name, "- overtaken:", slow, slowErr, "- first:", quick, quickErr)
+		}
+		if s := h.seen(h.form, id); s.State != "started" || h.runs(s.FileID) != 1 {
+			t.Error(name, s, h.runs(s.FileID))
+		}
+	}
+	// Nothing was sent for this one, and that is still said.
+	r := h.receive(h.form, goodCSV)
+	if _, err := h.wf.Custody.CompleteSubmission(h.ctx, h.public, h.form.Form.ID, r.ID); !errors.Is(err, store.ErrRevision) {
+		t.Error("a file that never came", err)
+	}
+	if _, err := h.wf.Custody.CompleteSubmission(h.ctx, h.public, h.form.Form.ID, "no-such"); !errors.Is(err, store.ErrSubmissionNotFound) {
+		t.Error("no submission", err)
+	}
+}
+
+// TestTwoRetriesFinishOneStrandedSubmission: the file is there from a server
+// before migration 193, and both retries want to record it.
+func TestTwoRetriesFinishOneStrandedSubmission(t *testing.T) {
+	h := openForms(t)
+	r := h.receive(h.form, goodCSV)
+	file := h.put(r, goodCSV)
+	tx, err := h.admin.Begin(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(h.ctx)
+	if _, err = tx.Exec(h.ctx, `SELECT 1 FROM secure_form_submissions WHERE submission_id=$1 FOR UPDATE`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	var both sync.WaitGroup
+	var errs [2]error
+	var states [2]string
+	for i := range 2 {
+		both.Go(func() {
+			done, err := h.flows.CompleteFormSubmission(h.ctx, h.public, h.form.Form.ID, r.ID, int64(len(goodCSV)), unread{t})
+			if errs[i] = err; err == nil {
+				states[i] = done.State
+			}
+		})
+	}
+	h.waits(2)
+	tx.Rollback(h.ctx)
+	both.Wait()
+	if errs != [2]error{} || states != [2]string{"started", "started"} || h.runs(file.ID) != 1 {
+		t.Fatal(states, errs, h.runs(file.ID))
 	}
 }
 

@@ -108,6 +108,12 @@ func (s *Service) AcceptFormSubmission(ctx context.Context, scope store.Scope, f
 		return nil, err
 	}
 	if stored != nil {
+		// Or another request for this submission stored it and finished
+		// since the submission was read. It is read again under its lock,
+		// so that this one says so instead of recording it a second time.
+		if _, sub, err = t.FormSubmission(ctx, formID, id, true); err != nil || sub.State != "received" {
+			return sub, err
+		}
 		if err = t.AcceptSubmission(ctx, formID, id, stored.ID, path); err != nil {
 			return nil, err
 		}
