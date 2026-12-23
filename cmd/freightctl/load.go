@@ -67,9 +67,10 @@ var admissionRefusals = map[string]bool{
 	// The server's request admission is full (api: 503 capacity_busy).
 	"capacity_busy": true,
 	// Custody reached its configured byte quota (api: 507 storage_quota_reached).
-	"storage_quota_reached":        true,
-	"tenant_storage_quota_reached": true,
-	"http_429":                     true,
+	"storage_quota_reached":         true,
+	"tenant_storage_quota_reached":  true,
+	"partner_storage_quota_reached": true,
+	"http_429":                      true,
 }
 
 func runTransferLoad(args []string, stdout io.Writer) error {

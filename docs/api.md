@@ -193,6 +193,7 @@ shared layers, so any route may give them:
 | `database_unavailable` | 503 | PostgreSQL could not be reached or the connection to it dropped, so nothing after that was recorded or acknowledged | Retry once it is reachable; operator: check `/readyz` and the database |
 | `storage_quota_reached` | 507 | The server's storage quota, which all tenants share, is reached | Operator: remove files under retention or raise the quota |
 | `tenant_storage_quota_reached` | 507 | The tenant holds as much of the storage as one tenant may; others are not affected | Delete files, or ask the operator for a larger part ([storage](storage-full.md#one-tenant-may-not-take-it-all)) |
+| `partner_storage_quota_reached` | 507 | This partner holds as much of the tenant's storage as the tenant lets it; the tenant's other partners are not affected | Delete files, or ask the tenant's administrator for more ([storage](storage-full.md#a-limit-for-a-single-partner)) |
 
 The browser turns each of these codes into a sentence saying what happened
 and what to do next (`web/src/shared-refusals.ts`), so nobody has to look a

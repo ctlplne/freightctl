@@ -357,6 +357,8 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	}
 	m.HandleFunc(workspaceRoutes[0], s.partners)
 	m.HandleFunc(workspaceRoutes[1], s.partners)
+	m.HandleFunc(workspaceRoutes[7], s.partnerStorage)
+	m.HandleFunc(workspaceRoutes[8], s.partnerStorage)
 	m.HandleFunc(signInRoutes[0], s.createBrowserSession)
 	m.HandleFunc(signInRoutes[1], s.currentBrowserSession)
 	m.HandleFunc(signInRoutes[2], s.logoutBrowser)
@@ -710,6 +712,8 @@ func errorStatus(err error) (int, string) {
 		return 400, "invalid_onboarding_command"
 	case errors.Is(err, store.ErrPartnerInput):
 		return 400, "invalid_partner_command"
+	case errors.Is(err, store.ErrPartnerStorageInput):
+		return 400, "invalid_storage_limit"
 	case errors.Is(err, store.ErrPartnerExists):
 		return 409, "partner_exists"
 	case errors.Is(err, store.ErrAccountInput):
@@ -768,6 +772,8 @@ func errorStatus(err error) (int, string) {
 		return 422, "integrity_mismatch"
 	case errors.Is(err, custody.ErrTenantCapacity):
 		return 507, "tenant_storage_quota_reached"
+	case errors.Is(err, custody.ErrPartnerCapacity):
+		return 507, "partner_storage_quota_reached"
 	case errors.Is(err, custody.ErrCapacity):
 		return 507, "storage_quota_reached"
 	case errors.Is(err, custody.ErrStorageFull):
@@ -891,7 +897,7 @@ var signInRoutes = []string{
 
 // workspaceRoutes are the partner workspace routes the contract test
 // compares against docs/api/partner-workspace.openapi.json: the partner
-// directory, the caller's identity, custody reconciliation, the signed
+// directory with its storage limits, the caller's identity, custody reconciliation, the signed
 // audit export and the caller's recent events.
 var workspaceRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/partner-directory",
@@ -901,6 +907,8 @@ var workspaceRoutes = []string{
 	"GET /v1/tenants/{tenant}/partners/{partner}/audit/export",
 	"GET /v1/tenants/{tenant}/partners/{partner}/events",
 	"POST /v1/tenants/{tenant}/partners/{partner}/audit/export/segments",
+	"GET /v1/tenants/{tenant}/partners/{partner}/partner-directory/storage",
+	"PUT /v1/tenants/{tenant}/partners/{partner}/partner-directory/{target}/storage-limit",
 }
 
 // eventPage answers GET …/events: the caller's newest events, at most

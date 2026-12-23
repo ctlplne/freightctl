@@ -68,6 +68,50 @@ read and delete its files, and store new ones once it is below the limit.
 The storage as a whole stays the last word: a limit larger than
 `--max-stored-bytes` does not make room.
 
+### A limit for a single partner
+
+A tenant works with several partners, and they share its part of the
+storage. Without a rule one partner can fill that part and leave no room for
+the others, like one roommate who fills the flat's cellar.
+
+So whoever administers the tenant can limit a single partner. In the
+browser: **Partners**, **Storage per partner**, **Change limit**. The same
+place shows how much the tenant and each partner store, and what the
+operator allows the tenant. On the command line:
+
+```bash
+freightctl partner-storage --tenant TENANT_UUID --partner ADMIN_PARTNER_UUID --token-file .private/manager.token
+```
+
+```bash
+freightctl partner-storage-limit --tenant TENANT_UUID --partner ADMIN_PARTNER_UUID --token-file .private/manager.token \
+  --target-partner PARTNER_UUID --max-bytes 5000000000 --expected-revision 0 --idempotency-key payroll-5gb
+```
+
+Over HTTPS these are `GET …/partner-directory/storage` and
+`PUT …/partner-directory/{target}/storage-limit`
+([contract](api/partner-workspace.openapi.json)).
+
+- `--expected-revision` is the limit you saw and want to replace, 0 if there
+  is none. If somebody changed it meanwhile, yours is refused with
+  `409 revision_conflict` instead of silently undoing theirs.
+- A number you leave out takes that limit away; without either the partner
+  has no limit of its own.
+- Only a tenant administrator can see or change these limits. The partner
+  cannot, nor can its own account managers, who could otherwise lift it.
+- Each change is an event (`PartnerStorageLimitSet`) in the audit history of
+  the administrator's own partner, with who made it and when.
+
+A partner at its limit gets `507 partner_storage_quota_reached` over HTTPS
+and the usual answers for a full quota over the other protocols. The limit
+of the tenant and the size of the storage still apply: whichever is reached
+first refuses the file. A limit below what the partner already has deletes
+nothing.
+
+A limit set in the browser or over HTTPS is in force at once for every
+server on the same storage. One set on the command line, which may run on
+another machine, takes up to a minute, as for a tenant's limit.
+
 ### Who holds what
 
 `freightctl storage-tenants --storage DIR` on the server lists what each
@@ -78,11 +122,11 @@ reports how much the largest tenant holds, and with
 limit, without naming one. The alert `FreightctlTenantStorageNearLimit` warns
 at 80 percent.
 
-The tenants are counted when a server starts and then kept up to date with
-every change. Until the first count after an upgrade is done, only
-what a tenant stored since then counts toward its limit. A limit that is
+Tenants and partners are counted when a server starts and then kept up to
+date with every change. Until the first count after an upgrade is done, only
+what a tenant or partner stored since then counts toward its limit. A limit that is
 reached is checked against a new count at most every ten minutes, so after a
-crash a tenant may be refused that long for room it no longer uses.
+crash one of them may be refused that long for room it no longer uses.
 
 ## What is kept
 

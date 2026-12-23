@@ -155,42 +155,20 @@ func runStorageLimit(ctx context.Context, args []string, stdout, stderr io.Write
 	return out.Encode(limit)
 }
 
-// applyLimits copies the tenants' own limits from PostgreSQL into the store,
-// where every command that stores files finds them.
-func applyLimits(ctx context.Context, db *store.Store, disk *custody.Disk) (changed bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	limits, err := db.StorageLimits(ctx)
-	if err != nil {
-		return false, err
-	}
-	own := make([]custody.TenantLimit, len(limits))
-	for i, l := range limits {
-		own[i].Tenant = l.Tenant
-		if l.MaxBytes != nil {
-			own[i].Bytes = *l.MaxBytes
-		}
-		if l.MaxObjects != nil {
-			own[i].Objects = *l.MaxObjects
-		}
-	}
-	return disk.SetTenantLimits(own)
-}
-
 const limitsEvery = 30 * time.Second
 
 // tendStore looks after the custody store in the background for as long as a
 // server runs: it recounts it, so that its quota stays true, and keeps the
-// tenants' own limits in it current. The returned function ends it.
+// limits of tenants and partners in it current. The returned function ends it.
 func tendStore(ctx context.Context, db *store.Store, disk *custody.Disk, logs *slog.Logger) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	limits, done := make(chan struct{}), make(chan struct{})
 	apply := func() {
-		changed, err := applyLimits(ctx, db, disk)
+		changed, err := custody.ApplyLimits(ctx, db, disk)
 		if err != nil && ctx.Err() == nil {
-			logs.Warn("the tenants' own storage limits could not be refreshed; the last ones stay in force", "event", "storage_limits_failed", "error", err.Error())
+			logs.Warn("the storage limits of tenants and partners could not be refreshed; the last ones stay in force", "event", "storage_limits_failed", "error", err.Error())
 		} else if changed {
-			logs.Info("the tenants' own storage limits changed", "event", "storage_limits_changed")
+			logs.Info("the storage limits of tenants and partners changed", "event", "storage_limits_changed")
 		}
 	}
 	apply() // before the first file arrives

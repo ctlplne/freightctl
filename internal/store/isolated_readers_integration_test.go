@@ -36,7 +36,7 @@ func TestAnIsolatedReaderWithExtraRightsIsFound(t *testing.T) {
 	}{
 		{"freightctl_retention_reader", "freightctl_retention_reader_safe", nil},
 		{"freightctl_drain_reader", "freightctl_drain_reader_safe", nil},
-		{"freightctl_limits_reader", "freightctl_limits_reader_safe", []string{"SELECT ON files", "SELECT(tenant_id) ON tenants"}},
+		{"freightctl_limits_reader", "freightctl_limits_reader_safe", []string{"SELECT ON files", "SELECT(tenant_id) ON tenants", "INSERT ON partner_storage_limits"}},
 	} {
 		safe := func(want bool, after string) {
 			t.Helper()

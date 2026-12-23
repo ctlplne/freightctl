@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { newAccountCredential, operationKey } from "./crypto";
+import { PartnerStorage } from "./partner-storage";
 import {
   ApiError,
   asPartnerPage,
@@ -273,6 +274,7 @@ export function Partners({
           Next directory page
         </button>
       </div>
+      <PartnerStorage api={api} refresh={refresh + reload} />
       <form
         onSubmit={(e) => {
           e.preventDefault();

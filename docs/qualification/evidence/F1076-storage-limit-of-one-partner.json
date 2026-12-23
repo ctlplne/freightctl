@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "F1076",
+  "observed_at": "2026-12-24",
+  "base_candidate": "22070576",
+  "qualification_claim": false,
+  "scope": "A storage limit for a single partner of a tenant, and a view for tenant administrators of what the tenant and each partner store and may store.",
+  "contract": [
+    "The storage's tally keeps one line per partner beside the tenant's, changed under the same lock. A partner at its limit is refused with 507 partner_storage_quota_reached, in bytes or in files, by every program that stores files; the tenant's other partners go on.",
+    "Only a tenant administrator sees or sets these limits, in the browser (Partners, Storage per partner), over HTTPS or with partner-storage and partner-storage-limit. The partner and its account managers cannot; PostgreSQL refuses it too (migration 203).",
+    "Each decision names the revision it replaces, is made once per key, and is a PartnerStorageLimitSet event in the journal, in the same transaction. Rows are only ever added.",
+    "A limit set in the browser or over HTTPS holds from the next file on for every server on the same storage; one set on the command line within a minute.",
+    "The tenant's own limit and the storage's quota still apply; the first one reached refuses. A limit below what a partner holds deletes nothing.",
+    "During an upgrade a program from before the partners' lines may write the tally anew without them. The tally then says that the partners are not counted; no partner is refused on an unknown number, and the next recount completes them."
+  ],
+  "first_failures": [
+    "The first browser run found that the spoken name of the Change limit button did not contain its visible words, so voice control could not find it. The name was changed.",
+    "The second browser run failed in the test itself: the test tool's own request client does not accept the test server's pinned certificate. The answer is now dropped inside the page.",
+    "The store package's first full run failed in three tests. One opens the shared development database, which was still at schema 202 without the new table; the run was repeated against a database at schema 203. Two package tests met their 60 second budget while the machine was busy and pass alone, three times each.",
+    "One break was not noticed: a partner at its limit could have made the store recount as often as it asked. A test for it was added. Five other breaks had not compiled or migrated; they were repaired and run again."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 40 to 120; Go 1.27.5; PostgreSQL 16.15; Brave with Chromium 159 in its sandbox. No inference.",
+    "tests": "TestOnePartnerHasAStorageLimit (HTTPS, two servers on one storage, command line; twice with the race detector), TestATenantAdministratorLimitsAPartner (authority, concurrent decisions, forged rows and events), TestAnIsolatedReaderWithExtraRightsIsFound, TestPartnerStorageNativeBrowser (a lost answer, somebody else's change, removal, 2 accessibility checks), partner_limits_test.go; every older tally test now also compares each partner's line with the directory. The store package's integration tests, partner, restore and metrics journeys, 463 web tests, 51 contracts.",
+    "red": "26 breaks in the program and the migration are noticed.",
+    "logs": {
+      "journeys": {
+        "sha256": "0b5b81a61a5d97ce9649a2edf7f7897eeb23a9d59a8e9fd881e902984fa816f9",
+        "bytes": 175
+      },
+      "units": {
+        "sha256": "145e85b011a486980702937ede31ce98f3686a49d02f5bee1fa22c28c2b03573",
+        "bytes": 401
+      },
+      "integration": {
+        "sha256": "43f1f4935f8fee3bf0105f765710f754396ca584409f82e1d23de27e8a9cd1af",
+        "bytes": 60
+      },
+      "integration_first": {
+        "sha256": "ec871be83b26d666d1afab09fc48125defa0e697a42ad661d02665a720d91833",
+        "bytes": 608
+      },
+      "browser": {
+        "sha256": "f4697828b60a2f240afbc7d4db222fd4841d50119103e5d0f0926b93d2a7ab04",
+        "bytes": 325
+      },
+      "web": {
+        "sha256": "567f80cdd5ba680edaf1f193118c77fc1abd24666b796c950e5f1f8bc7c2c164",
+        "bytes": 46817
+      },
+      "reds": {
+        "sha256": "9f8d6aab696e664edaf057ac76c190db273317df5d9d7e2207d04acefd475978",
+        "bytes": 6274
+      }
+    }
+  },
+  "native": "GitHub's x86_64 and arm64 hosts confirmed F1074 (D239) and F1075 (D240) in run 51418622197 for 22070576: the SFTP session, single-tenant limit and isolated-reader tests pass, and so does the metadata restore at schema 202. This record's own change has not run there yet.",
+  "limits": "A partner's own people do not see its limit, only the refusal. There is no general rule for all partners and no warning before a partner is full. An estate export does not carry the limits. Not run on GitHub yet."
+}

@@ -27,10 +27,20 @@ import (
 // knows only what came since, so it is too low and refuses nobody wrongly.
 // The second line also names this set of lines, so that a process that
 // remembers where a tenant's line was notices that they were written anew.
+//
+// A tenant works with several partners, and one of those must not take the
+// whole part of the tenant either. So each partner has a line of its own
+// among the others, which begins with both names, tenant_partner. The second
+// line says on its own whether the partners were counted too, because a
+// program from before their lines counts only the tenants.
 
 // ErrTenantCapacity says the tenant holds as much as it may, while the store
 // itself may have room. It is a kind of ErrCapacity.
 var ErrTenantCapacity = fmt.Errorf("%w: this tenant holds as much as it may (--tenant-storage-percent, or its own storage-limit)", ErrCapacity)
+
+// ErrPartnerCapacity says one partner of the tenant holds as much as the
+// tenant lets it, while the tenant itself may have room.
+var ErrPartnerCapacity = fmt.Errorf("%w: this partner holds as much as its tenant lets it (partner-storage-limit)", ErrCapacity)
 
 var tenantPercent int64 = 100
 
@@ -56,17 +66,23 @@ func part(whole, percent int64) int64 {
 	return whole/100*percent + whole%100*percent/100
 }
 
-// tenantOf names the tenant whose bytes a file of the store holds, also
-// while they arrive or wait for a restart.
-func tenantOf(name string) string {
+// holdersOf names those whose bytes a file of the store holds, also while
+// they arrive or wait for a restart: its tenant, and that tenant's partner.
+// Such a name is also the name of a line.
+func holdersOf(name string) (tenant, partner string) {
 	name = strings.TrimPrefix(name, incomingPrefix)
 	if len(name) < 110 || !validName(name[:110]) {
-		return ""
+		return "", ""
 	}
-	return name[:36]
+	return name[:tenantName], name[:partnerName]
 }
 
-// tenantUse is one tenant's line.
+const (
+	tenantName  = 36              // tenant
+	partnerName = tenantName + 37 // tenant_partner
+)
+
+// tenantUse is one tenant's line, or one partner's.
 type tenantUse struct {
 	bytes, objects int64
 	// What was added or renamed since the recount named pass began.
@@ -93,16 +109,17 @@ func openLine(b []byte) (string, bool) {
 }
 
 func encodeTenantSet(set string, counted bool) []byte {
-	return sealLine(fmt.Sprintf("%s set %s counted %t", tenantSet, set, counted))
+	return sealLine(fmt.Sprintf("%s set %s counted %t partners %t", tenantSet, set, counted, counted))
 }
 
-func decodeTenantSet(b []byte) (set string, counted, ok bool) {
+// decodeTenantSet also reads the line of a program that knows no partners.
+func decodeTenantSet(b []byte) (set string, counted, partners, ok bool) {
 	line, ok := openLine(b)
 	if !ok {
-		return "", false, false
+		return "", false, false, false
 	}
-	n, err := fmt.Sscanf(line, tenantSet+" set %s counted %t", &set, &counted)
-	return set, counted, err == nil && n == 2
+	n, _ := fmt.Sscanf(line, tenantSet+" set %s counted %t partners %t", &set, &counted, &partners)
+	return set, counted, partners, n >= 2
 }
 
 func (u *tenantUse) encode(tenant string) []byte {
@@ -169,21 +186,21 @@ func (x *tenantIndex) read(f *os.File) error {
 
 // loadTenants reads the second line. The caller holds the lock.
 func (l *ledger) loadTenants(h *tallyHandle, line []byte) error {
-	set, counted, ok := decodeTenantSet(line)
+	set, counted, partners, ok := decodeTenantSet(line)
 	if !ok {
 		return l.newTenants(h, nil, false)
 	}
 	if h.tenants.set != set {
 		h.tenants = tenantIndex{set: set, at: map[string]int64{}, end: tenantRows}
 	}
-	l.index, l.known = &h.tenants, counted
+	l.index, l.known, l.partners = &h.tenants, counted, counted && partners
 	return nil
 }
 
 // newTenants writes all lines anew, under a new name.
 func (l *ledger) newTenants(h *tallyHandle, use map[string]*tenantUse, counted bool) error {
 	h.tenants = tenantIndex{set: secure.NewID(), at: map[string]int64{}, end: tenantRows}
-	l.index, l.known, l.used, l.savedUse = &h.tenants, false, nil, nil
+	l.index, l.known, l.partners, l.used, l.savedUse = &h.tenants, false, false, nil, nil
 	// Until all of them are there, they do not count.
 	if _, err := l.file.WriteAt(encodeTenantSet(h.tenants.set, false), tallyLine); err != nil {
 		return err
@@ -216,14 +233,13 @@ func (l *ledger) newTenants(h *tallyHandle, use map[string]*tenantUse, counted b
 	if _, err := l.file.WriteAt(encodeTenantSet(h.tenants.set, true), tallyLine); err != nil {
 		return err
 	}
-	l.known = true
+	l.known, l.partners = true, true
 	return nil
 }
 
-// tenant finds the line of the tenant a file belongs to, or nil if it
-// belongs to none or the lines cannot be used.
-func (l *ledger) tenant(name string) *tenantUse {
-	tenant := tenantOf(name)
+// holder finds the line of a tenant or partner, or nil if there is no such
+// name or the lines cannot be used.
+func (l *ledger) holder(tenant string) *tenantUse {
 	if tenant == "" || l.failed != nil || l.damaged {
 		return nil
 	}
@@ -238,7 +254,7 @@ func (l *ledger) tenant(name string) *tenantUse {
 		found, err := l.findTenant(tenant)
 		if errors.Is(err, errTenantLine) {
 			// The first line still counts. A recount writes these anew.
-			l.known, l.damaged = false, true
+			l.known, l.partners, l.damaged = false, false, true
 			return nil
 		}
 		if err != nil {
@@ -300,9 +316,20 @@ func (l *ledger) saveTenants() error {
 	return nil
 }
 
+// holders are the lines a file counts in.
+func (l *ledger) holders(name string) (lines []*tenantUse) {
+	tenant, partner := holdersOf(name)
+	for _, holder := range []string{tenant, partner} {
+		if u := l.holder(holder); u != nil {
+			lines = append(lines, u)
+		}
+	}
+	return lines
+}
+
 func (l *ledger) add(name string, bytes, objects int64) {
 	l.tally.add(bytes, objects)
-	if u := l.tenant(name); u != nil {
+	for _, u := range l.holders(name) {
 		u.bytes, u.objects = u.bytes+bytes, u.objects+objects
 		u.noted(l.pass, bytes, objects)
 	}
@@ -310,14 +337,14 @@ func (l *ledger) add(name string, bytes, objects int64) {
 
 func (l *ledger) subtract(name string, bytes, objects int64) {
 	l.tally.subtract(bytes, objects)
-	if u := l.tenant(name); u != nil {
+	for _, u := range l.holders(name) {
 		u.bytes, u.objects = max(0, u.bytes-bytes), max(0, u.objects-objects)
 	}
 }
 
 func (l *ledger) noted(name string, bytes, objects int64) {
 	l.tally.noted(bytes, objects)
-	if u := l.tenant(name); u != nil {
+	for _, u := range l.holders(name) {
 		u.noted(l.pass, bytes, objects)
 	}
 }
@@ -332,14 +359,16 @@ func (u *tenantUse) noted(pass string, bytes, objects int64) {
 	u.passBytes, u.passObjects = u.passBytes+bytes, u.passObjects+objects
 }
 
-// space says whether bytes more fit, into the store and into the part of
-// it that the file's tenant may hold.
+// space says whether bytes more fit, into the store and into the parts of
+// it that the file's tenant and partner may hold.
 func (l *ledger) space(name string, bytes, maximum int64) error {
 	if bytes > maximum-l.bytes {
 		return ErrCapacity
 	}
-	if u, most, _ := l.limited(name, maximum); u != nil && maximum != unlimited && bytes > most-u.bytes {
-		return ErrTenantCapacity
+	for _, h := range l.limited(name, maximum) {
+		if maximum != unlimited && bytes > h.bytes-h.use.bytes {
+			return h.full
+		}
 	}
 	return l.failed
 }
@@ -352,25 +381,44 @@ func (l *ledger) room(name string, bytes, objects, maximum int64) error {
 	if err := l.space(name, bytes, maximum); err != nil {
 		return err
 	}
-	if u, _, most := l.limited(name, maximum); u != nil && u.objects+max(objects, 1) > most {
-		return ErrTenantCapacity
+	for _, h := range l.limited(name, maximum) {
+		if h.use.objects+max(objects, 1) > h.objects {
+			return h.full
+		}
 	}
 	return nil
 }
 
-// limited finds the tenant's line and how much it may hold, if that is not
-// everything.
-func (l *ledger) limited(name string, maximum int64) (u *tenantUse, bytes, objects int64) {
+// bound is how much one line may reach, and what to say when it has.
+type bound struct {
+	use            *tenantUse
+	bytes, objects int64
+	full           error
+}
+
+// limited finds the lines of a file's tenant and partner that may not hold
+// everything, and how much they may.
+func (l *ledger) limited(name string, maximum int64) (bounds []bound) {
 	own, err := l.own()
 	if err != nil {
 		l.failed = err // so nothing is stored on a guess
-		return nil, 0, 0
+		return nil
 	}
-	bytes, objects, limited := shareOf(own[tenantOf(name)], l.percent, maximum, l.limit)
-	if !limited {
-		return nil, 0, 0
+	tenant, partner := holdersOf(name)
+	for _, h := range []struct {
+		name    string
+		percent int64
+		full    error
+	}{{tenant, l.percent, ErrTenantCapacity}, {partner, 100, ErrPartnerCapacity}} {
+		bytes, objects, limited := shareOf(own[h.name], h.percent, maximum, l.limit)
+		if !limited {
+			continue
+		}
+		if u := l.holder(h.name); u != nil {
+			bounds = append(bounds, bound{u, bytes, objects, h.full})
+		}
 	}
-	return l.tenant(name), bytes, objects
+	return bounds
 }
 
 // settleTenants ends a recount: what it saw of each tenant, and what was
@@ -456,12 +504,12 @@ func (d *Disk) Tenants() (list []TenantUse, err error) {
 			return err
 		}
 		for tenant, u := range all {
-			if u.bytes > 0 || u.objects > 0 {
+			if len(tenant) == tenantName && (u.bytes > 0 || u.objects > 0) {
 				list = append(list, TenantUse{Tenant: tenant, Bytes: u.bytes, Objects: u.objects, MaxBytes: own[tenant].Bytes, MaxObjects: own[tenant].Objects})
 			}
 		}
 		for tenant, limit := range own {
-			if u := all[tenant]; u == nil || u.bytes == 0 && u.objects == 0 {
+			if u := all[tenant]; len(tenant) == tenantName && (u == nil || u.bytes == 0 && u.objects == 0) {
 				list = append(list, TenantUse{Tenant: tenant, MaxBytes: limit.Bytes, MaxObjects: limit.Objects})
 			}
 		}
@@ -478,4 +526,46 @@ func (d *Disk) Tenants() (list []TenantUse, err error) {
 // tenant may hold that has no limit of its own.
 func (d *Disk) TenantLimit(maximum int64) (bytes, objects int64) {
 	return part(maximum, d.tenantPercent()), max(1, part(d.objectLimit(), d.tenantPercent()))
+}
+
+// Share is what a tenant or one partner of it holds, and the most it may
+// hold. A limit of 0 says that nothing but the store itself limits it.
+type Share struct {
+	Bytes, Objects, MaxBytes, MaxObjects int64
+}
+
+// Shares says what one tenant holds of a store of maximum bytes, and what
+// each of these partners of it does, in their order. Until a recount has
+// added them up, counted is false and only the limits mean anything.
+func (d *Disk) Shares(tenant string, partners []string, maximum int64) (whole Share, each []Share, counted bool, err error) {
+	defer d.heal(&err)
+	if err = d.CheckIdentity(); err != nil {
+		return whole, nil, false, err
+	}
+	err = d.tallied(true, func(l *ledger) error {
+		own, err := l.own()
+		if err != nil {
+			return err
+		}
+		share := func(name string, percent int64) (s Share) {
+			if u := l.holder(name); u != nil {
+				s.Bytes, s.Objects = u.bytes, u.objects
+			}
+			bytes, objects, _ := shareOf(own[name], percent, maximum, l.limit)
+			if bytes < maximum {
+				s.MaxBytes = bytes
+			}
+			if objects < l.limit {
+				s.MaxObjects = objects
+			}
+			return s
+		}
+		whole, each = share(tenant, l.percent), make([]Share, len(partners))
+		for i, partner := range partners {
+			each[i] = share(tenant+"_"+partner, 100)
+		}
+		counted = l.known && l.partners
+		return l.failed
+	})
+	return whole, each, counted, err
 }

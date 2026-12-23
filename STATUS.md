@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1076](docs/qualification/evidence/F1076-storage-limit-of-one-partner.json)
+lets a tenant administrator see what each partner stores and limit a single
+one, in the browser, over HTTPS and on the command line (migration 203).
+GitHub's hosts confirmed the two repairs below.
+
 [F1075](docs/qualification/evidence/F1075-storage-limit-of-one-tenant.json)
 adds `storage-limit`, which gives a single tenant a storage limit of its own,
 larger or smaller than everybody's, and repairs a security check of two

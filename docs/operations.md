@@ -95,7 +95,9 @@ test checks that every one exists.
   ([how](development.md)). `-tenant-storage-percent` keeps one tenant from
   taking all of it
   ([how](storage-full.md#one-tenant-may-not-take-it-all)),
-  `freightctl storage-limit` gives a single tenant a limit of its own, and
+  `freightctl storage-limit` gives a single tenant a limit of its own, a
+  tenant administrator can
+  [limit a single partner](storage-full.md#a-limit-for-a-single-partner), and
   `freightctl storage-tenants` lists what each holds. Where new files are held for checks,
   `-max-waiting-checks` bounds how many of one account's files may wait, and
   [`check-worker`](intake.md#files-of-other-accounts-and-checks-that-run-by-themselves)

@@ -79,10 +79,35 @@ func exact(t *testing.T, d *Disk, path, after string) {
 	if len(held) != 0 {
 		t.Fatalf("after %s the tally knows nothing of %v", after, held)
 	}
+	partners := holderTruth(t, path, 2)
+	if err = d.tallied(true, func(l *ledger) error {
+		lines := l.used
+		if l.file != nil {
+			if lines, err = l.allTenants(); err != nil {
+				return err
+			}
+		}
+		for name, u := range lines {
+			if len(name) == 36 || u.bytes == 0 && u.objects == 0 {
+				continue
+			}
+			if says := (TenantUse{Tenant: name, Bytes: u.bytes, Objects: u.objects}); partners[name] != says {
+				t.Errorf("after %s the tally says partner %+v, the directory has %+v", after, says, partners[name])
+			}
+			delete(partners, name)
+		}
+		return nil
+	}); err != nil || len(partners) != 0 {
+		t.Fatalf("after %s the tally knows nothing of the partners %v %v", after, partners, err)
+	}
 }
 
 // tenantTruth adds the directory up for each tenant.
-func tenantTruth(t *testing.T, path string) map[string]TenantUse {
+func tenantTruth(t *testing.T, path string) map[string]TenantUse { return holderTruth(t, path, 1) }
+
+// holderTruth does so for the first parts of the names TENANT_PARTNER_FILE:
+// with one for each tenant, with two for each of its partners.
+func holderTruth(t *testing.T, path string, first int) map[string]TenantUse {
 	t.Helper()
 	entries, err := os.ReadDir(path)
 	if err != nil {
@@ -90,8 +115,8 @@ func tenantTruth(t *testing.T, path string) map[string]TenantUse {
 	}
 	held := map[string]TenantUse{}
 	for _, e := range entries {
-		tenant, _, found := strings.Cut(strings.TrimPrefix(e.Name(), "recv_"), "_")
-		if !found || strings.HasPrefix(e.Name(), ".") || strings.HasSuffix(e.Name(), "-synced") {
+		parts := strings.SplitN(strings.TrimPrefix(e.Name(), "recv_"), "_", 3)
+		if len(parts) != 3 || strings.HasPrefix(e.Name(), ".") || strings.HasSuffix(e.Name(), "-synced") {
 			continue
 		}
 		st, err := e.Info()
@@ -101,6 +126,7 @@ func tenantTruth(t *testing.T, path string) map[string]TenantUse {
 		if err != nil {
 			t.Fatal(err)
 		}
+		tenant := strings.Join(parts[:first], "_")
 		held[tenant] = TenantUse{Tenant: tenant, Bytes: held[tenant].Bytes + st.Size(), Objects: held[tenant].Objects + 1}
 	}
 	return held
@@ -469,7 +495,7 @@ func TestTheTallySurvivesDamage(t *testing.T) {
 	add("the first object")
 	file := filepath.Join(path, UsageName)
 	line, err := os.ReadFile(file)
-	if err != nil || len(line) != tenantRows+3*tallyLine {
+	if err != nil || len(line) != tenantRows+(3+3)*tallyLine { // three tenants with a partner each
 		t.Fatal(len(line), err)
 	}
 	line = line[:tallyLine] // as a program from before the tenants' lines leaves it

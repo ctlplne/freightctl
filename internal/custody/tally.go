@@ -24,10 +24,9 @@ import (
 //
 // So the store keeps a tally, like the counter at a car park's gate: one
 // line in a small private file beside the objects, and one for each tenant
-// (tally_tenants.go). Whoever makes, resizes,
-// renames or removes a file there does it together with its line in the
-// tally, under a file lock that every freightctl process takes for just
-// that moment. Asking whether something fits costs the same for ten objects
+// and each partner (tally_tenants.go). Whoever makes, resizes, renames or
+// removes a file there does it together with its lines in the tally, under
+// a file lock that every freightctl process takes for just that moment. Asking whether something fits costs the same for ten objects
 // and for a million.
 //
 // Room is counted before a file is made and given back after one is gone,
@@ -257,12 +256,13 @@ type ledger struct {
 	saved tally
 	file  *os.File // nil where the storage has no file locks
 	limit int64
-	// The tenants' lines: which part one may hold, which tenants have a limit
-	// of their own instead, whether a recount has added them up, and those
-	// this change has looked at.
+	// The tenants' and partners' lines: which part a tenant may hold, who has
+	// a limit of its own, whether a recount has added them up, and those this
+	// change has looked at.
 	percent  int64
 	own      func() (map[string]TenantLimit, error)
 	known    bool
+	partners bool
 	damaged  bool
 	failed   error
 	index    *tenantIndex
@@ -313,7 +313,7 @@ func (d *Disk) tallied(fresh bool, change func(l *ledger) error) error {
 				return err
 			}
 			l.bytes, l.objects = seen.bytes, seen.objects
-			l.known, l.used, l.savedUse = true, seen.tenants, map[string]tenantUse{}
+			l.known, l.partners, l.used, l.savedUse = true, true, seen.tenants, map[string]tenantUse{}
 		}
 		return change(l)
 	}
@@ -403,11 +403,15 @@ func (d *Disk) addUp(ctx context.Context, clear func(fs.FileInfo) bool) (seen *t
 				continue
 			}
 			seen.bytes, seen.objects = seen.bytes+st.Size(), seen.objects+1
-			if tenant := tenantOf(st.Name()); tenant != "" {
-				u := seen.tenants[tenant]
+			tenant, partner := holdersOf(st.Name())
+			for _, holder := range []string{tenant, partner} {
+				if holder == "" {
+					continue
+				}
+				u := seen.tenants[holder]
 				if u == nil {
 					u = &tenantUse{}
-					seen.tenants[tenant] = u
+					seen.tenants[holder] = u
 				}
 				u.bytes, u.objects = u.bytes+st.Size(), u.objects+1
 			}
@@ -517,8 +521,8 @@ func (d *Disk) roomFor(change func(l *ledger) error) error {
 	}
 	err := d.tallied(true, seen)
 	patience := time.Minute
-	if errors.Is(err, ErrTenantCapacity) {
-		patience = recountOften // a tenant that is full must not keep the store busy
+	if errors.Is(err, ErrTenantCapacity) || errors.Is(err, ErrPartnerCapacity) {
+		patience = recountOften // whoever is full must not keep the store busy
 	}
 	if !errors.Is(err, ErrCapacity) || time.Since(counted) < patience {
 		return err

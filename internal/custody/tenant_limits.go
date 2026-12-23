@@ -23,6 +23,10 @@ import (
 // under the lock taken for the tally anyway. The file is only a copy. If it
 // is lost or unreadable, the general rule applies until a server writes it
 // anew, which each does when it starts and twice a minute.
+//
+// A tenant in turn can limit what one of its partners holds. Those limits
+// are in the same file, apart from the tenants', so that a program from
+// before them passes over them.
 const (
 	LimitsName    = ".freightctl-tenant-limits"
 	newLimitsName = ".freightctl-tenant-limits-new"
@@ -30,16 +34,27 @@ const (
 	limitsBound   = 64 << 20
 )
 
-// TenantLimit is one tenant's own limit; 0 leaves the general rule in force.
+// TenantLimit is one tenant's own limit, where 0 leaves the general rule in
+// force, or that of one partner, where 0 means no limit.
 type TenantLimit struct {
 	Tenant  string `json:"tenant_id"`
+	Partner string `json:"partner_id,omitempty"`
 	Bytes   int64  `json:"max_bytes,omitempty"`
 	Objects int64  `json:"max_objects,omitempty"`
 }
 
+// holder is the name of the line that this limit is for.
+func (l TenantLimit) holder() string {
+	if l.Partner == "" {
+		return l.Tenant
+	}
+	return l.Tenant + "_" + l.Partner
+}
+
 type limitsFile struct {
-	Format  string        `json:"format"`
-	Tenants []TenantLimit `json:"tenants"`
+	Format   string        `json:"format"`
+	Tenants  []TenantLimit `json:"tenants"`
+	Partners []TenantLimit `json:"partners,omitempty"`
 }
 
 // limitsSeen remembers the file as this process last read it.
@@ -50,15 +65,21 @@ type limitsSeen struct {
 
 func encodeLimits(limits []TenantLimit) ([]byte, error) {
 	limits = append([]TenantLimit{}, limits...)
-	sort.Slice(limits, func(i, j int) bool { return limits[i].Tenant < limits[j].Tenant })
+	sort.Slice(limits, func(i, j int) bool { return limits[i].holder() < limits[j].holder() })
+	file := limitsFile{Format: limitsFormat, Tenants: []TenantLimit{}}
 	for i, l := range limits {
-		if len(l.Tenant) != 36 || l.Bytes < 0 || l.Objects < 0 || i > 0 && limits[i-1].Tenant == l.Tenant {
-			return nil, errors.New("tenant limits need one line per tenant without negative numbers")
+		if len(l.Tenant) != 36 || l.Partner != "" && len(l.Partner) != 36 || l.Bytes < 0 || l.Objects < 0 || i > 0 && limits[i-1].holder() == l.holder() {
+			return nil, errors.New("storage limits need one line per tenant or partner without negative numbers")
+		}
+		if l.Partner == "" {
+			file.Tenants = append(file.Tenants, l)
+		} else {
+			file.Partners = append(file.Partners, l)
 		}
 	}
-	data, err := json.Marshal(limitsFile{Format: limitsFormat, Tenants: limits})
+	data, err := json.Marshal(file)
 	if err == nil && len(data) > limitsBound {
-		err = errors.New("too many tenant limits")
+		err = errors.New("too many storage limits")
 	}
 	return data, err
 }
@@ -69,12 +90,12 @@ func decodeLimits(data []byte) map[string]TenantLimit {
 	if json.Unmarshal(data, &f) != nil || f.Format != limitsFormat {
 		return nil
 	}
-	own := make(map[string]TenantLimit, len(f.Tenants))
-	for _, l := range f.Tenants {
-		if l.Bytes < 0 || l.Objects < 0 {
+	own := make(map[string]TenantLimit, len(f.Tenants)+len(f.Partners))
+	for i, l := range append(f.Tenants, f.Partners...) {
+		if l.Bytes < 0 || l.Objects < 0 || (l.Partner == "") != (i < len(f.Tenants)) {
 			return nil
 		}
-		own[l.Tenant] = l
+		own[l.holder()] = l
 	}
 	return own
 }
@@ -96,8 +117,8 @@ func readLimits(root *os.Root) ([]byte, fs.FileInfo, error) {
 	return data, st, err
 }
 
-// ownLimits says which tenants have a limit of their own. The caller holds
-// the tally's lock, or works on storage that has none.
+// ownLimits says who has a limit of its own, by the name of its line. The
+// caller holds the tally's lock, or works on storage that has none.
 func (h *tallyHandle) ownLimits(root *os.Root) (map[string]TenantLimit, error) {
 	st, err := root.Lstat(LimitsName)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -117,9 +138,9 @@ func (h *tallyHandle) ownLimits(root *os.Root) (map[string]TenantLimit, error) {
 	return h.limits.own, nil
 }
 
-// SetTenantLimits makes these the only tenants with a limit of their own,
-// for every process that uses this storage, and says whether that changed
-// anything.
+// SetTenantLimits makes these the only tenants and partners with a limit of
+// their own, for every process that uses this storage, and says whether that
+// changed anything.
 func (d *Disk) SetTenantLimits(limits []TenantLimit) (changed bool, err error) {
 	defer d.heal(&err)
 	if err = d.CheckIdentity(); err != nil {
@@ -158,8 +179,8 @@ func (d *Disk) SetTenantLimits(limits []TenantLimit) (changed bool, err error) {
 	return changed, err
 }
 
-// shareOf says how much one tenant may hold of a store of maximum bytes and
-// limit objects, and whether that is less than everything.
+// shareOf says how much one tenant or partner may hold of a store of maximum
+// bytes and limit objects, and whether that is less than everything.
 func shareOf(own TenantLimit, percent, maximum, limit int64) (bytes, objects int64, limited bool) {
 	bytes, objects = part(maximum, percent), max(1, part(limit, percent))
 	if own.Bytes > 0 {

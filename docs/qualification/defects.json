@@ -3828,7 +3828,7 @@
     {
       "id": "D239",
       "severity": "SFTP: unsynchronised use of a closing channel when a session is cut off; no access or data affected",
-      "state": "fixed locally; native CI run owed",
+      "state": "fixed; confirmed by the native CI run of 22070576",
       "observed_on": "2026-12-23",
       "candidate": "3a4fa489",
       "journey": "TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked on arm64",
@@ -3837,13 +3837,14 @@
       "cause": "The SFTP library does not wait for its sending goroutine, and the SSH library closes a channel without a lock.",
       "resolution": "The session refuses replies once the library is done serving, and waits for the one being written.",
       "regression_evidence": [
-        "docs/qualification/evidence/F1074-sftp-session-end.json"
+        "docs/qualification/evidence/F1074-sftp-session-end.json",
+        "docs/qualification/evidence/F1076-storage-limit-of-one-partner.json"
       ]
     },
     {
       "id": "D240",
       "severity": "Security check without effect: extra rights of two internal database roles would have gone unnoticed; no such rights existed",
-      "state": "fixed locally; native CI run owed",
+      "state": "fixed; confirmed by the native CI run of 22070576",
       "observed_on": "2026-12-24",
       "candidate": "13b9beda",
       "journey": "break check reader_reads_more of the storage limit",
@@ -3852,7 +3853,8 @@
       "cause": "information_schema shows a role only the grants it takes part in, and the server's role takes part in none of the readers'.",
       "resolution": "Migration 202 asks has_table_privilege and has_any_column_privilege for every table, in all three proofs.",
       "regression_evidence": [
-        "docs/qualification/evidence/F1075-storage-limit-of-one-tenant.json"
+        "docs/qualification/evidence/F1075-storage-limit-of-one-tenant.json",
+        "docs/qualification/evidence/F1076-storage-limit-of-one-partner.json"
       ]
     }
   ]

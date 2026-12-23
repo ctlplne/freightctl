@@ -59,6 +59,8 @@ export const sharedRefusalMessages: Record<string, string> = {
     "This storage holds too much to be checked within one web request. An administrator can run the reconcile command on the server, which may take as long as it needs.",
   tenant_storage_quota_reached:
     "Your organization has used all the storage it may take on this server. Saved progress remains. Remove files that are no longer needed, or ask the server’s administrator for more.",
+  partner_storage_quota_reached:
+    "This partner has used all the storage your organization lets it take. Saved progress remains. Remove files that are no longer needed, or ask your organization’s administrator for more.",
   storage_quota_reached:
     "The server’s storage quota is full. Saved progress remains; an administrator must restore capacity.",
 };

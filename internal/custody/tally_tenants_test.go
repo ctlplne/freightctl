@@ -166,19 +166,27 @@ func TestADamagedTenantLine(t *testing.T) {
 }
 
 // TestAFullTenantDoesNotKeepTheStoreBusy: a store that is full is counted
-// again before it refuses, at most once a minute. A tenant at its limit may
-// ask as often as it likes and causes that far less often.
+// again before it refuses, at most once a minute. A tenant or a partner at
+// its limit may ask as often as it likes and causes that far less often.
 func TestAFullTenantDoesNotKeepTheStoreBusy(t *testing.T) {
+	t.Run("tenant", func(t *testing.T) { fullButNotBusy(t, 50, 0, ErrTenantCapacity) })
+	t.Run("partner", func(t *testing.T) { fullButNotBusy(t, 100, 500, ErrPartnerCapacity) })
+}
+
+func fullButNotBusy(t *testing.T, percent, partnerBytes int64, full error) {
 	d, _ := tallyStore(t)
-	d.percent = 50
-	greedy := secure.NewID()
-	if _, err := put(t, d, greedy, 500, 1000); err != nil {
+	d.percent = percent
+	greedy, partner := secure.NewID(), secure.NewID()
+	if _, err := d.SetTenantLimits([]TenantLimit{{Tenant: greedy, Partner: partner, Bytes: partnerBytes}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := putFor(t, d, greedy, partner, 500, 1000); err != nil {
 		t.Fatal(err)
 	}
 	counted := func(ago time.Duration) time.Time {
 		at := time.Now().Add(-ago).Truncate(time.Millisecond)
 		set(t, d, func(l *tally) { l.counted = at })
-		if _, err := put(t, d, greedy, 1, 1000); !errors.Is(err, ErrTenantCapacity) {
+		if _, err := putFor(t, d, greedy, partner, 1, 1000); !errors.Is(err, full) {
 			t.Fatal(err)
 		}
 		var now time.Time
@@ -261,12 +269,13 @@ func TestATenantsPart(t *testing.T) {
 			t.Error(c, got)
 		}
 	}
-	tenant := secure.NewID()
-	name := Name(tenant, secure.NewID(), secure.NewID())
+	tenant, partner := secure.NewID(), secure.NewID()
+	name := Name(tenant, partner, secure.NewID())
 	for name, want := range map[string]string{name: tenant, incomingPrefix + name: tenant, name + oftpPartialSuffix: tenant, name + pesitPartialSuffix: tenant,
 		"": "", "somebody": "", UsageName: "", name[1:]: ""} {
-		if got := tenantOf(name); got != want {
-			t.Errorf("%q: %q", name, got)
+		got, with := holdersOf(name)
+		if got != want || with != "" && with != tenant+"_"+partner || (with == "") != (got == "") {
+			t.Errorf("%q: %q %q", name, got, with)
 		}
 	}
 	for _, n := range []int64{0, -1, 101} {
