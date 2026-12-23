@@ -3699,6 +3699,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1063-large-folder-trees.json"
       ]
+    },
+    {
+      "id": "D231",
+      "severity": "Durability: accepted files could be missing after a restart, if an operator moved the storage directory of a running server",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "69bd090c",
+      "journey": "TestStorageThatIsTakenAwayIsNoticed",
+      "title": "A server went on storing files in a directory that was moved away",
+      "first_failure": "Usage and storing succeeded after the storage directory had been renamed.",
+      "cause": "Only the open handle was asked, which follows a moved directory; and small files skipped the identity check since F1056.",
+      "resolution": "The path is compared with the handle before anything is stored.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1064-storage-that-was-moved.json"
+      ]
     }
   ]
 }

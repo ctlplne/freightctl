@@ -242,10 +242,11 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 	if grafana := os.Getenv("FREIGHTCTL_GRAFANA_IMAGE"); grafana != "" {
 		checkStockGrafanaDashboard(t, ctx, grafana, promAddress)
 	}
-	// Take custody storage away. The scrape keeps working and reports
+	// Take custody storage away by moving its directory; a handle that was
+	// only closed would heal by itself. The scrape keeps working and reports
 	// custody_storage down; after the rule's for: 1m Prometheus fires the
 	// shipped alert, and Alertmanager's shipped route pages the receiver.
-	if err = service.Disk.Close(); err != nil {
+	if err = os.Rename(service.Disk.Path(), service.Disk.Path()+"-moved"); err != nil {
 		t.Fatal(err)
 	}
 	pages.waitForPage(t, ctx, 4*time.Minute, func(raw []byte) {

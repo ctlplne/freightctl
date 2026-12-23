@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "F1064",
+  "observed_at": "2026-12-23",
+  "base_candidate": "69bd090c",
+  "qualification_claim": false,
+  "scope": "D231, found while asking why the stock Prometheus job never got its page for lost storage.",
+  "first_failures": [
+    "Native run 6edb3178: no page for FreightctlDependencyDown within 4m0s. The test closed the storage handle, and the server has since learned to reopen it by itself, so nothing was down.",
+    "Seven real losses tried instead: with the directory moved away, or replaced by an empty one, the metric said the storage is fine and files were still taken, into a directory that the next start would not find.",
+    "Small files were stored without checking the storage's identity at all since F1056, which had merged the quota question that also asked it."
+  ],
+  "contract": "Before anything is stored, and at every readiness check and scrape, the storage path must lead to the directory in use and that directory must hold the recorded identity. If the path leads to the same storage, a restored copy for example, the server moves to it and the next try works. Anything else is refused until the right storage is back.",
+  "focused_green": {
+    "tests": "TestStorageThatIsTakenAwayIsNoticed (moved, replaced by an empty directory or by other storage, deleted, without identity; large and small files) and TestACopyOfTheStorageTakesItsPlace; all custody tests.",
+    "red": "Two break checks, both noticed.",
+    "logs": {
+      "suites": {
+        "sha256": "49ce7836a446dd4c183369e3174dc90d4d6e393773236f579b4a67460092951b",
+        "bytes": 24051
+      },
+      "reds": {
+        "sha256": "389f17e2eede2d7447b4713af78cc650a07deddb984740de278a49ed3dce9d0f",
+        "bytes": 159
+      }
+    }
+  },
+  "limits": "The Prometheus test now moves the directory; that it gets its page is for the next native run to show, and so is the NFS journey. Failures in the custody suite: stock lftp 4.9.2 and the stock XLSX sources are missing here."
+}

@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1064](docs/qualification/evidence/F1064-storage-that-was-moved.json)
+stops a server from storing files in a directory that was moved away under it
+(D231).
+
 [F1063](docs/qualification/evidence/F1063-large-folder-trees.json)
 lets a partner keep a million files without slowing its uploads (D230). They
 took nine seconds each before, since every new file counted all others.

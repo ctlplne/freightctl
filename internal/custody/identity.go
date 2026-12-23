@@ -85,8 +85,14 @@ func initializeIdentity(root *os.Root) (string, error) {
 	return readIdentity(root)
 }
 func (d *Disk) Identity() string { return d.identity }
+
+// Path is where the operator put this storage.
+func (d *Disk) Path() string { return d.path }
 func (d *Disk) CheckIdentity() (err error) {
 	defer d.heal(&err)
+	if err = d.inPlace(); err != nil {
+		return err
+	}
 	current, err := readIdentity(d.root())
 	if err != nil {
 		return err
@@ -101,4 +107,29 @@ func (s *Service) checkUploadStorage(u *store.UploadSession) error {
 		return ErrStorageIdentity
 	}
 	return s.Disk.CheckIdentity()
+}
+
+// errStorageMoved says the storage path no longer leads to the directory this
+// process holds. Its handle goes on working wherever the directory went, so
+// without this a server would accept files into a place that its next start
+// does not find. heal then opens what the path leads to now, if that is the
+// same storage.
+var errStorageMoved = errors.New("the custody storage path leads to another directory than the one in use")
+
+func (d *Disk) inPlace() error {
+	if d.path == "" {
+		return nil
+	}
+	named, err := os.Stat(d.path)
+	if err != nil {
+		return err
+	}
+	held, err := d.root().Stat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(named, held) {
+		return errStorageMoved
+	}
+	return nil
 }

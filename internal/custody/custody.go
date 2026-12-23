@@ -210,6 +210,9 @@ func (d *Disk) stage(name string, src io.Reader, size int64, digest string, maxi
 	if !validName(name) || size < 0 || size == int64(^uint64(0)>>1) {
 		return errors.New("invalid custody identity or length")
 	}
+	if err = d.CheckIdentity(); err != nil {
+		return err
+	}
 	f, err := d.create(name, size, maximum, nil)
 	if err != nil {
 		return err

@@ -80,8 +80,9 @@ Other requirements, the same as on a local disk:
 | --- | --- | --- |
 | NFS server down during an upload | The write or `fsync` waits (hard mount); nothing is committed in PostgreSQL | No answer while the server is down; then `201` once the bytes are on the server. Retrying with the same `Idempotency-Key` returns the one stored file |
 | NFS server back after a restart | The kernel client reclaims its state after the server's grace period; waiting operations continue | Normal answers |
-| Custody directory replaced by a copy (restore, re-created export) | When an operation fails and the storage path no longer names the directory freightctl holds (or the server says the handle is stale), it reopens the path, checks the storage identity file is the same storage and swaps the handle | That request gets `503 storage_reopened_retry`; the retry works. Until the client stops resolving the path from its lookup cache (Linux: up to `acdirmax`, 60 s by default) requests may fail with `503 operation_unavailable`. An upload that was still arriving gets the same `503 storage_reopened_retry` when its last byte is in: its bytes went to the old directory, and freightctl checks that the file it is about to accept is the very one it wrote, so a half-filled copy of it is never accepted |
+| Custody directory replaced by a copy (restore, re-created export) | Before it stores anything, and at every readiness check and scrape, freightctl looks whether the storage path still leads to the directory it holds. If not (or if the server says the handle is stale), it reopens the path, checks the storage identity file is the same storage and swaps the handle | That request gets `503 storage_reopened_retry`; the retry works. Until the client stops resolving the path from its lookup cache (Linux: up to `acdirmax`, 60 s by default) requests may fail with `503 operation_unavailable`. An upload that was still arriving gets the same `503 storage_reopened_retry` when its last byte is in: its bytes went to the old directory, and freightctl checks that the file it is about to accept is the very one it wrote, so a half-filled copy of it is never accepted |
 | Custody directory replaced by an empty or another storage | Reopens, sees a different or missing identity, keeps the old handle and writes nothing there | `409 storage_identity_mismatch` (after the same cache window, `503` before it) until the right storage is back; then normal answers |
+| Custody directory moved away | Stores nothing more, since its next start would not find it there; `/readyz` and `freightctl_dependency_up{dependency="custody_storage"}` say so | `503` until the directory is back at its path; then normal answers |
 | Mounted soft | Refuses to start | The command exits with the message above |
 
 While an upload arrives, its file in the custody directory is named
@@ -136,9 +137,6 @@ the check reports its leftover at once, and a later upload clears it.
 
 - SMB/CIFS, cloud file shares (EFS, Azure Files, Filestore) and NFS
   appliances; NFSv3; Kerberos (`sec=krb5p`).
-- Storage moved to a different path while freightctl runs: the open handle
-  keeps working on the moved directory, which is the same storage, until an
-  operation fails.
 - Two freightctl hosts sharing one NFS custody directory (shared-storage
   high availability).
 - Windows and macOS soft-mount detection.
