@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "F1074",
+  "observed_at": "2026-12-23",
+  "base_candidate": "3a4fa489",
+  "qualification_claim": false,
+  "scope": "What the finished GitHub runs of 3a4fa489 showed: the form fix passes there, and Go's race detector caught the end of a cut-off SFTP session once on arm64.",
+  "github": {
+    "commit": "3a4fa489",
+    "confirmed": "TestTheSecondOfTwoRequestsHearsOfTheFirst and TestTwoRetriesFinishOneStrandedSubmission pass on x86_64 and arm64.",
+    "security": "Core security passes. The macOS jobs of the vulnerability scan and of the unit checks got no machine and were cancelled.",
+    "still_failing": "The older deferred failures as in F1073; pure-ftpd's cut upload also failed on x86_64 this time."
+  },
+  "first_failures": [
+    "arm64: TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked, 'race detected during execution of test'. The download itself had stopped as it must, at 1.5 of 25 MB after the suspension at 1.1."
+  ],
+  "cause": "The SFTP library sends replies from a goroutine of its own and does not wait for it when it is done serving. If a request ends the session, for example because the right to it was withdrawn, its reply can begin just when the SSH side closes the same channel, which the SSH library does without a lock. The next request is read only after the last reply is out, so a session that ends normally has no such reply.",
+  "contract": "A session ends only when no reply can begin any more and the one being written is out. No access was granted or kept by this fault, and no file was affected.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5 with the race detector; PostgreSQL 16.15; stock OpenSSH sftp. No inference.",
+    "tests": "TestNothingIsWrittenAfterTheSessionEnds (20 runs); TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked three times. In three runs before, at a machine load above 130, two ran out of time while preparing or downloading; none reported a race.",
+    "red": "Without the repair a session that has ended still takes a reply.",
+    "logs": {
+      "journeys": {
+        "sha256": "a364a3be1fa147b7eb5bf7194690a60ea80bcba0319b03f8037a137322923cdb",
+        "bytes": 983
+      },
+      "red": {
+        "sha256": "5f0992f8f925d5437b81b87da22dd59c25a76f8b0fa84151680beee368c4e60c",
+        "bytes": 259
+      }
+    }
+  },
+  "limits": "The race was not reproduced on the Mac with the released code, only the late reply that causes it. Not run on GitHub yet."
+}

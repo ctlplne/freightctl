@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1074](docs/qualification/evidence/F1074-sftp-session-end.json)
+makes a cut-off SFTP session wait for its last reply before its channel
+closes (D239). GitHub's hosts confirmed the form repair below.
+
 [F1073](docs/qualification/evidence/F1073-form-requests-at-once.json)
 stops a form from reporting a failure to someone who clicks twice although
 the file was stored (D238).

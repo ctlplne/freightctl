@@ -118,10 +118,24 @@ func (s *Service) Session(ctx context.Context, principal secure.SSHPrincipal, st
 	framed := newFrameStream(ctx, view)
 	defer framed.Close()
 	h := &handler{service: s, ctx: ctx, scope: scope, frames: framed, handles: make(chan struct{}, 8), open: make(map[string]*writer)}
+	return serveFrames(framed, view, h)
+}
+
+type sftpHandler interface {
+	sftp.FileReader
+	sftp.FileWriter
+	sftp.FileCmder
+	sftp.FileLister
+}
+
+// serveFrames answers requests until the client is done or the session is
+// cut off.
+func serveFrames(framed *frameStream, view *borrowedStream, h sftpHandler) error {
 	server := sftp.NewRequestServer(framed, sftp.Handlers{FileGet: h, FilePut: h, FileCmd: h, FileList: h}, sftp.WithStartDirectory("/"))
 	defer server.Close()
-	err = server.Serve()
+	err := server.Serve()
 	view.finished.Store(true)
+	framed.end()
 	return err
 }
 

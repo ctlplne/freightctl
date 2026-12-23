@@ -1009,7 +1009,8 @@
         "docs/qualification/evidence/F1018-j04-share-download-resume.json",
         "docs/qualification/evidence/F1054-forms-with-held-files.json",
         "docs/qualification/evidence/F1060-form-files-in-pieces.json",
-        "docs/qualification/evidence/F1073-form-requests-at-once.json"
+        "docs/qualification/evidence/F1073-form-requests-at-once.json",
+        "docs/qualification/evidence/F1074-sftp-session-end.json"
       ],
       "remaining_details": [
         "F014 implements a typed embedded browser workspace, short-lived session/CSRF/logout controls, private ticket discovery, durable single-file pause/reload/restart/resume, held checks, separate release and native streaming download. Assisted Chromium, selected accessibility scans and byte comparison pass. First-admin/partner onboarding, invitations, SSO/MFA/recovery, delegated administration, batches, sharing/forms/mail, complete accessibility and independent adoption remain open.",
@@ -1176,7 +1177,8 @@
         "F1016: a pending guest can be re-invited in place with the same account, folder, permissions and expiry. The previous link is withdrawn, a new link is shown once, and a failed email leaves the guest pending. Local PostgreSQL, native browser, HTTPS, CLI, stock relay and stock curl pass; native CI and independent adoption remain open.",
         "F1017: a native browser retries that pending guest after the stock relay keeps an email but drops its reply. The guest ID and invited status remain; both withdrawn links refuse redemption; the third email activates the guest. Local PostgreSQL and browser race checks pass. The new Linux CI step, full J04 and independent adoption remain open.",
         "F1018: the full J04 native browser walk cuts the recipient's share response after 1 MiB and Chromium asks for the remaining range. The exact file arrives under one completed PostgreSQL retrieval, one resume and one counted download. Native CI, 100 GiB, licensed comparison and independent adoption remain open.",
-        "F1073 (D238): two requests for one form submission at the same moment both hear that it was accepted."
+        "F1073 (D238): two requests for one form submission at the same moment both hear that it was accepted.",
+        "F1074 (D239): an SFTP session that is cut off ends only when no reply can still be written to its channel."
       ]
     },
     {

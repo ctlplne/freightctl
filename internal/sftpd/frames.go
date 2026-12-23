@@ -31,6 +31,10 @@ type frameStream struct {
 	outputHeader      [4]byte
 	outputHeaderBytes int
 	outputRemaining   uint32
+	// The library sends its replies from a goroutine of its own, which may
+	// still have one in hand when it says that it is done serving.
+	writing sync.Mutex
+	ended   bool
 }
 
 func newFrameStream(ctx context.Context, stream io.ReadWriteCloser) *frameStream {
@@ -39,7 +43,16 @@ func newFrameStream(ctx context.Context, stream io.ReadWriteCloser) *frameStream
 	f.credit <- struct{}{}
 	return f
 }
-func (f *frameStream) Close() error           { f.cancel(); return f.ReadWriteCloser.Close() }
+func (f *frameStream) Close() error { f.cancel(); return f.ReadWriteCloser.Close() }
+
+// end refuses every reply from here on, after the one that is being written.
+// Only then may the SSH side say goodbye on the same channel, which it does
+// without a lock.
+func (f *frameStream) end() {
+	f.writing.Lock()
+	defer f.writing.Unlock()
+	f.ended = true
+}
 func (f *frameStream) Attributes() attributes { f.mu.Lock(); defer f.mu.Unlock(); return f.current }
 func virtualPath(raw string) (string, error) {
 	if len(raw) > 1024 {
@@ -239,6 +252,11 @@ func (f *frameStream) Read(p []byte) (int, error) {
 	return n, nil
 }
 func (f *frameStream) Write(p []byte) (int, error) {
+	f.writing.Lock()
+	defer f.writing.Unlock()
+	if f.ended {
+		return 0, io.ErrClosedPipe
+	}
 	n, err := f.ReadWriteCloser.Write(p)
 	if err == nil && n != len(p) {
 		err = io.ErrShortWrite

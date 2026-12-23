@@ -3812,7 +3812,7 @@
     {
       "id": "D238",
       "severity": "Forms: a second click or an automatic retry could be told that a submission failed although it was stored",
-      "state": "fixed locally; native CI run owed",
+      "state": "fixed; confirmed by the native CI run of 3a4fa489",
       "observed_on": "2026-12-23",
       "candidate": "fbb6d0ac",
       "journey": "TestAFormFileIsStoredWithItsSubmissionOrNotAtAll on arm64",
@@ -3821,7 +3821,23 @@
       "cause": "The submission and its file were read in two steps, and another request could finish in between.",
       "resolution": "The submission is read again under its lock; for pieces the ticket is read first.",
       "regression_evidence": [
-        "docs/qualification/evidence/F1073-form-requests-at-once.json"
+        "docs/qualification/evidence/F1073-form-requests-at-once.json",
+        "docs/qualification/evidence/F1074-sftp-session-end.json"
+      ]
+    },
+    {
+      "id": "D239",
+      "severity": "SFTP: unsynchronised use of a closing channel when a session is cut off; no access or data affected",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "3a4fa489",
+      "journey": "TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked on arm64",
+      "title": "The last reply of a cut-off SFTP session could begin while its channel was being closed",
+      "first_failure": "race detected during execution of test",
+      "cause": "The SFTP library does not wait for its sending goroutine, and the SSH library closes a channel without a lock.",
+      "resolution": "The session refuses replies once the library is done serving, and waits for the one being written.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1074-sftp-session-end.json"
       ]
     }
   ]
