@@ -12,7 +12,7 @@
   ],
   "contract": "Before anything is stored, and at every readiness check and scrape, the storage path must lead to the directory in use and that directory must hold the recorded identity. If the path leads to the same storage, a restored copy for example, the server moves to it and the next try works. Anything else is refused until the right storage is back.",
   "focused_green": {
-    "tests": "TestStorageThatIsTakenAwayIsNoticed (moved, replaced by an empty directory or by other storage, deleted, without identity; large and small files) and TestACopyOfTheStorageTakesItsPlace; all custody tests.",
+    "tests": "TestStorageThatIsTakenAwayIsNoticed (moved, replaced by an empty directory or by other storage, deleted, without identity; large and small files) and TestACopyOfTheStorageTakesItsPlace; all custody tests. The complete custody suite ran again on the committed code (203ca2e6): 124 pass.",
     "red": "Two break checks, both noticed.",
     "logs": {
       "suites": {
@@ -22,8 +22,12 @@
       "reds": {
         "sha256": "389f17e2eede2d7447b4713af78cc650a07deddb984740de278a49ed3dce9d0f",
         "bytes": 159
+      },
+      "custody_suite_of_the_committed_code": {
+        "sha256": "20d5de32922fbe1479ad937eeac9bd9525a73f71d46659394e44b0fe96799ec5",
+        "bytes": 23002
       }
     }
   },
-  "limits": "The Prometheus test now moves the directory; that it gets its page is for the next native run to show, and so is the NFS journey. Failures in the custody suite: stock lftp 4.9.2 and the stock XLSX sources are missing here."
+  "limits": "The Prometheus test now moves the directory; that it gets its page is for the next native run to show, and so is the NFS journey. Failures in the custody suite: stock lftp 4.9.2 and the stock XLSX sources are missing here. The first log ends with a partial run that failed only in the same missing tools."
 }
