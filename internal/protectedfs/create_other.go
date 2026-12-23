@@ -24,7 +24,7 @@ func platformDirectory(path string) (*os.File, error) {
 	return f, nil
 }
 
-func platformCreateAt(root *os.Root, name string) (*os.File, error) {
+func platformCreateAt(root *os.Root, name string, _ bool) (*os.File, error) {
 	directory, err := root.Open(".")
 	if err != nil {
 		return nil, err

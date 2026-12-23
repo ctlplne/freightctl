@@ -17,6 +17,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/durablefs"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -383,7 +384,7 @@ func syncRoot(root *os.Root, dirs ...string) error {
 		if err != nil {
 			return err
 		}
-		err = d.Sync()
+		err = durablefs.SyncDirectory(d)
 		d.Close()
 		if err != nil {
 			return err

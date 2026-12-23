@@ -21,6 +21,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/durablefs"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -685,7 +686,7 @@ func (s *receiver) finish() error {
 	os.Remove(partial)
 	os.Remove(j)
 	if d, err := os.Open(filepath.Dir(s.o.Out)); err == nil {
-		d.Sync()
+		_ = durablefs.SyncDirectory(d)
 		d.Close()
 	}
 	s.result.Result, s.result.Stage, s.result.Refusal = "verified", "", ""

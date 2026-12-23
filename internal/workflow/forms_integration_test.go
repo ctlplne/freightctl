@@ -450,7 +450,7 @@ func TestSecureFormsValidateAcceptStartAndDatabaseRefusals(t *testing.T) {
 		return forgePublish(tx, store.FormWorkflow{ID: own.ID, Version: own.Version, Hash: own.Hash})
 	}))
 	// Time moves only through the database administrator here: a received
-	// submission made two hours old, and a form made expired.
+	// submission made 25 hours old, and a form made expired.
 	aged, err := f.s.Custody.ReceiveFormSubmission(ctx, owner2(other), other.Form.ID, "aged", declare(good, "x.csv", content))
 	if err != nil {
 		t.Fatal(err)
@@ -473,7 +473,7 @@ func TestSecureFormsValidateAcceptStartAndDatabaseRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	backdate(`UPDATE secure_form_submissions SET received_at=received_at-interval '2 hours' WHERE submission_id=$1`, aged.ID)
+	backdate(`UPDATE secure_form_submissions SET received_at=received_at-interval '25 hours' WHERE submission_id=$1`, aged.ID)
 	forgeAccept := func(tx *store.Transaction, form, submission string) error {
 		event, err := tx.Append(ctx, "SecureFormSubmissionAccepted", form, map[string]any{"submission_id": submission, "file_id": sub.FileID, "path": path})
 		if err != nil {
@@ -482,7 +482,7 @@ func TestSecureFormsValidateAcceptStartAndDatabaseRefusals(t *testing.T) {
 		_, err = tx.Tx.Exec(ctx, `UPDATE secure_form_submissions SET state='accepted',file_id=$2,accepted_event_id=$3,accepted_at=clock_timestamp() WHERE submission_id=$1`, submission, sub.FileID, event)
 		return err
 	}
-	refused("a hand-written acceptance after the one-hour window", "23514", attempt(f.scope, func(tx *store.Transaction) error { return forgeAccept(tx, other.Form.ID, aged.ID) }))
+	refused("a hand-written acceptance after the 24-hour window", "23514", attempt(f.scope, func(tx *store.Transaction) error { return forgeAccept(tx, other.Form.ID, aged.ID) }))
 	accepted("a hand-written acceptance inside the window", attempt(f.scope, func(tx *store.Transaction) error {
 		r, err := tx.ReceiveSubmission(ctx, other.Form.ID, "forgery-accept-control", declare(good, "x.csv", content))
 		if err != nil {

@@ -82,11 +82,22 @@ func reservedLeaf(name string) bool {
 
 // CreateAt exclusively creates one private flat object relative to the held
 // root. It never reconstructs the root pathname or follows a leaf reparse point.
-func CreateAt(root *os.Root, name string) (*os.File, error) {
+//
+// On Windows nobody else can open it for writing, rename or remove it until
+// the returned handle is closed.
+func CreateAt(root *os.Root, name string) (*os.File, error) { return createAt(root, name, false) }
+
+// CreateSharedAt does the same for a file that other handles have to open
+// while this one is in use: to mark it as in use, or because several
+// processes write to it in turn. Its permissions are the same, so only this
+// account can do so. Everywhere but on Windows it is CreateAt.
+func CreateSharedAt(root *os.Root, name string) (*os.File, error) { return createAt(root, name, true) }
+
+func createAt(root *os.Root, name string, shared bool) (*os.File, error) {
 	if root == nil || !privateLeaf(name) {
 		return nil, ErrPrivacy
 	}
-	f, err := platformCreateAt(root, name)
+	f, err := platformCreateAt(root, name, shared)
 	if err != nil {
 		return nil, err
 	}

@@ -3714,6 +3714,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1064-storage-that-was-moved.json"
       ]
+    },
+    {
+      "id": "D232",
+      "severity": "Availability on Windows: uploads into a store failed, and agent and sync commands ended with an error",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-23",
+      "candidate": "69bd090c",
+      "journey": "TestTheTallyFollowsEveryChange and TestMoveSentKeepsEarlierFiles on windows-amd64",
+      "title": "Files that need a second handle were locked by their creator on Windows, and directories could not be flushed",
+      "first_failure": "The process cannot access the file because it is being used by another process; Access is denied.",
+      "cause": "Every new private file was created for one writer only, and some commands flushed a directory through a read-only handle.",
+      "resolution": "CreateSharedAt for the tally and for incoming files with a second handle; SyncDirectory for directories.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1065-windows-second-handles.json"
+      ]
     }
   ]
 }

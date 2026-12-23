@@ -26,6 +26,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/accel"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/durablefs"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -452,7 +453,7 @@ func syncDir(dir string) error {
 		return err
 	}
 	defer d.Close()
-	if err = d.Sync(); err != nil && !errors.Is(err, os.ErrInvalid) {
+	if err = durablefs.SyncDirectory(d); err != nil && !errors.Is(err, os.ErrInvalid) {
 		return err
 	}
 	return nil

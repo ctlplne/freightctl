@@ -191,7 +191,7 @@ func (h *tallyHandle) open(root *os.Root) (*os.File, error) {
 	for range 3 {
 		f, err := root.OpenFile(UsageName, os.O_RDWR, 0)
 		if errors.Is(err, fs.ErrNotExist) {
-			if f, err = protectedfs.CreateAt(root, UsageName); errors.Is(err, fs.ErrExist) {
+			if f, err = protectedfs.CreateSharedAt(root, UsageName); errors.Is(err, fs.ErrExist) {
 				continue // another process was faster
 			}
 		} else if err == nil {
@@ -529,7 +529,11 @@ func (d *Disk) create(name string, size, maximum int64, then func(*os.File) erro
 		if err := l.save(); err != nil {
 			return err
 		}
-		made, err := protectedfs.CreateAt(d.root(), name)
+		create := protectedfs.CreateAt
+		if then != nil {
+			create = protectedfs.CreateSharedAt // then opens it a second time
+		}
+		made, err := create(d.root(), name)
 		if err != nil {
 			l.subtract(size, 1)
 			return err

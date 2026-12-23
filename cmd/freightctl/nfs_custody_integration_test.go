@@ -620,7 +620,10 @@ func TestCustodyOnStockNFSGanesha(t *testing.T) {
 	if a := upload(newPayload("beside.bin", 300<<10)); a.Code != 201 {
 		t.Fatal("upload beside a dead receiver's place", a.Code, a.Body)
 	}
-	onServer("touch -d '10 minutes ago' custody/recv_*")
+	// Aged through the daemon's own mount: a change made on the server stays
+	// unseen for as long as this kernel remembers the file's old time, and
+	// the recount at the start would find the place too fresh to judge.
+	must("exec", "-u", "10001:10001", client, "sh", "-c", "touch -d '10 minutes ago' /mnt/nfs/custody/recv_*")
 	must("exec", client, "sh", "-c", "kill $(cat /run/freightctl/serve.pid)")
 	time.Sleep(time.Second)
 	start()

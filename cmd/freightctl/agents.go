@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/durablefs"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -566,7 +567,7 @@ func (a *agentRun) promote(ctx context.Context) (bool, error) {
 	}
 	dir, err := os.Open(a.dir)
 	if err == nil {
-		err = dir.Sync()
+		err = durablefs.SyncDirectory(dir)
 		dir.Close()
 	}
 	return true, err

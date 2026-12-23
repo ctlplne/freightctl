@@ -25,10 +25,14 @@ func TestOperationsDocNamesRealCommandsAndPages(t *testing.T) {
 	}
 	previous := os.Stdout
 	os.Stdout = w
+	// Somebody has to read meanwhile: on Windows a pipe holds less than the
+	// usage text, and printing it would wait for ever.
+	read := make(chan []byte, 1)
+	go func() { text, _ := io.ReadAll(r); read <- text }()
 	_ = run(nil)
 	os.Stdout = previous
 	w.Close()
-	usage, _ := io.ReadAll(r)
+	usage := <-read
 	known := map[string]bool{}
 	for _, name := range regexp.MustCompile(`[a-z][a-z0-9-]+`).FindAllString(string(usage), -1) {
 		known[name] = true

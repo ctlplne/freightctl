@@ -23,19 +23,19 @@ func platformDirectory(path string) (*os.File, error) {
 		return nil, err
 	}
 	defer parent.Close()
-	return createRelative(parent, leaf, path, true)
+	return createRelative(parent, leaf, path, true, false)
 }
 
-func platformCreateAt(root *os.Root, name string) (*os.File, error) {
+func platformCreateAt(root *os.Root, name string, shared bool) (*os.File, error) {
 	directory, err := root.Open(".")
 	if err != nil {
 		return nil, err
 	}
 	defer directory.Close()
-	return createRelative(directory, name, name, false)
+	return createRelative(directory, name, name, false, shared)
 }
 
-func createRelative(parent *os.File, name, displayName string, directory bool) (*os.File, error) {
+func createRelative(parent *os.File, name, displayName string, directory, shared bool) (*os.File, error) {
 	connection, err := parent.SyscallConn()
 	if err != nil {
 		return nil, err
@@ -74,6 +74,9 @@ func createRelative(parent *os.File, name, displayName string, directory bool) (
 		options := uint32(windows.FILE_NON_DIRECTORY_FILE | windows.FILE_OPEN_REPARSE_POINT | windows.FILE_SYNCHRONOUS_IO_NONALERT)
 		share := uint32(windows.FILE_SHARE_READ)
 		fileAttributes := uint32(windows.FILE_ATTRIBUTE_NORMAL)
+		if shared {
+			share |= windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+		}
 		if directory {
 			options = windows.FILE_DIRECTORY_FILE | windows.FILE_OPEN_REPARSE_POINT | windows.FILE_SYNCHRONOUS_IO_NONALERT
 			share |= windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE

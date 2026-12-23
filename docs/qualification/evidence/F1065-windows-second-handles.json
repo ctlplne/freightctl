@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "F1065",
+  "observed_at": "2026-12-23",
+  "base_candidate": "15180d88",
+  "qualification_claim": false,
+  "scope": "What the finished GitHub runs of 69bd090c showed: Windows unit tests that never ended, and two Linux failures from recent slices.",
+  "first_failures": [
+    "Windows: the store's tally and incoming files could not be opened a second time while their creator held them: 'The process cannot access the file because it is being used by another process'. Six tally tests failed.",
+    "Windows: agent and sync commands failed with 'Access is denied' when they flushed a directory: a plain directory handle is read-only there.",
+    "Windows: TestOperationsDocNamesRealCommandsAndPages waited an hour, because it read the usage text from a pipe only after all of it was written. TestARecountStopsNobodyAndNeverEndsLow waited an hour for workers that had already failed.",
+    "Linux: the form test expected a submission to lapse after two hours; since F1060 it has 24.",
+    "Linux: the NFS test aged an incoming file on the server. The daemon's kernel still remembered the old time, so the recount found it too fresh and planned the next one after more than the 150 seconds the test waits."
+  ],
+  "contract": "protectedfs.CreateSharedAt makes a file that is as private as CreateAt's but may be opened, renamed and removed through other handles meanwhile. Only the tally and incoming files with a second handle use it; every other new file stays its creator's alone. Directories are flushed through durablefs.SyncDirectory, which opens the same directory for writing on Windows and compares its identity first.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; NFS-Ganesha 6.5 in Docker. No inference.",
+    "windows": "Compiled and vetted for windows/amd64 only. TestOnlySharedFilesTakeASecondWriter and the failures above have not run on Windows yet; the next GitHub run has to show them.",
+    "nfs": "TestCustodyOnStockNFSGanesha: with the old line it fails here at the same step as on GitHub; with the file aged through the daemon's own mount it passes.",
+    "forms": "TestSecureForms…: pass.",
+    "units": "protectedfs, durablefs, custody, accel and the command package pass on the Mac.",
+    "logs": {
+      "units": {
+        "sha256": "74000473f9642cca5c9326186547eb9ab330beeaf5d48a0ca9bb22e5aa4ed5b6",
+        "bytes": 23844
+      },
+      "forms": {
+        "sha256": "6bb44baa597813e8641b3e1679bbf833cd8fae4006b335e6f208ce03070ddf41",
+        "bytes": 203
+      },
+      "nfs_red": {
+        "sha256": "66683a5a12e50121998e85a22f8d4a93d7d5ec355b94e517acc722ed80a59fe3",
+        "bytes": 37675
+      },
+      "nfs": {
+        "sha256": "0457d65f6802e9ff3b259b74b7e95c2d0f75a8788f82037a459b9c0a5a9d2f8b",
+        "bytes": 1857
+      }
+    }
+  },
+  "limits": "Other Windows unit tests still fail. They use Unix paths, Unix permission bits or secrets written without a protected access list, or test systemd units; that repair is deferred (S003). PostgreSQL refuses Windows paths for a mail server's password and for a clamd socket: a product fault, repaired separately. The AS1 line-ending and pure-ftpd stranger-certificate failures are older and deferred."
+}

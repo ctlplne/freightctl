@@ -506,9 +506,11 @@ func TestARecountStopsNobodyAndNeverEndsLow(t *testing.T) {
 			disk := []*Disk{d, other}[w%2]
 			workers.Go(func() {
 				var mine []string
+				begun := sync.OnceFunc(func() { started <- struct{}{} })
+				defer begun() // also if it fails before, or nobody would notice
 				for i := 0; ; i++ {
 					if i == 1 {
-						started <- struct{}{}
+						begun()
 					}
 					select {
 					case <-stop:
