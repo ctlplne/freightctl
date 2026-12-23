@@ -150,10 +150,10 @@ func decodeTally(b []byte) (*tally, bool) {
 }
 
 // uncounted says a name is freightctl's own bookkeeping, not somebody's
-// bytes: the store's identity, the tally, and the short notes beside a
-// transfer that waits to be restarted.
+// bytes: the store's identity, the tally, the tenants' limits, and the short
+// notes beside a transfer that waits to be restarted.
 func uncounted(name string) bool {
-	return name == StorageIdentityName || name == UsageName || strings.HasPrefix(name, pendingIdentityPrefix) ||
+	return name == StorageIdentityName || name == UsageName || name == LimitsName || name == newLimitsName || strings.HasPrefix(name, pendingIdentityPrefix) ||
 		strings.HasSuffix(name, oftpSyncedSuffix) || strings.HasSuffix(name, pesitSyncedSuffix)
 }
 
@@ -165,6 +165,7 @@ type tallyHandle struct {
 	hold func(*os.File) error // holdFile, except in a test
 	// Where this process saw each tenant's line.
 	tenants tenantIndex
+	limits  limitsSeen
 }
 
 func (h *tallyHandle) close() {
@@ -176,7 +177,7 @@ func (h *tallyHandle) close() {
 func (h *tallyHandle) drop() {
 	if h.file != nil {
 		_ = h.file.Close()
-		h.file, h.root, h.tenants = nil, nil, tenantIndex{}
+		h.file, h.root, h.tenants, h.limits = nil, nil, tenantIndex{}, limitsSeen{}
 	}
 }
 
@@ -256,9 +257,11 @@ type ledger struct {
 	saved tally
 	file  *os.File // nil where the storage has no file locks
 	limit int64
-	// The tenants' lines: which part one may hold, whether a recount has
-	// added them up, and those this change has looked at.
+	// The tenants' lines: which part one may hold, which tenants have a limit
+	// of their own instead, whether a recount has added them up, and those
+	// this change has looked at.
 	percent  int64
+	own      func() (map[string]TenantLimit, error)
 	known    bool
 	damaged  bool
 	failed   error
@@ -296,9 +299,10 @@ func (d *Disk) tallied(fresh bool, change func(l *ledger) error) error {
 	d.tally.mu.Lock()
 	defer d.tally.mu.Unlock()
 	root := d.root()
+	own := func() (map[string]TenantLimit, error) { return d.tally.ownLimits(root) }
 	file, err := d.tally.lock(root)
 	if errors.Is(err, errNoTally) {
-		l := &ledger{limit: min(d.objectLimit(), unlockedObjectLimit), percent: d.tenantPercent()}
+		l := &ledger{limit: min(d.objectLimit(), unlockedObjectLimit), percent: d.tenantPercent(), own: own}
 		if fresh {
 			// The caller holds the database's custody lock, so no receiver
 			// is just starting.
@@ -326,7 +330,7 @@ func (d *Disk) tallied(fresh bool, change func(l *ledger) error) error {
 	if err != nil && err != io.EOF {
 		return err
 	}
-	l := &ledger{file: file, limit: d.objectLimit(), percent: d.tenantPercent()}
+	l := &ledger{file: file, limit: d.objectLimit(), percent: d.tenantPercent(), own: own}
 	if t, ok := decodeTally(line[:min(n, tallyLine)]); ok {
 		l.tally, l.saved = *t, *t
 		if err = l.loadTenants(&d.tally, line[min(n, tallyLine):n]); err != nil {

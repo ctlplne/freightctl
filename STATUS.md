@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1075](docs/qualification/evidence/F1075-storage-limit-of-one-tenant.json)
+adds `storage-limit`, which gives a single tenant a storage limit of its own,
+larger or smaller than everybody's, and repairs a security check of two
+internal database roles that could not fail (D240, migration 202).
+
 [F1074](docs/qualification/evidence/F1074-sftp-session-end.json)
 makes a cut-off SFTP session wait for its last reply before its channel
 closes (D239). GitHub's hosts confirmed the form repair below.

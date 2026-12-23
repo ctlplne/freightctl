@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -15,8 +17,8 @@ import (
 
 // storedObjects adds the settings for how many objects the custody store
 // takes, next to its quota in bytes, how much of both one tenant may hold,
-// and how many files of one account may wait for their checks. They take effect as the flags are read, so before
-// any store is opened.
+// and how many files of one account may wait for their checks. They take
+// effect as the flags are read, so before any store is opened.
 func storedObjects(f *flag.FlagSet) {
 	f.Var(waitingCeiling(store.DefaultWaitingChecks), "max-waiting-checks", "files of one account that may wait for their check or release at once, 1 to 1000000")
 	f.Var(objectCeiling(custody.DefaultObjectLimit), "max-stored-objects", "objects the custody store takes in all, 1 to 5000000")
@@ -108,16 +110,107 @@ func (c objectCeiling) Set(raw string) error {
 	return custody.SetObjectLimit(n)
 }
 
-// tendStore recounts the custody store in the background for as long as a
-// server runs, so that its quota stays true. The returned function ends it.
-func tendStore(ctx context.Context, disk *custody.Disk, logs *slog.Logger) func() {
+// runStorageLimit gives one tenant a storage limit of its own in PostgreSQL,
+// takes it back, or without either lists what it was. The servers put it
+// into force.
+func runStorageLimit(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	f := flag.NewFlagSet("storage-limit", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	admin := f.String("admin-dsn-file", ".private/pg-admin.dsn", "protected admin database reference")
+	tenant := f.String("tenant", "", "tenant UUID")
+	bytes := f.Int64("max-bytes", 0, "the most bytes this tenant may store, whatever --tenant-storage-percent says")
+	objects := f.Int64("max-objects", 0, "the most objects this tenant may store")
+	remove := f.Bool("remove", false, "take the tenant's own limit back, so that --tenant-storage-percent applies again")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	given := map[string]bool{}
+	f.Visit(func(x *flag.Flag) { given[x.Name] = true })
+	set := given["max-bytes"] || given["max-objects"]
+	if f.NArg() != 0 || set && *remove {
+		return store.ErrStorageLimitInput
+	}
+	out := json.NewEncoder(stdout)
+	out.SetIndent("", "  ")
+	if !set && !*remove {
+		history, err := store.StorageLimitHistory(ctx, *admin, *tenant)
+		if err != nil {
+			return err
+		}
+		return out.Encode(struct {
+			Limits []store.StorageLimit `json:"limits"`
+		}{append([]store.StorageLimit{}, history...)})
+	}
+	number := func(name string, n *int64) *int64 {
+		if given[name] {
+			return n
+		}
+		return nil
+	}
+	limit, err := store.SetStorageLimit(ctx, *admin, *tenant, number("max-bytes", bytes), number("max-objects", objects))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stderr, "freightctl: running servers put this into force within a minute; storage-tenants shows when they have")
+	return out.Encode(limit)
+}
+
+// applyLimits copies the tenants' own limits from PostgreSQL into the store,
+// where every command that stores files finds them.
+func applyLimits(ctx context.Context, db *store.Store, disk *custody.Disk) (changed bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	limits, err := db.StorageLimits(ctx)
+	if err != nil {
+		return false, err
+	}
+	own := make([]custody.TenantLimit, len(limits))
+	for i, l := range limits {
+		own[i].Tenant = l.Tenant
+		if l.MaxBytes != nil {
+			own[i].Bytes = *l.MaxBytes
+		}
+		if l.MaxObjects != nil {
+			own[i].Objects = *l.MaxObjects
+		}
+	}
+	return disk.SetTenantLimits(own)
+}
+
+const limitsEvery = 30 * time.Second
+
+// tendStore looks after the custody store in the background for as long as a
+// server runs: it recounts it, so that its quota stays true, and keeps the
+// tenants' own limits in it current. The returned function ends it.
+func tendStore(ctx context.Context, db *store.Store, disk *custody.Disk, logs *slog.Logger) func() {
 	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
+	limits, done := make(chan struct{}), make(chan struct{})
+	apply := func() {
+		changed, err := applyLimits(ctx, db, disk)
+		if err != nil && ctx.Err() == nil {
+			logs.Warn("the tenants' own storage limits could not be refreshed; the last ones stay in force", "event", "storage_limits_failed", "error", err.Error())
+		} else if changed {
+			logs.Info("the tenants' own storage limits changed", "event", "storage_limits_changed")
+		}
+	}
+	apply() // before the first file arrives
+	go func() {
+		defer close(limits)
+		for tick := time.NewTicker(limitsEvery); ; {
+			select {
+			case <-ctx.Done():
+				tick.Stop()
+				return
+			case <-tick.C:
+				apply()
+			}
+		}
+	}()
 	go func() {
 		defer close(done)
 		disk.Tend(ctx, func(err error) {
 			logs.Warn("the custody store could not be recounted; its quota keeps the last count", "event", "store_recount_failed", "error", err.Error())
 		})
 	}()
-	return func() { cancel(); <-done }
+	return func() { cancel(); <-done; <-limits }
 }

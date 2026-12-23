@@ -65,7 +65,7 @@ func runServePeSIT(ctx context.Context, o pesitReceiveOptions) error {
 		return err
 	}
 	defer disk.Close()
-	defer tendStore(ctx, disk, slog.New(slog.NewJSONHandler(os.Stderr, nil)))()
+	defer tendStore(ctx, db, disk, slog.New(slog.NewJSONHandler(os.Stderr, nil)))()
 	service := &custody.Service{DB: db, Disk: disk, MaxFile: o.MaxFile, MaxStored: o.MaxStored, NamespaceMaxEntries: o.NamespaceMax}
 	server, err := configurePeSITReceiver(ctx, service, o.Tenant, o.Partner, o.Token, o.Config)
 	if err != nil {

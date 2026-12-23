@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "F1075",
+  "observed_at": "2026-12-24",
+  "base_candidate": "13b9beda",
+  "qualification_claim": false,
+  "scope": "A storage limit for a single tenant, larger or smaller than the general rule --tenant-storage-percent gives every tenant.",
+  "contract": [
+    "freightctl storage-limit sets, removes and lists it with the database administrator's reference. No tenant and no server can set one: the server's role may only read, and one tenant's rows are visible to that tenant alone (migration 202).",
+    "Limits are only ever added in PostgreSQL: number, database user and time of each stay. They are not in the tenant's audit history, since every event there belongs to one of its accounts and the operator has none.",
+    "Every running server copies the limits into the storage when it starts and every 30 seconds. Every program that stores files reads the copy under the lock with which it claims room, so none can miss it.",
+    "The copy can be up to half a minute old. If PostgreSQL is away, the last limits stay in force; if the copy is lost, the general rule applies until the next refresh. A copy that is not private is refused.",
+    "A limit below what a tenant holds deletes nothing and refuses new files. The storage's own quota stays above every limit.",
+    "A server hears if an isolated reader may do more than read: the proofs of all three readers now ask the catalog, which answers for any role (migration 202). That takes about 4 ms, once per deletion, drain question or refresh.",
+    "An isolated reader, a database role that can read the tenant numbers and limits and nothing else, answers the server's question for all tenants."
+  ],
+  "first_failures": [
+    "The new journey expected exactly two tenants in the operator's list and failed when repeated: the list also names tenants that have a limit and store nothing, here those of earlier runs in the same database. The test now looks for its own.",
+    "Two of the break checks did not compile at first and had proved nothing; they were repaired and run again.",
+    "The break that gave the isolated reader a right too many was not noticed. The proof of isolation, taken over from migrations 87 and 173, reads the list of grants in information_schema, which shows a role only its own. A server that asks therefore never saw a fault in either older reader (D240). No reader had such a right: the grants of all of them were listed."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15, a database of its own at schema 202. No inference.",
+    "tests": "TestOneTenantHasAStorageLimitOfItsOwn (a running server takes up a limit, a larger one and its removal; twice with the race detector), TestATenantsOwnLimitReplacesTheGeneralRule, TestALostCopyOfTheLimitsIsWrittenAnew, TestAnIsolatedReaderWithExtraRightsIsFound; the store package's integration tests; storage, retention, metrics and restore journeys; promtool with the alert's new expression.",
+    "red": "14 breaks in the program and 6 in the migration, each in a database of its own, are noticed. With the older two proofs left as they were, the reader test fails.",
+    "logs": {
+      "journeys": {
+        "sha256": "6590d473d5c9a05937d3f7c2490a83d6c98d54be75f2d4de7857ac90f5c174dc",
+        "bytes": 264
+      },
+      "units": {
+        "sha256": "a8932aa9e4624a1502bcfbdb413fcffdec0ff27bfb768d570f7c9daa9b5f6d80",
+        "bytes": 287
+      },
+      "integration": {
+        "sha256": "bbcb6b7d80d9a70cf09533221d10a3e92a148ff89e128d7a952c047cd50dcda9",
+        "bytes": 47303
+      },
+      "reds": {
+        "sha256": "d78495f7256bec1506417f03afbd23989b4c3287259dd3cce82a70ca0bff361a",
+        "bytes": 2724
+      },
+      "sql_reds": {
+        "sha256": "bccd6727e393f97ad70330d1a23f12deb6c936b8354304a9f5f2c83519c306e6",
+        "bytes": 1108
+      },
+      "readers": {
+        "sha256": "608667dbfacc386c2b2349ed5316829741723f9dc870bfb9e2649dd93f44c6c1",
+        "bytes": 3647
+      },
+      "readers_red": {
+        "sha256": "8e1ad2274fae3625f247352da054f076f30b6d39c2996fe8c9c938fb75b7df80",
+        "bytes": 671
+      }
+    }
+  },
+  "limits": "Set by the operator on the command line only: no page or API shows a tenant its own limit yet. Limits per partner are still missing. Not run on GitHub yet."
+}

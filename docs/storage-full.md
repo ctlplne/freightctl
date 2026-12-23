@@ -39,16 +39,50 @@ Give every program that stores files the same value: `serve`, `serve-sftp`,
 `serve-ftps` and the other servers and workers. Each one checks what it
 stores itself.
 
+### A limit for a single tenant
+
+The rule above is the same for everybody. If one tenant pays for more, or
+another only tries the service out, give that one a limit of its own. It
+replaces the general rule for this tenant, whether it is larger or smaller:
+
+```bash
+freightctl storage-limit --tenant TENANT_UUID --max-bytes 50000000000 --max-objects 200000
+```
+
+Either number may be left out; the general rule then still applies to it.
+`--remove` takes the limit back. Without a number the command lists what was
+set so far, by which database user and when. It needs the database
+administrator's reference (`--admin-dsn-file`), because a limit is the
+operator's decision: neither a tenant nor a running server can change one.
+
+PostgreSQL keeps the limits. Every running server copies them into the
+storage when it starts and every 30 seconds, like a notice at the cellar
+door, and every program that stores files reads them there. So a new limit
+is in force within a minute, for the workers too, and nothing needs a
+restart. If PostgreSQL cannot be reached, the last limits stay in force. If
+the copy is lost, the general rule applies until a server writes it again,
+which takes at most 30 seconds.
+
+A limit below what a tenant already holds deletes nothing. The tenant can
+read and delete its files, and store new ones once it is below the limit.
+The storage as a whole stays the last word: a limit larger than
+`--max-stored-bytes` does not make room.
+
+### Who holds what
+
 `freightctl storage-tenants --storage DIR` on the server lists what each
-tenant holds, the largest first, with the limits. `/metrics` reports how
-much the largest tenant holds and what one may hold, without naming it, and
-the alert `FreightctlTenantStorageNearLimit` warns at 80 percent.
+tenant holds, the largest first, with the limits. A tenant's own limit is
+shown as `max_bytes` and `max_objects` as soon as it is in force. `/metrics`
+reports how much the largest tenant holds, and with
+`freightctl_custody_fullest_tenant_ratio` how near any tenant is to its
+limit, without naming one. The alert `FreightctlTenantStorageNearLimit` warns
+at 80 percent.
 
 The tenants are counted when a server starts and then kept up to date with
-every change. Until the first count after an upgrade is done, only what a
-tenant stored since then counts toward its limit. A limit that is reached is checked against a new count at
-most every ten minutes, so after a crash a tenant may be refused that long
-for room it no longer uses.
+every change. Until the first count after an upgrade is done, only
+what a tenant stored since then counts toward its limit. A limit that is
+reached is checked against a new count at most every ten minutes, so after a
+crash a tenant may be refused that long for room it no longer uses.
 
 ## What is kept
 

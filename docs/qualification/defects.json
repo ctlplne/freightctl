@@ -3839,6 +3839,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1074-sftp-session-end.json"
       ]
+    },
+    {
+      "id": "D240",
+      "severity": "Security check without effect: extra rights of two internal database roles would have gone unnoticed; no such rights existed",
+      "state": "fixed locally; native CI run owed",
+      "observed_on": "2026-12-24",
+      "candidate": "13b9beda",
+      "journey": "break check reader_reads_more of the storage limit",
+      "title": "The proof that an isolated reader can only read could not fail when a server asked",
+      "first_failure": "INSERT and DELETE on files granted to the retention and drain readers: the administrator hears 'not isolated', the server 'isolated'",
+      "cause": "information_schema shows a role only the grants it takes part in, and the server's role takes part in none of the readers'.",
+      "resolution": "Migration 202 asks has_table_privilege and has_any_column_privilege for every table, in all three proofs.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1075-storage-limit-of-one-tenant.json"
+      ]
     }
   ]
 }

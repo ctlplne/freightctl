@@ -28,9 +28,9 @@ import (
 // The second line also names this set of lines, so that a process that
 // remembers where a tenant's line was notices that they were written anew.
 
-// ErrTenantCapacity says the tenant holds as much as one tenant may, while
-// the store itself may have room. It is a kind of ErrCapacity.
-var ErrTenantCapacity = fmt.Errorf("%w: this tenant holds as much as one tenant may (--tenant-storage-percent)", ErrCapacity)
+// ErrTenantCapacity says the tenant holds as much as it may, while the store
+// itself may have room. It is a kind of ErrCapacity.
+var ErrTenantCapacity = fmt.Errorf("%w: this tenant holds as much as it may (--tenant-storage-percent, or its own storage-limit)", ErrCapacity)
 
 var tenantPercent int64 = 100
 
@@ -338,7 +338,7 @@ func (l *ledger) space(name string, bytes, maximum int64) error {
 	if bytes > maximum-l.bytes {
 		return ErrCapacity
 	}
-	if u := l.limited(name); u != nil && bytes > part(maximum, l.percent)-u.bytes {
+	if u, most, _ := l.limited(name, maximum); u != nil && maximum != unlimited && bytes > most-u.bytes {
 		return ErrTenantCapacity
 	}
 	return l.failed
@@ -352,18 +352,25 @@ func (l *ledger) room(name string, bytes, objects, maximum int64) error {
 	if err := l.space(name, bytes, maximum); err != nil {
 		return err
 	}
-	if u := l.limited(name); u != nil && u.objects+max(objects, 1) > max(1, part(l.limit, l.percent)) {
+	if u, _, most := l.limited(name, maximum); u != nil && u.objects+max(objects, 1) > most {
 		return ErrTenantCapacity
 	}
 	return nil
 }
 
-// limited finds the tenant's line if one tenant may not hold everything.
-func (l *ledger) limited(name string) *tenantUse {
-	if l.percent >= 100 {
-		return nil
+// limited finds the tenant's line and how much it may hold, if that is not
+// everything.
+func (l *ledger) limited(name string, maximum int64) (u *tenantUse, bytes, objects int64) {
+	own, err := l.own()
+	if err != nil {
+		l.failed = err // so nothing is stored on a guess
+		return nil, 0, 0
 	}
-	return l.tenant(name)
+	bytes, objects, limited := shareOf(own[tenantOf(name)], l.percent, maximum, l.limit)
+	if !limited {
+		return nil, 0, 0
+	}
+	return l.tenant(name), bytes, objects
 }
 
 // settleTenants ends a recount: what it saw of each tenant, and what was
@@ -415,13 +422,17 @@ type TenantUse struct {
 	Tenant  string `json:"tenant_id"`
 	Bytes   int64  `json:"stored_bytes"`
 	Objects int64  `json:"stored_objects"`
+	// Its own limit, where it has one.
+	MaxBytes   int64 `json:"max_bytes,omitempty"`
+	MaxObjects int64 `json:"max_objects,omitempty"`
 }
 
 // ErrTenantsUncounted says no recount has added the tenants up yet.
 var ErrTenantsUncounted = errors.New("the tenants of this store have not been counted yet; a server does so when it starts")
 
 // Tenants lists what each tenant holds, the largest first, room that is
-// reserved but not filled yet included.
+// reserved but not filled yet included. A tenant with a limit of its own is
+// listed even if it holds nothing.
 func (d *Disk) Tenants() (list []TenantUse, err error) {
 	defer d.heal(&err)
 	if err = d.CheckIdentity(); err != nil {
@@ -440,9 +451,18 @@ func (d *Disk) Tenants() (list []TenantUse, err error) {
 		if !l.known {
 			return ErrTenantsUncounted
 		}
+		own, err := l.own()
+		if err != nil {
+			return err
+		}
 		for tenant, u := range all {
 			if u.bytes > 0 || u.objects > 0 {
-				list = append(list, TenantUse{Tenant: tenant, Bytes: u.bytes, Objects: u.objects})
+				list = append(list, TenantUse{Tenant: tenant, Bytes: u.bytes, Objects: u.objects, MaxBytes: own[tenant].Bytes, MaxObjects: own[tenant].Objects})
+			}
+		}
+		for tenant, limit := range own {
+			if u := all[tenant]; u == nil || u.bytes == 0 && u.objects == 0 {
+				list = append(list, TenantUse{Tenant: tenant, MaxBytes: limit.Bytes, MaxObjects: limit.Objects})
 			}
 		}
 		return nil
@@ -454,8 +474,8 @@ func (d *Disk) Tenants() (list []TenantUse, err error) {
 	return list, err
 }
 
-// TenantLimit is how many bytes and objects of a store of maximum bytes one
-// tenant may hold.
+// TenantLimit is how many bytes and objects of a store of maximum bytes a
+// tenant may hold that has no limit of its own.
 func (d *Disk) TenantLimit(maximum int64) (bytes, objects int64) {
 	return part(maximum, d.tenantPercent()), max(1, part(d.objectLimit(), d.tenantPercent()))
 }

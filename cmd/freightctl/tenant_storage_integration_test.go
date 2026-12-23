@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"log/slog"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestOneTenantCannotFillTheStorage: three tenants send files over HTTPS to
@@ -118,5 +120,168 @@ func TestOneTenantCannotFillTheStorage(t *testing.T) {
 	}
 	if err = runStorageTenants(ctx, []string{"--storage", filepath.Join(dir, "missing")}, io.Discard, io.Discard); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
+	}
+}
+
+// TestOneTenantHasAStorageLimitOfItsOwn: the operator gives one tenant a
+// smaller limit in PostgreSQL, a running server puts it into force, and only
+// that tenant is refused at it. A change and its removal reach the server
+// while it runs. No server and no tenant may set a limit, or see another's.
+func TestOneTenantHasAStorageLimitOfItsOwn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	adminRef, runtimeRef := os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), os.Getenv("FREIGHTCTL_TEST_RUNTIME_FILE")
+	if adminRef == "" || runtimeRef == "" {
+		t.Fatal("real PostgreSQL references required")
+	}
+	dir := t.TempDir()
+	db, err := store.Open(ctx, runtimeRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Pool.Close)
+	storage := filepath.Join(dir, "custody")
+	disk, err := custody.Open(storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { disk.Close() })
+	service := &custody.Service{DB: db, Disk: disk, MaxFile: 1 << 20, MaxStored: 64 << 20}
+	enroll := func() store.Scope {
+		t.Helper()
+		token := filepath.Join(dir, secure.NewID())
+		if err := secure.WriteToken(token); err != nil {
+			t.Fatal(err)
+		}
+		tenant, partner := secure.NewID(), secure.NewID()
+		if err := store.Provision(ctx, adminRef, tenant, partner, token); err != nil {
+			t.Fatal(err)
+		}
+		secret, err := secure.ReadSecret(token, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer secret.Close()
+		return store.Scope{Tenant: tenant, Partner: partner, TokenHash: secure.Digest(secret.Bytes)}
+	}
+	trial, customer := enroll(), enroll()
+	limit := func(want error, args ...string) (out bytes.Buffer) {
+		t.Helper()
+		err := runStorageLimit(ctx, append([]string{"--admin-dsn-file", adminRef}, args...), &out, io.Discard)
+		if !errors.Is(err, want) || want == nil && err != nil {
+			t.Fatal(args, err)
+		}
+		return out
+	}
+	send := func(scope store.Scope, size int) error {
+		body := make([]byte, size)
+		_, _, err := service.Accept(ctx, scope, secure.NewID(), int64(size), secure.Digest(body), bytes.NewReader(body))
+		return err
+	}
+	limit(nil, "--tenant", trial.Tenant, "--max-bytes", "300000")
+
+	var logs bytes.Buffer
+	end := tendStore(ctx, db, disk, slog.New(slog.NewJSONHandler(&logs, nil)))
+	ended := false
+	t.Cleanup(func() {
+		if !ended {
+			end()
+		}
+	})
+	if err = send(trial, 200000); err != nil {
+		t.Fatal(err)
+	}
+	if err = send(trial, 200000); !errors.Is(err, custody.ErrTenantCapacity) {
+		t.Fatal("past its own limit", err)
+	}
+	for range 3 {
+		if err = send(customer, 200000); err != nil {
+			t.Fatal("another tenant pays for it", err)
+		}
+	}
+	reaches := func(what string, done func() bool) {
+		t.Helper()
+		for began := time.Now(); !done(); time.Sleep(time.Second) {
+			if time.Since(began) > 90*time.Second {
+				t.Fatal(what, "did not reach the running server")
+			}
+		}
+	}
+	limit(nil, "--tenant", trial.Tenant, "--max-bytes", "500000", "--max-objects", "2")
+	reaches("a larger limit", func() bool { return send(trial, 200000) == nil })
+	if err = send(trial, 0); !errors.Is(err, custody.ErrTenantCapacity) {
+		t.Fatal("a third file", err)
+	}
+	var report storageTenants
+	var out bytes.Buffer
+	if err = runStorageTenants(ctx, []string{"--storage", storage, "--max-stored-bytes", "67108864"}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	// The database may know other tenants with limits, who store nothing here.
+	if err = json.Unmarshal(out.Bytes(), &report); err != nil || len(report.Tenants) < 2 ||
+		report.Tenants[0] != (custody.TenantUse{Tenant: customer.Tenant, Bytes: 600000, Objects: 3}) ||
+		report.Tenants[1] != (custody.TenantUse{Tenant: trial.Tenant, Bytes: 400000, Objects: 2, MaxBytes: 500000, MaxObjects: 2}) {
+		t.Fatalf("%v %s", err, out.Bytes())
+	}
+	limit(nil, "--tenant", trial.Tenant, "--remove")
+	reaches("the removal", func() bool { return send(trial, 200000) == nil })
+	end()
+	ended = true
+	if n := bytes.Count(logs.Bytes(), []byte(`"storage_limits_changed"`)); n != 3 || bytes.Contains(logs.Bytes(), []byte("storage_limits_failed")) {
+		t.Fatalf("%d changes: %s", n, logs.Bytes())
+	}
+
+	// What was set, by whom and when, stays. The same again adds nothing.
+	limit(nil, "--tenant", trial.Tenant, "--remove")
+	var history struct {
+		Limits []store.StorageLimit `json:"limits"`
+	}
+	shown := limit(nil, "--tenant", trial.Tenant)
+	if err = json.Unmarshal(shown.Bytes(), &history); err != nil || len(history.Limits) != 3 || history.Limits[0].Revision != 3 || history.Limits[0].MaxBytes != nil ||
+		*history.Limits[1].MaxObjects != 2 || *history.Limits[2].MaxBytes != 300000 || history.Limits[2].MaxObjects != nil || history.Limits[2].SetBy == "" || history.Limits[2].SetAt.IsZero() {
+		t.Fatalf("%v %s", err, shown.Bytes())
+	}
+	limit(store.ErrNotFound, "--tenant", secure.NewID(), "--max-bytes", "1")
+	limit(store.ErrNotFound, "--tenant", secure.NewID())
+	limit(store.ErrStorageLimitInput, "--tenant", trial.Tenant, "--max-bytes", "0")
+	limit(store.ErrStorageLimitInput, "--tenant", trial.Tenant, "--max-bytes", "5", "--remove")
+	limit(store.ErrStorageLimitInput, "--tenant", "somebody", "--max-bytes", "5")
+	if err = runStorageLimit(ctx, []string{"--admin-dsn-file", runtimeRef, "--tenant", trial.Tenant, "--max-bytes", "5"}, io.Discard, io.Discard); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("the server's own role set a limit", err)
+	}
+
+	// Every tenant's rows are its own, also for the role that serves them all.
+	limit(nil, "--tenant", customer.Tenant, "--max-bytes", "9000000")
+	defer limit(nil, "--tenant", customer.Tenant, "--remove")
+	x, err := db.Begin(ctx, trial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer x.Tx.Rollback(ctx)
+	var visible, foreign int
+	if err = x.Tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE tenant_id<>$1) FROM tenant_storage_limits`, trial.Tenant).Scan(&visible, &foreign); err != nil || visible != 3 || foreign != 0 {
+		t.Fatal("rows a tenant sees", visible, foreign, err)
+	}
+	if _, err = x.Tx.Exec(ctx, `INSERT INTO tenant_storage_limits(tenant_id,revision,max_bytes,set_by,set_at) VALUES($1,4,1,'x',now())`, trial.Tenant); err == nil {
+		t.Fatal("a server changed a limit")
+	}
+	_ = x.Tx.Rollback(ctx)
+	reference, err := secure.ReadSecret(adminRef, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := pgx.Connect(ctx, string(reference.Bytes))
+	reference.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	for _, forbidden := range []string{
+		`UPDATE tenant_storage_limits SET max_bytes=1`, `DELETE FROM tenant_storage_limits`, `TRUNCATE tenant_storage_limits`,
+		`INSERT INTO tenant_storage_limits(tenant_id,revision,max_bytes,set_by,set_at) VALUES('` + trial.Tenant + `',9,1,'x',now())`,
+	} {
+		if _, err = admin.Exec(ctx, forbidden); err == nil {
+			t.Fatal("allowed:", forbidden)
+		}
 	}
 }

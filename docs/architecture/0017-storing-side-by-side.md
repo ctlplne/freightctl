@@ -4,11 +4,13 @@ Until December 2026 one lock in PostgreSQL let the whole server store one file a
 
 That was right for the first slice and wrong for a server that many tenants share. Think of a car park with one ticket machine, where the attendant walks past all the cars before each ticket. Every upload waited for every other one, whoever it belonged to, and the sum took longer with every file kept, so the store had a ceiling of 10,000 objects.
 
-Two decisions replace it.
+Three decisions replace it. The third came when tenants got limits of their own.
 
 **A tally beside the objects keeps the quota.** One line in the private file `.freightctl-usage` says how many bytes and objects the store holds. A change to the directory and its line in the tally happen together, under an operating-system file lock that every freightctl process takes for that moment alone. Claiming room and making the file are one step, so two uploads can never both take the last place. The file lock ends with its process, so a crash cannot leave it closed. Room is claimed before a file exists and given back after it is gone, so a crash can leave the tally too high and never too low; a recount in the background corrects it. The tally is not a record of what was accepted. PostgreSQL alone is that, and the tally can be deleted at any time.
 
 It is in a file and not in PostgreSQL for one reason: the thing it counts is the directory. A row in the database would commit or roll back with a transaction, while the file it speaks of stays, and a restored database would count another directory.
+
+**A tenant's own limit is decided in PostgreSQL and enforced beside the tally.** Which tenant may store how much is a decision that must last and that somebody must answer for, so it is a row in PostgreSQL, and only the database's administrator can add one. But a limit has to hold in the same moment in which room is claimed, for every program, also where no database transaction is at hand. So the servers copy the limits into `.freightctl-tenant-limits` beside the tally, and whoever claims room reads them there under the same lock. The copy may be up to half a minute old. That is acceptable for a limit on storage; it would not be for a permission.
 
 **A storage check looks at the disk first and at the records second.** An upload stores an object before it records it, and a deletion records what it does before it removes anything. In that order, an object that was there and has no record afterwards is either wrong or very fresh, and a record whose object was missing before it was read is wrong. So the check needs no lock. It reports an object without a record as `not_recorded_yet` for five minutes, longer than any request may take from storing to recording, and only then as an orphan.
 

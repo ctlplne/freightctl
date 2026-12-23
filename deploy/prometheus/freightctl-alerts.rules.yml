@@ -45,12 +45,12 @@
         },
         {
           "alert": "FreightctlTenantStorageNearLimit",
-          "expr": "(freightctl_custody_largest_tenant_bytes / freightctl_custody_tenant_limit_bytes > 0.8 or freightctl_custody_largest_tenant_objects / freightctl_custody_tenant_limit_objects > 0.8) and freightctl_custody_tenant_limit_bytes < freightctl_custody_quota_bytes",
+          "expr": "freightctl_custody_fullest_tenant_ratio > 0.8",
           "for": "10m",
           "labels": {"severity": "warning"},
           "annotations": {
-            "summary": "A tenant holds over 80% of the storage one tenant may take",
-            "description": "At its limit that tenant's new files are refused with 507 tenant_storage_quota_reached; the others go on. freightctl storage-tenants on the server names it. Remove its expired files under retention policy or raise --tenant-storage-percent."
+            "summary": "A tenant holds over 80% of the storage it may take",
+            "description": "At its limit that tenant's new files are refused with 507 tenant_storage_quota_reached; the others go on. freightctl storage-tenants on the server names it. Remove its expired files under retention policy, give it a limit of its own with freightctl storage-limit, or raise --tenant-storage-percent."
           }
         },
         {

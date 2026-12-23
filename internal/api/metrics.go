@@ -194,20 +194,23 @@ func (s *Server) serveMetrics(w http.ResponseWriter, r *http.Request) {
 				telemetry.Gauge{Name: "freightctl_custody_object_limit", Help: "Custody object ceiling (--max-stored-objects); new bytes are refused at it.", Value: float64(s.Service.Disk.ObjectLimit())},
 			)
 		}
-		// How near the largest tenant is to what one tenant may hold. Which
-		// tenant that is stays with whoever may read the storage (freightctl
+		// How much the largest tenant holds, and how near any tenant is to
+		// what it may hold. Which tenant that is stays with whoever may read the storage (freightctl
 		// storage-tenants). Omitted until the tenants have been counted.
 		if tenants, err := s.Service.Disk.Tenants(); err == nil {
 			var most custody.TenantUse
+			fullest := 0.0
 			for _, u := range tenants {
 				most.Bytes, most.Objects = max(most.Bytes, u.Bytes), max(most.Objects, u.Objects)
+				fullest = max(fullest, s.Service.Disk.Fullness(u, s.Service.MaxStored))
 			}
 			bytes, objects := s.Service.Disk.TenantLimit(s.Service.MaxStored)
 			gauges = append(gauges,
 				telemetry.Gauge{Name: "freightctl_custody_largest_tenant_bytes", Help: "The most bytes any one tenant holds in the custody root.", Value: float64(most.Bytes)},
-				telemetry.Gauge{Name: "freightctl_custody_tenant_limit_bytes", Help: "How many bytes one tenant may hold (--tenant-storage-percent of the byte quota).", Value: float64(bytes)},
+				telemetry.Gauge{Name: "freightctl_custody_tenant_limit_bytes", Help: "How many bytes a tenant without a limit of its own may hold (--tenant-storage-percent of the byte quota).", Value: float64(bytes)},
 				telemetry.Gauge{Name: "freightctl_custody_largest_tenant_objects", Help: "The most objects any one tenant holds in the custody root.", Value: float64(most.Objects)},
-				telemetry.Gauge{Name: "freightctl_custody_tenant_limit_objects", Help: "How many objects one tenant may hold (--tenant-storage-percent of the object ceiling).", Value: float64(objects)},
+				telemetry.Gauge{Name: "freightctl_custody_tenant_limit_objects", Help: "How many objects a tenant without a limit of its own may hold (--tenant-storage-percent of the object ceiling).", Value: float64(objects)},
+				telemetry.Gauge{Name: "freightctl_custody_fullest_tenant_ratio", Help: "How much of its limit the tenant nearest to it holds, in bytes or objects, its own limit (storage-limit) included: 1 is all of it, 0 means that no tenant is limited or holds anything.", Value: fullest},
 			)
 		}
 		// The filesystem under the custody root, as the operating system

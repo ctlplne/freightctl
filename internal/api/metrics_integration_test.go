@@ -112,6 +112,7 @@ func TestMetricsRequireScrapeTokenAndNeverCarryTenantIdentifiers(t *testing.T) {
 		"freightctl_custody_tenant_limit_bytes " + strconv.FormatInt(service.MaxStored, 10),
 		"freightctl_custody_largest_tenant_objects ",
 		"freightctl_custody_tenant_limit_objects 1000000",
+		"freightctl_custody_fullest_tenant_ratio 0",
 		"freightctl_custody_objects ",
 		"freightctl_custody_filesystem_free_bytes ",
 		"freightctl_custody_filesystem_size_bytes ",
