@@ -19,6 +19,7 @@ import (
 )
 
 type smtpsOptions struct {
+	ProxyFrom                                          forwarders
 	DSN, Storage, Listen, Cert, Key, Config, LogFormat string
 	MetricsFile                                        string
 	MaxFile, MaxStored                                 int64
@@ -83,7 +84,7 @@ func runServeSMTPS(ctx context.Context, o smtpsOptions) error {
 			return d.State, nil
 		})
 	}
-	tcp, err := net.Listen("tcp", o.Listen)
+	tcp, err := listenTCP(o.Listen, o.ProxyFrom)
 	if err != nil {
 		return errors.New("cannot open mail drop listener")
 	}

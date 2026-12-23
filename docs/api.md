@@ -216,6 +216,8 @@ counter is free for the next person. `serve` works the same way:
   may hold a quarter of them (an IPv6 address counts by its /64 network)
   and one tenant half, so neither a single machine nor one busy tenant can
   fill the room.
+  Behind the gateway, `--proxy-from` lets `serve` count each client by its
+  own address ([who connected](gateway.md#who-connected-proxy-protocol)).
 - It has a **turn** only while the server works for it. There are 8, as many
   as `serve` has PostgreSQL connections. A request gives its turn back while
   its body is still arriving and as soon as its answer starts to go out,

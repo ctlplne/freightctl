@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "F1069",
+  "observed_at": "2026-12-23",
+  "base_candidate": "fa1d35a3",
+  "qualification_claim": false,
+  "scope": "Every server lets one address hold a quarter of its places (F1050, F1052, F1053). Behind the gateway all clients arrive from the link's address, so all partners together shared that quarter, and a few slow ones shut out the rest. Only serve-ftps could read the real address from the PROXY header the edge writes.",
+  "first_failures": [
+    "With the link's address counted, a client from another address gets 503 capacity_busy while four slow clients of one address are connected (break check the_links_address_counts).",
+    "The header was read by the accept loop, one connection after the other: a forwarder's connection that said nothing held up every client behind it for five seconds. This also concerned serve-ftps."
+  ],
+  "contract": "--proxy-from (up to 16 networks, never one that covers every address) works for serve, serve-sftp, serve-ftps, serve-as2, serve-as4, serve-as4-pull, serve-smtps, serve-oftp2 and serve-pesit; --ftps-proxy-from stays as its earlier name. Connections from there must begin with a PROXY protocol v2 header and are known by the address it names; nobody else's bytes are read as one. Up to 64 headers are awaited side by side, each for at most five seconds, and closing the server ends the wait.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15; stock curl 8.23 and OpenSSH. No inference.",
+    "journey": "TestClientsBehindTheGatewayAreSeparateMachines: gateway, link, serve and serve-sftp as four processes. Four unfinished curl requests from one address take its quarter of 16 places, so its next request is refused, while curl from another address is served; the same for silent SFTP connections and stock ssh-keyscan. A program on the link's host that names no client gets no answer.",
+    "one_door": "TestEveryServerListensThroughOneDoor: no server opens its port past this setting.",
+    "red": "Eight break checks, all noticed.",
+    "suites": "Units of proxyhdr (with the race detector), gateway, ftpsd, architecture and the command package; the gateway, plain FTP, share, certificate reload and mail drop journeys.",
+    "logs": {
+      "units": {
+        "sha256": "7fdc46c21b892e9f4de9884cd57d2128d0fa1e16bb95fa34a5841146820a2f45",
+        "bytes": 18885
+      },
+      "journeys": {
+        "sha256": "56e6ad85cf1134c17c115136c69d30b47a62b615dd9d18fc2ee7379d62a5c9c6",
+        "bytes": 6886
+      },
+      "reds": {
+        "sha256": "beeb5169f259ad0e1ece811294b3105e5616dc501ed36eeb9678e981ed780c74",
+        "bytes": 870
+      }
+    }
+  },
+  "limits": "AS2, AS4, mail drop, OFTP2 and PeSIT take the same listener but were not run behind a gateway. The addresses were two loopback addresses of one machine, not a real DMZ. The container evaluation has one client by design and keeps its settings."
+}

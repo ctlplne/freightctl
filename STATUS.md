@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1069](docs/qualification/evidence/F1069-clients-behind-the-gateway.json)
+lets every server know the clients behind the gateway by their own addresses
+(`--proxy-from`), so that a few slow ones no longer shut out the rest.
+
 [F1068](docs/qualification/evidence/F1068-storage-per-tenant.json)
 adds `--tenant-storage-percent`, so that one tenant cannot fill the storage
 all tenants share, and `storage-tenants`, which lists what each holds.

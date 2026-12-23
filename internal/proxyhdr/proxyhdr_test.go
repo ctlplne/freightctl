@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"net"
+	"os"
 	"testing"
 	"time"
 )
@@ -92,6 +93,129 @@ func TestAcceptReadsHeadersOnlyFromTrustedPeers(t *testing.T) {
 	}
 	if _, err = dial([]*net.IPNet{loopback}, []byte("USER no header\r\n")); !errors.Is(err, ErrHeader) {
 		t.Fatal("a trusted peer without a header", err)
+	}
+}
+
+// TestSilentConnectionsHoldUpNobody: a trusted forwarder's connections that
+// never send a header, as a port check makes them, wait beside the others
+// and end by themselves or when the listener closes.
+func TestSilentConnectionsHoldUpNobody(t *testing.T) {
+	inner, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, loopback, _ := net.ParseCIDR("127.0.0.1/32")
+	l := &Listener{Listener: inner, Trusted: []*net.IPNet{loopback}, Timeout: time.Minute}
+	t.Cleanup(func() { l.Close() })
+	dial := func() net.Conn {
+		t.Helper()
+		c, err := net.Dial("tcp", inner.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	var silent []net.Conn
+	for range maxPending - 1 {
+		silent = append(silent, dial())
+	}
+	type accepted struct {
+		c   net.Conn
+		err error
+	}
+	next := func() chan accepted {
+		got := make(chan accepted, 1)
+		go func() { c, err := l.Accept(); got <- accepted{c, err} }()
+		return got
+	}
+	for _, name := range []string{"203.0.113.7:40001", "203.0.113.8:40002"} {
+		client, _ := net.ResolveTCPAddr("tcp", name)
+		got := next()
+		if err := Write(dial(), client, &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 443}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case a := <-got:
+			if a.err != nil || a.c.RemoteAddr().String() != name {
+				t.Fatal(name, a.c, a.err)
+			}
+			a.c.Close()
+		case <-time.After(10 * time.Second):
+			t.Fatal("silent connections hold up a client")
+		}
+	}
+	got := next()
+	time.Sleep(20 * time.Millisecond)
+	l.Close()
+	if a := <-got; !errors.Is(a.err, net.ErrClosed) {
+		t.Fatal("after closing", a.err)
+	}
+	for _, c := range silent {
+		c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("a waiting connection outlived its listener", err)
+		}
+	}
+	if _, err = l.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatal("asked again", err)
+	}
+}
+
+// brokenListener fails once, as when a process runs out of file handles.
+type brokenListener struct {
+	net.Listener
+	failed bool
+}
+
+var errOnce = errors.New("too many open files")
+
+func (l *brokenListener) Accept() (net.Conn, error) {
+	if !l.failed {
+		l.failed = true
+		return nil, errOnce
+	}
+	return l.Listener.Accept()
+}
+
+func TestAListenersTroubleIsPassedOn(t *testing.T) {
+	inner, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &Listener{Listener: &brokenListener{Listener: inner}, Timeout: time.Second}
+	defer l.Close()
+	if _, err = l.Accept(); !errors.Is(err, errOnce) {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("tcp", inner.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if c, err = l.Accept(); err != nil {
+		t.Fatal("the server gave up after one failure", err)
+	}
+	c.Close()
+	inner.Close()
+	if _, err = l.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatal("somebody else closed it", err)
+	}
+}
+
+func TestNobodyTrustsEveryAddress(t *testing.T) {
+	network := func(s string) *net.IPNet { _, n, _ := net.ParseCIDR(s); return n }
+	many := make([]*net.IPNet, 17)
+	for i := range many {
+		many[i] = network("10.0.0.5/32")
+	}
+	if !ValidTrust(nil) || !ValidTrust(many[:16]) || !ValidTrust([]*net.IPNet{network("10.0.0.0/8"), network("fd00::/8")}) {
+		t.Error("a good list was refused")
+	}
+	for name, bad := range map[string][]*net.IPNet{"every IPv4 address": {network("0.0.0.0/0")}, "every IPv6 address": {network("::/0")}, "too many": many, "nothing": {nil}, "half": {{}}} {
+		if ValidTrust(bad) {
+			t.Error("accepted", name)
+		}
 	}
 }
 

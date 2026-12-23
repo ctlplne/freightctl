@@ -18,6 +18,7 @@ import (
 )
 
 type oftpReceiveOptions struct {
+	ProxyFrom                                                       forwarders
 	DSN, Storage, Listen, Cert, Key, Config, Tenant, Partner, Token string
 	MetricsFile                                                     string
 	MaxFile, MaxStored                                              int64
@@ -70,7 +71,7 @@ func runServeOFTP2(ctx context.Context, o oftpReceiveOptions) error {
 	if err != nil {
 		return err
 	}
-	tcp, err := net.Listen("tcp", o.Listen)
+	tcp, err := listenTCP(o.Listen, o.ProxyFrom)
 	if err != nil {
 		return errors.New("cannot open OFTP2 listener")
 	}

@@ -135,18 +135,13 @@ func New(service *custody.Service, options Options) (*Server, error) {
 	if options.Passive != nil && !options.Passive.valid() {
 		return nil, errSession
 	}
-	if len(options.ProxyFrom) > 16 {
+	if !proxyhdr.ValidTrust(options.ProxyFrom) {
 		return nil, errSession
 	}
 	if options.ActiveRelay != "" {
 		host, port, err := net.SplitHostPort(options.ActiveRelay)
 		n, perr := strconv.Atoi(port)
 		if err != nil || perr != nil || n < 1 || n > 65535 || net.ParseIP(host) == nil || !options.EnableActive || len(options.ProxyFrom) == 0 {
-			return nil, errSession
-		}
-	}
-	for _, n := range options.ProxyFrom {
-		if n == nil || n.IP == nil || n.Mask == nil {
 			return nil, errSession
 		}
 	}
@@ -185,7 +180,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		return errSession
 	}
 	if len(s.options.ProxyFrom) > 0 {
-		listener = &proxyhdr.Listener{Listener: listener, Trusted: s.options.ProxyFrom, Timeout: proxyHeaderTimeout}
+		listener = &proxyhdr.Listener{Listener: listener, Trusted: s.options.ProxyFrom, Timeout: proxyhdr.HeaderTimeout}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -476,16 +471,12 @@ func (p *passiveListener) Accept() (net.Conn, error) {
 	}
 	// A data connection through a trusted forwarder names its client too.
 	if trusted := p.driver.server.options.ProxyFrom; len(trusted) > 0 {
-		if c, err = proxyhdr.Accept(c, trusted, proxyHeaderTimeout); err != nil {
+		if c, err = proxyhdr.Accept(c, trusted, proxyhdr.HeaderTimeout); err != nil {
 			return nil, err
 		}
 	}
 	return p.driver.WrapActiveConnection(c)
 }
-
-// proxyHeaderTimeout bounds how long a trusted forwarder may take to send
-// its PROXY header.
-const proxyHeaderTimeout = 5 * time.Second
 
 // DialActive opens an active-mode data connection for the protocol engine.
 // Without a relay it dials the client from the control connection's local

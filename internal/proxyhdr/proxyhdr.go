@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -137,22 +138,123 @@ func Accept(c net.Conn, trusted []*net.IPNet, timeout time.Duration) (net.Conn, 
 	return &Conn{Conn: c, remote: src}, nil
 }
 
+// HeaderTimeout is how long a trusted forwarder may take to send its header.
+const HeaderTimeout = 5 * time.Second
+
+// ValidTrust says whether nets can be a list of trusted forwarders. One that
+// covers every address would let any client name itself.
+func ValidTrust(nets []*net.IPNet) bool {
+	if len(nets) > 16 {
+		return false
+	}
+	for _, n := range nets {
+		if n == nil || n.IP == nil || n.Mask == nil {
+			return false
+		}
+		if ones, _ := n.Mask.Size(); ones == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// maxPending is how many forwarded connections may wait for their header at
+// once; further ones stay in the operating system's queue.
+const maxPending = 64
+
 // Listener applies Accept to each connection. A trusted peer that fails is
-// dropped and the next connection is accepted.
+// dropped. Headers are read side by side: a forwarder's connection that says
+// nothing holds up none of the others.
 type Listener struct {
 	net.Listener
 	Trusted []*net.IPNet
 	Timeout time.Duration
+
+	start, accepting, stop sync.Once
+	ready                  chan net.Conn
+	failed                 chan error
+	closed                 chan struct{}
+}
+
+func (l *Listener) open() {
+	l.start.Do(func() {
+		l.ready, l.failed, l.closed = make(chan net.Conn), make(chan error), make(chan struct{})
+	})
+}
+
+func (l *Listener) finish() {
+	l.open()
+	l.stop.Do(func() { close(l.closed) })
+}
+
+// Close also drops the connections whose header has not come yet.
+func (l *Listener) Close() error {
+	l.finish()
+	return l.Listener.Close()
 }
 
 func (l *Listener) Accept() (net.Conn, error) {
+	l.open()
+	l.accepting.Do(func() { go l.run() })
+	select {
+	case c := <-l.ready:
+		return c, nil
+	case err := <-l.failed:
+		return nil, err
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *Listener) run() {
+	pending := make(chan struct{}, maxPending)
 	for {
 		c, err := l.Listener.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			l.finish()
+			return
+		}
 		if err != nil {
-			return nil, err
+			select {
+			case l.failed <- err:
+				continue
+			case <-l.closed:
+				return
+			}
 		}
-		if c, err = Accept(c, l.Trusted, l.Timeout); err == nil {
-			return c, nil
+		if !Trusted(c.RemoteAddr(), l.Trusted) {
+			l.deliver(c)
+			continue
 		}
+		select {
+		case pending <- struct{}{}:
+		case <-l.closed:
+			c.Close()
+			return
+		}
+		go func() {
+			defer func() { <-pending }()
+			read := make(chan struct{})
+			go func() {
+				select {
+				case <-l.closed:
+					c.Close()
+				case <-read:
+				}
+			}()
+			named, err := Accept(c, l.Trusted, l.Timeout)
+			close(read)
+			if err == nil {
+				l.deliver(named)
+			}
+		}()
+	}
+}
+
+func (l *Listener) deliver(c net.Conn) {
+	select {
+	case l.ready <- c:
+	case <-l.closed:
+		c.Close()
 	}
 }

@@ -385,10 +385,11 @@ func run(args []string) error {
 	ftpsImplicit := f.Bool("ftps-implicit", false, "begin TLS before the FTP greeting; default uses explicit AUTH TLS")
 	ftpsPassivePorts := f.String("ftps-passive-ports", "", "serve-ftps: fixed passive data ports FIRST-LAST (at most 64), so a firewall or the gateway can carry them; empty uses ephemeral ports")
 	ftpsPassiveExposed := f.Int("ftps-passive-exposed", 0, "serve-ftps: the first passive port clients are told, when a gateway or NAT maps ports (default: the first of -ftps-passive-ports)")
-	ftpsProxyFrom := f.String("ftps-proxy-from", "", "serve-ftps: comma-separated networks of forwarders, such as the gateway link, whose connections begin with a PROXY protocol v2 header naming the real client; required from them, never read from anyone else")
+	from := proxyFrom(f)
+	f.Var(from, "ftps-proxy-from", "the earlier name of -proxy-from")
 	ftpsPublicHost := f.String("ftps-public-host", "", "serve-ftps: the IPv4 address PASV replies name, such as the gateway edge's (default: the listen address)")
 	ftpsActive := f.Bool("ftps-active", false, "allow encrypted active callbacks only to the control peer's numeric address and unprivileged ports")
-	ftpsActiveRelay := f.String("ftps-active-relay", "", "serve-ftps: the gateway link's active_listen (IP:port) for this server's route; active-mode data connections are asked of the link, whose edge dials the client back, and never dialed directly; requires -ftps-active and -ftps-proxy-from")
+	ftpsActiveRelay := f.String("ftps-active-relay", "", "serve-ftps: the gateway link's active_listen (IP:port) for this server's route; active-mode data connections are asked of the link, whose edge dials the client back, and never dialed directly; requires -ftps-active and -proxy-from")
 	ftpsConnections := f.Int("ftps-max-connections", 64, "FTPS control connections at once, 1 to 1024; one address and one account may each hold a quarter, one tenant half")
 	ftpsWriters := f.Int("ftps-max-writers", 32, "files open for upload over FTPS at once, 1 to 1024; one account may hold a quarter, one tenant half")
 	ftpsList := f.Int("ftps-list-limit", 1000, "maximum entries buffered for one FTP directory listing")
@@ -927,13 +928,13 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(report)
 	case "serve-oftp2":
-		return runServeOFTP2(ctx, oftpReceiveOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, MetricsFile: *listenerMetrics,
+		return runServeOFTP2(ctx, oftpReceiveOptions{ProxyFrom: *from, DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, MetricsFile: *listenerMetrics,
 			Tenant: *tenant, Partner: *partner, Token: *token, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
 	case "serve-pesit":
-		return runServePeSIT(ctx, pesitReceiveOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, MetricsFile: *listenerMetrics,
+		return runServePeSIT(ctx, pesitReceiveOptions{ProxyFrom: *from, DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, MetricsFile: *listenerMetrics,
 			Tenant: *tenant, Partner: *partner, Token: *token, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
 	case "serve-smtps":
-		return runServeSMTPS(ctx, smtpsOptions{DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, LogFormat: *logFormat, MetricsFile: *listenerMetrics, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
+		return runServeSMTPS(ctx, smtpsOptions{ProxyFrom: *from, DSN: *dsn, Storage: *storage, Listen: *listen, Cert: *cert, Key: *key, Config: *requestFile, LogFormat: *logFormat, MetricsFile: *listenerMetrics, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMax: *namespaceMax})
 	case "serve-ftps":
 		host, _, err := net.SplitHostPort(*listen)
 		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
@@ -950,10 +951,6 @@ func run(args []string) error {
 		passive, err := ftpsPassiveRange(*ftpsPassivePorts, *ftpsPassiveExposed, *ftpsPublicHost, host)
 		if err != nil {
 			return err
-		}
-		proxyFrom, err := cidrList(*ftpsProxyFrom)
-		if err != nil {
-			return errors.New("-ftps-proxy-from must be comma-separated networks such as 10.0.0.5/32")
 		}
 		var as3 []ftpsd.AS3Route
 		if *requestFile != "" {
@@ -979,7 +976,7 @@ func run(args []string) error {
 		}
 		defer disk.Close()
 		defer tendStore(ctx, disk, slog.New(slog.NewJSONHandler(os.Stderr, nil)))()
-		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: proxyFrom, ActiveRelay: *ftpsActiveRelay})
+		service, err := ftpsd.New(&custody.Service{DB: db, Disk: disk, MaxFile: *maxFile, MaxStored: *maxStored, NamespaceMaxEntries: *namespaceMax, UploadCheckpointBytes: *checkpointBytes, UploadExpiry: time.Duration(*uploadExpiry) * time.Second}, ftpsd.Options{Identity: identity, Implicit: *ftpsImplicit, EnableActive: *ftpsActive, MaxConnections: *ftpsConnections, MaxWriters: *ftpsWriters, ListLimit: *ftpsList, SessionLimit: *ftpsSession, IdleLimit: *ftpsIdle, Plain: plain, AS3: as3, Passive: passive, ProxyFrom: *from, ActiveRelay: *ftpsActiveRelay})
 		if err != nil {
 			return err
 		}
@@ -1028,7 +1025,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		listener, err := net.Listen("tcp", *listen)
+		listener, err := listenTCP(*listen, *from)
 		if err != nil {
 			return errors.New("cannot open SFTP listener")
 		}
@@ -1207,7 +1204,7 @@ func run(args []string) error {
 			if args[0] == "serve-as4" || args[0] == "serve-as4-pull" {
 				protocol = "AS4"
 			}
-			listener, listenErr := net.Listen("tcp", *listen)
+			listener, listenErr := listenTCP(*listen, *from)
 			if listenErr != nil {
 				return errors.New("cannot open " + protocol + " HTTPS listener")
 			}
@@ -1215,8 +1212,13 @@ func run(args []string) error {
 			fmt.Println("freightctl "+protocol+" receiver listening on", listener.Addr())
 			err = server.ServeTLS(listener, "", "")
 		} else {
+			listener, listenErr := listenTCP(*listen, *from)
+			if listenErr != nil {
+				return errors.New("HTTPS listener failed; verify address and TLS references")
+			}
+			defer listener.Close()
 			fmt.Println("freightctl HTTPS custody listening on", *listen, "(selected intake policy controls acceptance; development profile)")
-			err = server.ListenAndServeTLS("", "")
+			err = server.ServeTLS(listener, "", "")
 		}
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil

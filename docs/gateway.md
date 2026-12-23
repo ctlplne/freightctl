@@ -122,7 +122,7 @@ extensions each ring the same-numbered room inside:
   Port k of the range is the route `ftps-data-k` on both sides, so edge
   port 50000+k reaches internal port 51000+k and no other. Each port is its
   own route in `/metrics` and the logs. Add `"proxy_protocol": true` to both
-  edge routes and start `serve-ftps` with `--ftps-proxy-from` set to the
+  edge routes and start `serve-ftps` with `--proxy-from` set to the
   link's host, so the server judges the real client (see
   [who connected](#who-connected-proxy-protocol)).
 
@@ -155,7 +155,7 @@ is standing in its lobby right now.
   and port where the internal server asks for callbacks, and
   `"active_from"`, the one to sixteen networks allowed to ask (the FTPS
   server's host). Anyone else is cut off without a byte.
-- Start `serve-ftps` with `--ftps-active`, `--ftps-proxy-from` set to the
+- Start `serve-ftps` with `--ftps-active`, `--proxy-from` set to the
   link's host and `--ftps-active-relay` set to the link's `active_listen`.
 
   ```json
@@ -207,20 +207,36 @@ configuration.
 ## Who connected (PROXY protocol)
 
 Through the gateway, every client reaches the internal server from the
-link's address. A rule that reads the client's address (plain FTP
-networks, active-mode FTPS destinations, logs) would judge the link
-instead, so a plain-FTP network that includes the link's host would let
-any internet client through. With `"proxy_protocol": true` on an edge
+link's address. A rule that reads the client's address would judge the link
+instead. Two things go wrong then:
+- every server lets one address take only
+  [a quarter of its places](api.md#how-many-requests-at-once). Counted by
+  the link's address, all your partners together share that one quarter,
+  and a few slow clients shut out everybody;
+- a plain-FTP network that includes the link's host would let any internet
+  client through.
+
+With `"proxy_protocol": true` on an edge
 route, the edge writes a PROXY protocol version 2 header (HAProxy's binary
 format) naming the client's address ahead of the client's first byte, like
 the slip a receptionist clips to a parcel saying who handed it in. The link
 passes it through unchanged. The server reads it only from the forwarders
-it trusts: `serve-ftps --ftps-proxy-from 10.0.0.5/32` (the link's host)
-requires the header on every control and data connection from there and
-uses the named client for every rule; from any other peer the same bytes
-are never read as a header (their signature even reads as `QUIT` to an FTP
-server), so a client cannot name itself. Set it on every FTPS route,
-control and data alike. A header that cannot be written refuses the session
+it trusts: `--proxy-from 10.0.0.5/32` (the link's host) works the same for
+`serve`, `serve-sftp`, `serve-ftps`, `serve-as2`, `serve-as4`,
+`serve-as4-pull`, `serve-smtps`, `serve-oftp2` and `serve-pesit`. The server
+then requires the header on every connection from there and uses the named
+client for every rule; from any other peer the same bytes are never read as
+a header, so a client cannot name itself. A list that covers every address
+is refused for the same reason.
+
+Switch both sides together: `"proxy_protocol": true` on the edge's route,
+and `--proxy-from` on the server behind it. With only one of the two, no
+connection gets through on that route. For FTPS set it on every route,
+control and data alike. Anything else on the link's host that connects to
+the server directly, such as a monitoring probe, must send the header too
+(HAProxy's `LOCAL` form will do) or come from another address. A connection
+that sends no header is closed after five seconds and holds up nobody
+meanwhile. A header that cannot be written refuses the session
 as `proxy_header`.
 
 `TestGatewayNamesTheClientToTargetsThatAskForIt` shows a target receiving
@@ -229,7 +245,12 @@ the exact client address and port, and nothing on a route without it.
 server letting a client the trusted forwarder names inside the listed
 plain-FTP network log in without TLS, sending one outside it to TLS (534),
 cutting off a trusted forwarder that names nobody, and never reading a
-header from an untrusted peer. Only `serve-ftps` reads the header so far.
+header from an untrusted peer.
+`TestClientsBehindTheGatewayAreSeparateMachines` runs the edge, the link,
+`serve` and `serve-sftp` as four processes: slow stock curl clients and
+silent SFTP connections from one address use up that address's share, and
+stock clients from another address still get in. Counting the link's address
+instead makes it fail.
 
 ## The edge's own health
 
