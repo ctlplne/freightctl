@@ -3729,6 +3729,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1065-windows-second-handles.json"
       ]
+    },
+    {
+      "id": "D233",
+      "severity": "Availability on Windows: no notification mail through a relay that wants a password, and no clamd scanner",
+      "state": "fixed locally; Windows runtime proof owed",
+      "observed_on": "2026-12-23",
+      "candidate": "b93c8e3c",
+      "journey": "TestReferencesOfAWindowsServerAreStored",
+      "title": "PostgreSQL refused Windows paths for a mail password and a clamd socket",
+      "first_failure": "new row for relation \"notification_subscriptions\" violates check constraint",
+      "cause": "Two rules required a path to begin with a slash.",
+      "resolution": "Migration 199 states once what an absolute path is, for Unix and Windows.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1066-windows-references.json"
+      ]
     }
   ]
 }

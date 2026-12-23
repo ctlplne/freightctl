@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "F1066",
+  "observed_at": "2026-12-23",
+  "base_candidate": "b93c8e3c",
+  "qualification_claim": false,
+  "scope": "On a Windows server PostgreSQL refused the path of a mail server's password and of a clamd socket, because two of its rules knew only paths that begin with a slash.",
+  "first_failures": [
+    "Found by reading, after GitHub's Windows run raised the question which path rules are the product's and which are the tests'. With the old rules TestReferencesOfAWindowsServerAreStored fails (break checks mail_as_before and socket_as_before)."
+  ],
+  "contract": "Migration 199: freightctl_absolute_reference(text) accepts /…, a drive with a backslash (C:\\…) and \\\\server\\…; it refuses relative paths, C:name, \\name and text that holds such a path on a later line. The subscription rule of migration 125 and the scanner rule of migration 96 use it. The application still checks each path exactly on the system that opens it.",
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15. No inference.",
+    "rules": "TestReferencesOfAWindowsServerAreStored: twelve paths, each as a mail password in a stored row and as a scanner socket; one row is stored through the service with the runtime account.",
+    "red": "Seven break checks, each on its own database, all noticed: either old rule, three looser patterns, a pattern that looks at any line, and no right for the runtime account.",
+    "upgrade": "The retained development database went from schema 198 to 199. A dump of a new database, restored with PostgreSQL 16's own tools, keeps the rules.",
+    "suites": "Notification, digest, migration and search-path tests of store and API; scanner tests of the check suite. TestXLSXRecordsActualGnuPGAndScannerProtocolRemainCumulative lacks its stock XLSX source here.",
+    "logs": {
+      "suites": {
+        "sha256": "8b212fbef824ea5e56a72536c9f5048aff549ae1836f30b7cfba29ef71af8cd0",
+        "bytes": 2512
+      },
+      "checks": {
+        "sha256": "41efea0384600ce3474d4b6e7c33e847691635958b46a8453705819615e53768",
+        "bytes": 4942
+      },
+      "reds": {
+        "sha256": "29787e5bd0fde446708224b533bb6fc9b82148f2ccf8c031019c5cfe270a1457",
+        "bytes": 1766
+      }
+    }
+  },
+  "limits": "No Windows server has sent such a mail or used such a socket yet; docs/scanners.md still lists Windows hosts as unqualified."
+}

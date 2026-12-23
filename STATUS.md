@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1066](docs/qualification/evidence/F1066-windows-references.json)
+lets PostgreSQL store Windows paths for a mail password and a clamd socket
+(D233, migration 199).
+
 [F1065](docs/qualification/evidence/F1065-windows-second-handles.json)
 repairs uploads, agents and `sync` on Windows (D232), and tests that hung or
 failed on GitHub. Its proof on a Windows host is still owed.

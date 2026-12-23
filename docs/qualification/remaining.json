@@ -3101,7 +3101,8 @@
         "docs/qualification/evidence/F1040-native-held-agent-release-recovery.json",
         "docs/qualification/evidence/F1041-native-held-recipient-revocation.json",
         "docs/qualification/evidence/F1042-stock-curl-collection-overwrite.json",
-        "docs/qualification/evidence/F1065-windows-second-handles.json"
+        "docs/qualification/evidence/F1065-windows-second-handles.json",
+        "docs/qualification/evidence/F1066-windows-references.json"
       ],
       "planning_records": [
         "docs/product/artifact-exchange-plan.md",
@@ -3349,7 +3350,8 @@
         "F1040: in a separate actual freightctl executable journey, A's CSV-held 13 bytes stay unreadable and unadvertised after a daemon kill; a real passing check remains insufficient after a second kill; a wrong-digest release refuses. The exact check-bound release survives a third kill, after which A's original stock MCP offer key succeeds, B discovers one offer, and stock curl retrieves the exact bytes. Ordinary and race runs pass on real PostgreSQL, custody and pinned loopback TLS. Same-host process recovery only; full AX-J01, native CI, power-loss/multi-host recovery and adoption remain open.",
         "F1041: after the native held check/release journey and B's exact stock curl retrieval, a second notice for the same released revision reached B's live stock MCP session. Removing B's read permission before that notice's byte retrieval made its descriptor/list and HTTPS bytes unavailable; A's receipt kept retrieval and receiver persistence unknown. A fourth daemon kill preserved denial. Ordinary and race journeys pass; same-host proof only, full AX-J01 and native CI remain open.",
         "F1042: stock curl on verified loopback HTTPS and real PostgreSQL proves full COPY, shallow COPY and MOVE whole-target collection overwrite. No-management 403 and stale-target 412 leave the old member intact; accepted 204 replaces without merge, preserves exact source/old custody semantics and recovers the original private receipt. The initial shallow assertion mistake is retained and repaired; ordinary and race journeys pass. Native Linux stock-client and complete C-WEBDAV/J02 qualification remain open.",
-        "F1065 (D232): the Windows server can open its tally and incoming files a second time, and agents flush directories there; both still have to pass on GitHub's Windows host. Open on Windows: unit tests that assume Unix paths, permission bits or systemd, and PostgreSQL's refusal of Windows paths for a mail password and a clamd socket."
+        "F1065 (D232): the Windows server can open its tally and incoming files a second time, and agents flush directories there; both still have to pass on GitHub's Windows host. Open on Windows: unit tests that assume Unix paths, permission bits or systemd.",
+        "F1066 (migration 199, D233): PostgreSQL stores Windows paths for a mail password and a clamd socket; no Windows server has used them yet."
       ],
       "current_item": {
         "id": "F425",
