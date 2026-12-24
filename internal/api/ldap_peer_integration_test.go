@@ -42,7 +42,7 @@ func startNginxTLS(t *testing.T, dir string, upstream int) (tls13, tls12 int, ce
 	}
 	tls13, tls12 = freePort(t), freePort(t)
 	conf := filepath.Join(dir, "nginx.conf")
-	writeFile(t, conf, fmt.Sprintf(`worker_processes 1;
+	writeFile(t, conf, fmt.Sprintf(`%[7]sworker_processes 1;
 pid %[1]s/nginx.pid;
 error_log %[1]s/error.log info;
 events { worker_connections 64; }
@@ -62,7 +62,7 @@ stream {
     proxy_pass 127.0.0.1:%[6]d;
   }
 }
-`, dir, tls13, tls12, certPath, keyPath, upstream))
+`, dir, tls13, tls12, certPath, keyPath, upstream, nginxModules(nginx)))
 	cmd := exec.Command(nginx, "-p", dir, "-e", filepath.Join(dir, "error.log"), "-c", conf, "-g", "daemon off;")
 	log, err := os.Create(filepath.Join(dir, "nginx.out"))
 	if err != nil {

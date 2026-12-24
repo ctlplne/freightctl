@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,11 +55,21 @@ func startDex(t *testing.T, dir string, apiCA []byte, callback, clientSecret str
 	}
 	dexPort := freePort(t)
 	issuer := fmt.Sprintf("https://127.0.0.1:%d/dex", dexPort)
+	// Dex asks slapd on this machine's loopback. Docker on a Mac runs in a
+	// machine of its own and has a name for this one; on Linux Dex shares the
+	// network of the machine and listens on loopback itself. There a mounted
+	// file also keeps its owner, so Dex runs as whoever may read them.
+	listen, directory := "0.0.0.0:5556", "host.docker.internal"
+	network := []string{"-p", fmt.Sprintf("127.0.0.1:%d:5556", dexPort)}
+	if runtime.GOOS == "linux" {
+		listen, directory = fmt.Sprintf("127.0.0.1:%d", dexPort), "127.0.0.1"
+		network = []string{"--network", "host", "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())}
+	}
 	writeFile(t, filepath.Join(dexDir, "config.yaml"), fmt.Sprintf(`issuer: %s
 storage:
   type: memory
 web:
-  https: 0.0.0.0:5556
+  https: %s
   tlsCert: /etc/freightctl-dex/tls.crt
   tlsKey: /etc/freightctl-dex/tls.key
 logger:
@@ -78,7 +89,7 @@ connectors:
   id: ldap
   name: OpenLDAP
   config:
-    host: host.docker.internal:%d
+    host: %s:%d
     insecureNoSSL: true
     bindDN: cn=admin,dc=freightctl,dc=test
     bindPW: %q
@@ -97,7 +108,7 @@ connectors:
       - userAttr: DN
         groupAttr: member
       nameAttr: cn
-`, issuer, clientSecret, callback, ldapPort, rootPW))
+`, issuer, listen, clientSecret, callback, directory, ldapPort, rootPW))
 	for _, f := range []string{"config.yaml", "tls.crt", "tls.key"} {
 		if err = os.Chmod(filepath.Join(dexDir, f), 0o644); err != nil {
 			t.Fatal(err)
@@ -108,9 +119,8 @@ connectors:
 	if err != nil {
 		t.Fatal(err)
 	}
-	dex := exec.Command("docker", "run", "--rm", "--name", name, "--memory", "128m", "--cpus", "0.5", "--read-only",
-		"-p", fmt.Sprintf("127.0.0.1:%d:5556", dexPort), "-v", dexDir+":/etc/freightctl-dex:ro",
-		"--entrypoint", "dex", dexImage, "serve", "/etc/freightctl-dex/config.yaml")
+	arguments := append([]string{"run", "--rm", "--name", name, "--memory", "128m", "--cpus", "0.5", "--read-only", "-v", dexDir + ":/etc/freightctl-dex:ro"}, network...)
+	dex := exec.Command("docker", append(arguments, "--entrypoint", "dex", dexImage, "serve", "/etc/freightctl-dex/config.yaml")...)
 	dex.Stdout, dex.Stderr = dexLog, dexLog
 	if err = dex.Start(); err != nil {
 		t.Fatal(err)

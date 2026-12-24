@@ -123,7 +123,7 @@ func TestSAMLSignInNativeBrowserFollowsTheProviderButton(t *testing.T) {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
 	resp.Body.Close()
 	var methods map[string]any
-	if resp.StatusCode != 200 || json.Unmarshal(raw, &methods) != nil || !sameAnswer(methods, map[string]any{"oidc": false, "saml": true, "ldap": false, "radius": false}) {
+	if resp.StatusCode != 200 || json.Unmarshal(raw, &methods) != nil || !sameAnswer(methods, map[string]any{"oidc": false, "saml": true, "ldap": false, "radius": false, "passkeys": false}) {
 		t.Fatalf("methods: %d %s", resp.StatusCode, raw)
 	}
 

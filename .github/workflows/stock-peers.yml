@@ -253,6 +253,25 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=30m -count=1 \
             -run '^(TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes|TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles|TestShareNativeBrowserResumesAfterCut|TestPackageNativeBrowserResumesAfterCut|TestFormFileRequestNativeBrowser|TestDeliveryCancelNativeBrowser|TestWorkflowRunsNativeBrowser|TestNotificationNativeBrowserListsDetailsAndRevokes|TestAttentionDigestNativeBrowserListsAndStops|TestAuditExportNativeBrowser)$' -v ./internal/api
+      - name: Browser signs in through stock OpenLDAP, FreeRADIUS, Dex and Keycloak, and steps up at the provider
+        if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          test "$(uname -m)" = x86_64
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends slapd ldap-utils freeradius nginx libnginx-mod-stream
+          # Each journey starts its own servers on loopback with a directory
+          # of its own; the packaged services are not used. Ubuntu's AppArmor
+          # profile lets the packaged slapd read only its own directories, so
+          # it is unloaded on this throwaway machine.
+          sudo systemctl stop slapd freeradius nginx || true
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd
+          docker pull --quiet ghcr.io/dexidp/dex@sha256:8499afd690c437f52301efd2b05b2455da5bd2dfc20332cd697dc9937f808462
+          docker pull --quiet quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser,ldappeer,oidcpeer,radiuspeer,samlpeer,keycloakpeer -timeout=30m -count=1 \
+            -run '^Test(LDAPSignInAgainstStockOpenLDAPOverTLS13|DirectorySignInNativeBrowserUsesTheDirectoryForm|OIDCSignInThroughStockDexAndOpenLDAP|OIDCSignInNativeBrowserFollowsTheProviderButton|OIDCStepUpThroughStockKeycloakNativeBrowser|RADIUSSignInNativeBrowserAsksForTheCode|SAMLSignInNativeBrowserFollowsTheProviderButton|SAMLStepUpThroughStockKeycloakNativeBrowser)$' -v ./internal/api
       - name: Collected stock SFTP artifact through browser custody to stock SFTP
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:

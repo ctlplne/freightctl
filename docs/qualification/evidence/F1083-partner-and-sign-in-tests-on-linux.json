@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1083",
+  "observed_at": "2026-12-24",
+  "base_candidate": "61788ced",
+  "qualification_claim": false,
+  "scope": "12 more tests with stock peers are named in the workflows: AS4, OFTP2 and every sign-in through a directory or an identity provider.",
+  "contract": [
+    "The steps that already build stock Holodeck and stock mendelson also run AS4 callback receipts, both directions of AS4 pull, and an OFTP2 delivery resumed after a cut.",
+    "A new step signs in through stock OpenLDAP, FreeRADIUS, Dex and Keycloak, over HTTPS and in a browser, and steps up at the provider over OIDC and SAML.",
+    "The test helpers find OpenLDAP where Debian and Ubuntu keep it, load the packaged nginx modules, and on Linux let Dex share the network of the machine, since Docker there has no name for it."
+  ],
+  "first_failures": [
+    "Three browser journeys failed when they ran here again: they expected the sign-in methods without passkeys, which the server lists since 70805f34 (2026-12-20). The answer was right and the expectation old; nobody had noticed because no workflow ran them. The same line of the SAML journey is corrected too.",
+    "The directory test in a Linux container first stopped because its setup lacked the file with the runtime password."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16 at schema 205; Brave 159 (Chromium) with its sandbox; the peers in task-owned containers or processes on loopback. No inference.",
+    "tests": "All 12 pass here with the race detector: 3 AS4, 1 OFTP2 and 8 sign-in tests. TestLDAPSignInAgainstStockOpenLDAPOverTLS13 also passes in Ubuntu 24.04 (arm64) with its packaged slapd, ldap-utils and nginx, against the same database, without the race detector.",
+    "red": "scripts/test-every-test-runs.py fails while one of the 12 is neither named nor listed.",
+    "logs": {
+      "as4": {
+        "sha256": "cc7dd4b84534cb026a6563831d08161c95a15216884dddcd3c856376c5c323a5",
+        "bytes": 1132
+      },
+      "oftp2": {
+        "sha256": "0f520c1501f388a73f093b799cb61fa5b4f4abb947878750c0a4e61c10944b53",
+        "bytes": 547
+      },
+      "sign_in_first": {
+        "sha256": "3cee1663c190b479e3a816363e00fe205b43625db78e40ff4c3b2f47fced595f",
+        "bytes": 4649
+      },
+      "sign_in": {
+        "sha256": "01fa38bacc259a46678b72a20f31ef1d02a3d77abf466372e2541b11ffe8b83f",
+        "bytes": 1254
+      },
+      "ldap_linux": {
+        "sha256": "ad808a3b674f53a14182e8941cb0b244d9a6aad134f5ed6b349c6b2923ac6ec4",
+        "bytes": 122
+      },
+      "mail": {
+        "sha256": "8fe018fe032f23a186260ecdd13c1470e613e7b3906e212f208210348761de8d",
+        "bytes": 363
+      }
+    }
+  },
+  "native": "Not run on GitHub yet. The Dex journeys have not run on Linux at all so far.",
+  "limits": "9 tests with peers still run on no machine of GitHub, listed with their reasons in scripts/test-every-test-runs.py: AS1 sending, the accelerated download over a slow line, scripts sealed in Docker (2), the container deployment, a full custody disk, a full database disk, a stock SFTPGo estate and the restore drill of the retention ledger. The workflow unloads Ubuntu's AppArmor profile of slapd on its throwaway machine, because the test's own slapd keeps its files elsewhere."
+}

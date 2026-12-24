@@ -105,7 +105,7 @@ func TestDirectorySignInNativeBrowserUsesTheDirectoryForm(t *testing.T) {
 	resp.Body.Close()
 	var methods map[string]any
 	if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" || json.Unmarshal(raw, &methods) != nil ||
-		!sameAnswer(methods, map[string]any{"oidc": false, "saml": false, "ldap": true, "radius": false}) {
+		!sameAnswer(methods, map[string]any{"oidc": false, "saml": false, "ldap": true, "radius": false, "passkeys": false}) {
 		t.Fatalf("methods: %d %q %s", resp.StatusCode, resp.Header.Get("Cache-Control"), raw)
 	}
 

@@ -101,7 +101,7 @@ func TestRADIUSSignInNativeBrowserAsksForTheCode(t *testing.T) {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
 	resp.Body.Close()
 	var methods map[string]any
-	if resp.StatusCode != 200 || json.Unmarshal(raw, &methods) != nil || !sameAnswer(methods, map[string]any{"oidc": false, "saml": false, "ldap": false, "radius": true}) {
+	if resp.StatusCode != 200 || json.Unmarshal(raw, &methods) != nil || !sameAnswer(methods, map[string]any{"oidc": false, "saml": false, "ldap": false, "radius": true, "passkeys": false}) {
 		t.Fatalf("methods: %d %s", resp.StatusCode, raw)
 	}
 

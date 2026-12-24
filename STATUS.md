@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1083](docs/qualification/evidence/F1083-partner-and-sign-in-tests-on-linux.json)
+names 12 more tests in the workflows: AS4, OFTP2 and every sign-in through a
+directory or an identity provider. Three of them had an outdated expectation
+that nobody could notice. 9 tests with stock peers are left.
+
 [F1082](docs/qualification/evidence/F1082-every-test-runs.json)
 runs 35 browser, mail and partner tests on GitHub that no workflow named, and adds
 a check that names every test that nothing runs. The 23 that

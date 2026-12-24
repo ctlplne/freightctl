@@ -32,6 +32,19 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
+// openLDAP finds the stock directory server and its schemas: macOS keeps them
+// in libexec and etc/openldap, Debian and Ubuntu in sbin and etc/ldap.
+func openLDAP(t *testing.T) (server, schemas string) {
+	t.Helper()
+	for _, at := range [][2]string{{"/usr/libexec/slapd", "/etc/openldap/schema"}, {"/usr/sbin/slapd", "/etc/ldap/schema"}} {
+		if _, err := os.Stat(at[0]); err == nil {
+			return at[0], at[1]
+		}
+	}
+	t.Fatal("stock OpenLDAP (slapd) is required")
+	return "", ""
+}
+
 func ssha(t *testing.T, password string) string {
 	t.Helper()
 	out, err := exec.Command("/usr/sbin/slappasswd", "-h", "{SSHA}", "-s", password).Output()
@@ -51,13 +64,14 @@ func writeFile(t *testing.T, path, content string) {
 func startSlapd(t *testing.T, dir, rootPW string, people map[string]string, groups map[string][]string, extra string) int {
 	t.Helper()
 	port := freePort(t)
+	server, schemas := openLDAP(t)
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	conf := filepath.Join(dir, "slapd.conf")
-	writeFile(t, conf, fmt.Sprintf(`include /etc/openldap/schema/core.schema
-include /etc/openldap/schema/cosine.schema
-include /etc/openldap/schema/inetorgperson.schema
+	writeFile(t, conf, fmt.Sprintf(`include %[3]s/core.schema
+include %[3]s/cosine.schema
+include %[3]s/inetorgperson.schema
 pidfile %[1]s/slapd.pid
 argsfile %[1]s/slapd.args
 database ldif
@@ -67,7 +81,7 @@ rootdn "cn=admin,dc=freightctl,dc=test"
 rootpw %[2]s
 access to attrs=userPassword by anonymous auth by * none
 access to * by * read
-`, dir, ssha(t, rootPW)))
+`, dir, ssha(t, rootPW), schemas))
 	if err := os.Mkdir(filepath.Join(dir, "db"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +114,7 @@ access to * by * read
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("/usr/libexec/slapd", "-d", "0", "-f", conf, "-h", fmt.Sprintf("ldap://127.0.0.1:%d", port))
+	cmd := exec.Command(server, "-d", "0", "-f", conf, "-h", fmt.Sprintf("ldap://127.0.0.1:%d", port))
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
