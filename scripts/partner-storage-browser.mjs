@@ -181,9 +181,26 @@ try {
   await rule.getByLabel("Unit").selectOption("bytes");
   await rule.getByLabel("Most files").fill("9");
   await audit("storage rule form accessibility");
+  // The list is read again after a change, and here that answer is slow. What
+  // was just saved must show at once, and the form must start from it: from
+  // the old list, a second change would blame somebody else for the first.
+  const slowList = async () => {
+    let answer;
+    const slow = new Promise((resolve) => (answer = resolve));
+    await page.route((url) => url.pathname.endsWith("/partner-directory/storage"), async (route) => {
+      await slow;
+      await route.fallback();
+    });
+    return answer;
+  };
+  let answer = await slowList();
   await rule.getByRole("button", { name: "Save limit" }).click();
   await region.getByRole("status").getByText("Every partner without a limit of its own: At most 205.1 KiB (210,000 bytes) and 9 files. This holds from the next file on; files already stored are kept.", { exact: true }).waitFor();
   assert.equal(await region.getByText("At most 205.1 KiB (210,000 bytes) and 9 files, by the rule for every partner", { exact: true }).count(), 2);
+  await everybody.click();
+  assert.equal(await ruled.inputValue(), "210000");
+  await rule.getByRole("button", { name: "Cancel" }).click();
+  answer();
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await warning.getByText("near_limit: 95 percent of the bytes the partner may store", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Partners", exact: true }).click();
@@ -191,8 +208,13 @@ try {
   assert.equal(await size.inputValue(), "");
   await size.fill("1");
   await limit.getByLabel("Unit").selectOption("MiB");
+  answer = await slowList();
   await limit.getByRole("button", { name: "Save limit" }).click();
   await payroll.getByText("At most 1.0 MiB (1,048,576 bytes), and by the rule for every partner at most 9 files", { exact: true }).waitFor();
+  await change.click();
+  assert.equal(await size.inputValue(), "1");
+  await limit.getByRole("button", { name: "Cancel" }).click();
+  answer();
   await everybody.click();
   assert.equal(await ruled.inputValue(), "210000");
   assert.equal(await rule.getByLabel("Most files").inputValue(), "9");

@@ -71,6 +71,9 @@ export function PartnerStorage({ api, refresh }: { api: Api; refresh: number }) 
         asPartnerStorageLimit,
       );
       setNotice(`${editing.name}: ${editing.id ? limitWords(limit) : ruleWords(limit)}. This holds from the next file on; files already stored are kept.`);
+      // It holds now, so it shows now: reading the list again takes a moment,
+      // and a second change made meanwhile must start from this one.
+      setPage((p) => p && (editing.id ? { ...p, partners: p.partners.map((q) => (q.partner_id === editing.id ? { ...q, limit } : q)) } : { ...p, every_partner: limit }));
       setEditing(null);
       setReload((n) => n + 1);
     } catch (err) {

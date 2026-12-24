@@ -491,7 +491,7 @@
     },
     {
       "path": "web/src/partner-storage.tsx",
-      "sha256": "2bc58b106c795587e4d16b940251e078457ed1a29314221701eac5ca615e31e5"
+      "sha256": "08fc6e093e569277ba3bff79dd4db19cc2e07566d7625e9b7d40c2804518fb35"
     },
     {
       "path": "web/src/partners.tsx",
@@ -670,8 +670,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "9833ed342be504a6e7848d5797488c2b3475dca0cd38167d27b793950a65ec8e",
-      "size": 1480870
+      "sha256": "8897deba8b5e70caf7446c1f429c34f7e93ff9c1685619f30f4e46add5994c01",
+      "size": 1480988
     },
     {
       "name": "app.js.LEGAL.txt",
