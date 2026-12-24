@@ -3901,6 +3901,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1084-optional-smime-type.json"
       ]
+    },
+    {
+      "id": "D244",
+      "severity": "Major: no approved script ran on Linux for an operator with umask 077, which the guides recommend",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "007a233b",
+      "journey": "TestApprovedScriptsRunSealedInStockDocker",
+      "title": "Sealed scripts could not read their own script and input under umask 077 on Linux",
+      "first_failure": "isolation_peer_test.go: transform state failed on a Linux volume with umask 077",
+      "cause": "The runner created the two copies with mode 0444, which the umask trims to 0400; the script runs as nobody.",
+      "resolution": "The mode is set with chmod after the copy is written; the folder around the copies stays 0700.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1085-docker-tests-and-sealed-script-umask.json"
+      ]
     }
   ]
 }

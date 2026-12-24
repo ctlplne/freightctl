@@ -550,6 +550,29 @@ jobs:
           # the test pins the image digest and removes what it starts.
           sh scripts/go.sh test -tags=integration,failoverpeer -count=1 -p 1 -race -v \
             -run '^TestPostgreSQLFailoverKeepsAcknowledgedFilesAndFencesTheOldPrimary$' ./internal/api
+      - name: Sealed scripts, a full database disk, a stock SFTPGo estate, the container deployment and a restore drill in stock Docker
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+          FREIGHTCTL_RESTORE_DRILL_CONTAINER: freightctl-postgres-v1
+        run: |
+          # umask 077 matters here: a sealed script runs as nobody and must
+          # still be able to read the files it is handed (D244).
+          umask 077
+          # The tests take the local alpine image by its digest and never pull.
+          alpine=alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+          docker pull --quiet "$alpine"
+          docker tag "$alpine" alpine:latest
+          sh scripts/go.sh run ./cmd/freightctl init
+          failed=0
+          sh scripts/go.sh test -tags=isolationpeer -count=1 -p 1 -v -timeout 10m \
+            -run '^Test(ApprovedScriptsRunSealedInStockDocker|ScriptRunCommandPublishesOnlyCompletedRuns)$' ./internal/isolation ./cmd/freightctl || failed=1
+          sh scripts/go.sh test -tags=integration,dbfullpeer -count=1 -v -timeout 10m \
+            -run '^TestFullDatabaseVolumeRefusesByNameAndRecoversWithoutRestart$' ./internal/api || failed=1
+          sh scripts/go.sh test -tags=integration,sftpgopeer,containerpeer,restoredrill -count=1 -v -timeout 20m \
+            -run '^Test(MigrationCopiesAndComparesAStockSFTPGoEstate|ContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot|RetentionRestoreDrillReappliesTheLedger)$' ./cmd/freightctl || failed=1
+          exit "$failed"
       - name: SAML sign-in against stock Keycloak with pinned signing certificate and cross-SP refusal
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

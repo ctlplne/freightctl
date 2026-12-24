@@ -20,18 +20,11 @@ ORDINARY = ({"integration", "linux", "unix", "amd64"}, {"windows", "amd64"})
 
 # Tests that no workflow runs, each with the reason. An entry that is no
 # longer needed fails the check too, so this list can only shrink honestly.
-HERE = "passed on a development machine only; its stock peer is not set up in a workflow yet"
 BESIDE = "passed on a development machine only; a workflow has its stock peer but does not name it yet"
 NOT_RUN = {
     "TestAS2CommandProcess": "not a test of its own: other tests start it as a second process",
     "TestAcceleratedDownloadWANBenchmarkLossLatencyAndCompetingTraffic": BESIDE,
-    "TestApprovedScriptsRunSealedInStockDocker": HERE,
-    "TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot": HERE,
     "TestFullCustodyDiskRefusesHonestlyAndResumesAfterSpaceReturns": "needs a macOS disk image",
-    "TestFullDatabaseVolumeRefusesByNameAndRecoversWithoutRestart": HERE,
-    "TestMigrationCopiesAndComparesAStockSFTPGoEstate": HERE,
-    "TestRetentionRestoreDrillReappliesTheLedger": HERE,
-    "TestScriptRunCommandPublishesOnlyCompletedRuns": HERE,
     "TestStockFTPSProducerToAgentAndSeparatelyApprovedStockSFTP": "runs: scripts/qualify-stock-ftps-producer.py puts its name together",
 }
 

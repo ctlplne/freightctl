@@ -57,7 +57,7 @@ string.
 | Only the approved script | The script is read once and compared to `script_sha256` in constant time. The copied bytes are what runs, so a file swapped after the check cannot run. |
 | Only the approved image | `docker image inspect` must find the image by digest, and the run uses `--pull never`. A registry can never change what runs. |
 | No network | `--network none`: no routes and no addresses except loopback. |
-| No writable filesystem | `--read-only` root, plus a size-limited `noexec,nosuid,nodev` `/tmp`. `/dev/shm` is capped at 1 MiB. The script and the input are bind-mounted read-only. |
+| No writable filesystem | `--read-only` root, plus a size-limited `noexec,nosuid,nodev` `/tmp`. `/dev/shm` is capped at 1 MiB. The script and the input are bind-mounted read-only. Any umask works: freightctl lets nobody read these two copies, inside a folder only you can enter. |
 | No identity or privilege | `--user 65534:65534` (nobody), `--cap-drop ALL` (empty bounding set) and `no-new-privileges`. No host environment is passed. |
 | Bounded resources | Memory with no swap, CPUs, a process limit, open files, and a wall-clock timeout that kills the container. |
 | Bounded output | Output is read up to `max_output_bytes`. More than that kills the container and discards the output. Error output is kept up to 4 KiB as diagnostics. |

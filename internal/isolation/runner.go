@@ -23,6 +23,12 @@ var (
 	ErrRuntime       = errors.New("container runtime unavailable")
 )
 
+// sealedMode lets the script's user, nobody, read the two files it is given.
+// It is set with chmod, because the operator's umask trims the mode a file
+// is created with: under umask 077 nobody could read them on Linux. The
+// folder around them stays closed to every other user of the machine.
+const sealedMode = 0o444
+
 // Report says what ran and what happened. Output is published only when
 // State is "completed".
 type Report struct {
@@ -121,7 +127,10 @@ func (r Runner) Run(ctx context.Context, approval *Approval, approvalRaw []byte,
 		return nil, ErrScriptChanged
 	}
 	staged := filepath.Join(work, "script")
-	if err = os.WriteFile(staged, script, 0o444); err != nil {
+	if err = os.WriteFile(staged, script, 0o600); err != nil {
+		return nil, err
+	}
+	if err = os.Chmod(staged, sealedMode); err != nil {
 		return nil, err
 	}
 	stagedInput := filepath.Join(work, "input")
@@ -207,11 +216,14 @@ func copyBounded(src, dst string, max int64) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o444)
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	n, err := io.Copy(out, io.LimitReader(in, max+1))
+	if err == nil {
+		err = os.Chmod(dst, sealedMode)
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1085](docs/qualification/evidence/F1085-docker-tests-and-sealed-script-umask.json)
+runs approved scripts on Linux under umask 077 (D244) and gives six more tests
+a place on GitHub: sealed scripts, a full database disk, a stock SFTPGo
+estate, the container deployment and the restore drill.
+
 [F1084](docs/qualification/evidence/F1084-optional-smime-type.json)
 receives AS1, AS2 and AS3 messages without the optional `smime-type` label
 (D243). OpenSSL 3.0 leaves it off, so partners on Ubuntu 24.04 were refused.

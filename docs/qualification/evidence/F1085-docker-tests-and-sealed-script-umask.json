@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "id": "F1085",
+  "observed_at": "2026-12-25",
+  "base_candidate": "007a233b",
+  "qualification_claim": false,
+  "scope": "Approved scripts run on Linux under umask 077 (D244), and six tests that need only Docker have a place in the native Linux workflow.",
+  "contract": [
+    "The copies of script and input handed to the container are readable by nobody (0444) under any umask; the folder around them stays closed to other users (0700).",
+    "A new workflow step runs the two sealed-script tests, the full database volume, the stock SFTPGo estate, the container deployment and the restore drill of the retention ledger, under umask 077."
+  ],
+  "first_failures": [
+    "On a Linux volume of Docker's own machine, with umask 077, the first approved script ended as failed: the file modes were trimmed to 0400, which nobody cannot read. With umask 022 the same test passed. Docker Desktop on the Mac hides the difference, so the test had always passed here.",
+    "The new unit test shows the same against the unchanged code: the runtime is handed -r--------."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; Docker 29.10.2; private native PostgreSQL 16.16 at schema 205, and a throwaway PostgreSQL 16.15 container for the drill. For Linux: the test binary in a task-owned container that drives the same Docker, with its files on a Linux volume. No inference.",
+    "tests": "All six tests pass here. The sealed-script test passes on the Linux volume with umask 022 and 077. The package's unit tests pass with the race detector.",
+    "logs": {
+      "linux_022_before": {
+        "sha256": "6542231f6bffe9aee7d39bfce3dc662f5cffb54cec5453e470c43ebb574c9c2a",
+        "bytes": 1263
+      },
+      "linux_077_before": {
+        "sha256": "9bcd33d675a9dcc587d09b2c8be3439613e1218ec9742590838aebc99ca8adb3",
+        "bytes": 665
+      },
+      "linux_022": {
+        "sha256": "3f0c0fda8437af98e05e5d79d01ec3898bb84b805b77b7f337f2a97c0d9d6031",
+        "bytes": 117
+      },
+      "linux_077": {
+        "sha256": "84be86a158815c98a924d451f7e2ae3a245c9103f54bdcad0643d6832f716c42",
+        "bytes": 117
+      },
+      "unit_red": {
+        "sha256": "d6b9026a8ba48fe6fea82ad7c51913e2ea2d0c99d283455781358d9dd628e775",
+        "bytes": 322
+      },
+      "unit": {
+        "sha256": "7a3e58fcfc911a4f11fe9efda0114b2551946973f3d566c9f592ffb19ab637ba",
+        "bytes": 418
+      },
+      "scripts": {
+        "sha256": "a1489233255718ec56766e35a273fb123046d58c752dd9e27f55f4efb0e25ede",
+        "bytes": 180
+      },
+      "script_run": {
+        "sha256": "b3b0b968639ea4d4a67074aa700db51b2e8b13dac866c0bd766facfb08f8c14a",
+        "bytes": 184
+      },
+      "sftpgo": {
+        "sha256": "34171b76903a910739cbcb92248d7842e6eaa589ab8a5ff72d2133fec8780e30",
+        "bytes": 393
+      },
+      "database_disk": {
+        "sha256": "5684b8b680ecf3981542980cfacf42c886408cad2748d763aa7598ba2f8816eb",
+        "bytes": 550
+      },
+      "container": {
+        "sha256": "3619cacaf00b475f08a32c1f8c8a0dcd66733333ea91ed94fb602d59a396ba37",
+        "bytes": 437
+      },
+      "drill": {
+        "sha256": "10b050f4548d17a1feac86ee28c7479c88ee6201aeafd3324c956d260f698e0e",
+        "bytes": 382
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "Two tests with peers still run on no machine of GitHub: the accelerated download over a slow line, and the full custody disk, which needs a macOS disk image. The SFTPGo, database disk, container and drill tests have not run on Linux so far."
+}
