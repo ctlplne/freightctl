@@ -209,6 +209,7 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	settlement := []byte("account;amount\n0001;10.00\n0002;20.00\n")
 	var aliceID, bobID string
 	retentionMinimum, retentionExpiry := int64(24*3600), int64(30*24*3600)
+	payrollMost := int64(5_000_000)
 	const exitHoldCase = "CASE-2026-0117"
 	var wf store.Configuration
 	// participant names an account as an exchange participant with its
@@ -244,6 +245,10 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 			t.Fatal(err)
 		}
 		payrollPartner = &registered.Partner
+		// The payroll partner may store so much and no more.
+		if _, err = source.db.SetPartnerStorageLimit(ctx, source.scope, "exit-payroll-limit", payrollPartner.ID, store.PartnerStorageCommand{MaxBytes: &payrollMost}); err != nil {
+			t.Fatal("the payroll partner's storage limit", err)
+		}
 		// An artifact exchange endpoint: bob may offer artifacts to alice.
 		bobToken := filepath.Join(dir, "bob.token")
 		if err = secure.WriteToken(bobToken); err != nil {
@@ -503,6 +508,9 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		case "retention_policy":
 			// The destination has never set one, so its current revision is 0.
 			members[m.Name] = map[string]json.RawMessage{"expected_revision": value(0)}
+		case "partner_storage_limit":
+			// Nor has a partner that is only just made.
+			members[m.Name] = map[string]json.RawMessage{"expected_revision": value(0)}
 		case "connection":
 			members[m.Name] = map[string]json.RawMessage{"host_public_file": value(receiver.hostPublic), "key_file": value(destinationKey), "key_public_file": value(destinationKeyPub)}
 		}
@@ -577,6 +585,11 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 	if policy, err := destination.db.RetentionPolicy(ctx, destination.scope); err != nil || policy == nil || policy.Revision != 1 || policy.MinimumSeconds != retentionMinimum ||
 		policy.ExpireAfterSeconds == nil || *policy.ExpireAfterSeconds != retentionExpiry {
 		t.Fatalf("the destination's retention policy %+v %v", policy, err)
+	}
+	if entries, _, err := destination.db.PartnerStorageLimits(ctx, destination.scope, "", 100); err != nil || !slices.ContainsFunc(entries, func(e store.PartnerStorageEntry) bool {
+		return e.ID == newPartner && e.Limit != nil && e.Limit.MaxBytes != nil && *e.Limit.MaxBytes == payrollMost
+	}) {
+		t.Fatalf("the restored partner's storage limit %+v %v", entries, err)
 	}
 	step("the restored exchange endpoint lets the restored sender offer an artifact to the restored recipient", func() {
 		var outcome *estateRestoreOutcome

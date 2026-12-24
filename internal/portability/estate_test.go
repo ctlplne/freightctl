@@ -413,3 +413,40 @@ func TestEstateRetentionPolicySitsWithTheIntakePolicy(t *testing.T) {
 		t.Fatal("a retention policy under intake-policies/ was written")
 	}
 }
+
+// What a partner may store is filed under that partner's ID and the limit's
+// revision, after the partners, so that a restore knows the partner already,
+// and before anything that follows the accounts.
+func TestEstatePartnerStorageLimitFollowsThePartners(t *testing.T) {
+	m, bodies := estateFixture(t)
+	const partner = "77777777-7777-4777-8777-777777777777"
+	member := func(name, kind string) (EstateMember, []byte) {
+		body := []byte(`{"kind":"` + kind + `"}` + "\n")
+		return EstateMember{Name: name, Kind: kind, Source: json.RawMessage(`{"partner_id":"` + partner + `"}`), Size: len(body), SHA256: secure.Digest(body)}, body
+	}
+	registered, registeredBody := member("partners/"+partner+".json", "partner")
+	limit, limitBody := member("partner-storage-limits/"+partner+"-v2.json", "partner_storage_limit")
+	misfiled, _ := member("partners/"+partner+".json", "partner_storage_limit")
+	write := func(members []EstateMember, extra [][]byte) error {
+		x := m
+		x.Members = members
+		_, err := WriteEstate(&bytes.Buffer{}, x, extra)
+		return err
+	}
+	// The fixture's members are an account and a workflow.
+	if err := write([]EstateMember{registered, limit, m.Members[0], m.Members[1]}, [][]byte{registeredBody, limitBody, bodies[0], bodies[1]}); err != nil {
+		t.Fatal("a limit between the partners and the accounts", err)
+	}
+	for name, c := range map[string]struct {
+		members []EstateMember
+		bodies  [][]byte
+	}{
+		"before its partner": {[]EstateMember{limit, registered}, [][]byte{limitBody, registeredBody}},
+		"after a workflow":   {[]EstateMember{m.Members[1], limit}, [][]byte{bodies[1], limitBody}},
+		"among the partners": {[]EstateMember{misfiled}, [][]byte{limitBody}},
+	} {
+		if err := write(c.members, c.bodies); !errors.Is(err, ErrEstate) {
+			t.Errorf("a limit %s was written: %v", name, err)
+		}
+	}
+}

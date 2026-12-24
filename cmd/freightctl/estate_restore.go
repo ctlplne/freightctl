@@ -71,9 +71,12 @@ type estateRestoreOutcome struct {
 	// A restored exchange endpoint's ID in the destination.
 	EndpointID string `json:"endpoint_id,omitempty"`
 	// The destination's retention policy revision a restore saved.
-	RetentionRevision int64    `json:"retention_revision,omitempty"`
-	MembersLeftOut    []string `json:"members_left_out,omitempty"`
-	Detail            string   `json:"detail,omitempty"`
+	RetentionRevision int64 `json:"retention_revision,omitempty"`
+	// The revision of the storage limit a restore gave the partner that
+	// partner_id names.
+	LimitRevision  int64    `json:"limit_revision,omitempty"`
+	MembersLeftOut []string `json:"members_left_out,omitempty"`
+	Detail         string   `json:"detail,omitempty"`
 }
 
 type estateRestoreReport struct {
@@ -236,6 +239,8 @@ type estateMember struct {
 	endpointCmd  store.ExchangeEndpointCommand
 	retention    *custody.PortableRetentionPolicy
 	retentionCmd store.RetentionPolicyCommand
+	limit        *custody.PortablePartnerStorageLimit
+	limitCmd     store.PartnerStorageCommand
 	accountCmd   store.AccountCommand
 	tokenFile    string
 	register     workflow.ConnectionRequest
@@ -440,6 +445,25 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 				return nil, fmt.Errorf("%s: %w", m.Name, err)
 			}
 		}
+	case "partner_storage_limit":
+		// What a partner may store. It replaces the limit of the partner
+		// that takes its place, so it takes that one's current revision.
+		out.limit = &custody.PortablePartnerStorageLimit{}
+		if err := decodeStrict(body, out.limit); err != nil || out.limit.Profile != custody.PortablePartnerStorageLimitProfile || !store.ValidID(out.limit.Source.Partner) ||
+			m.Name != "partner-storage-limits/"+out.limit.Source.Partner+"-v"+strconv.FormatInt(out.limit.Source.Revision, 10)+".json" ||
+			!store.ValidPartnerStorageCommand(out.limit.Registration) || out.limit.Registration.MaxBytes == nil && out.limit.Registration.MaxObjects == nil {
+			return nil, portability.ErrEstate
+		}
+		p := out.limit
+		profile, tenant, partner, source = p.Profile, p.SourceTenant, p.SourcePartner, p.Source
+		if bound {
+			if err := bindFields(p.Registration, p.RequiredBindings, values, &out.limitCmd); err != nil {
+				return nil, fmt.Errorf("%s: %w", m.Name, err)
+			}
+			if out.limitCmd.ExpectedRevision < 0 {
+				return nil, fmt.Errorf("%s: expected_revision must be the partner's current limit revision, 0 for none: %w", m.Name, workflow.ErrInput)
+			}
+		}
 	case "exchange_endpoint":
 		// Who may offer artifacts to whom: the recipient and senders are
 		// the source's account IDs, mapped at restore to the accounts this
@@ -537,7 +561,9 @@ func estateRestoreKey(archive, name string) string {
 // runEstateRestore rebuilds an estate archive in the destination through
 // the ordinary commands, in dependency order: partner-create for each bound
 // partner registration (a tenant directory administrator's command, with
-// no permission the source registration lacked), account-create for each
+// no permission the source registration lacked), partner-storage-limit for
+// each bound limit (on the partner that takes the source partner's place),
+// account-create for each
 // bound account, account-group-save for each bound group (with the members
 // whose accounts this run restored), exchange-endpoint-command for each
 // bound exchange endpoint (its recipient and senders mapped the same way,
@@ -649,6 +675,9 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 	// The destination account each source account was restored as, for
 	// account groups' members.
 	restoredAccounts := map[string]string{}
+	// The destination partner that takes each source partner's place: whoever
+	// runs the restore stands for whoever exported.
+	restoredPartners := map[string]string{manifest.SourcePartner: scope.Partner}
 	keys := map[workflow.Reference]workflow.Reference{}
 	workflows := map[workflow.Reference]workflow.Reference{}
 	policies := &checks.Service{Custody: c}
@@ -704,6 +733,7 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			}
 			made(result.Replayed)
 			outcome.PartnerID, outcome.AccountID = result.Partner.ID, result.Partner.Admin
+			restoredPartners[member.partner.Source.ID] = result.Partner.ID
 		case member.account != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.account.RequiredBindings, ", ")
@@ -768,6 +798,28 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			if result.Policy != nil {
 				outcome.RetentionRevision = result.Policy.Revision
 			}
+		case member.limit != nil:
+			limited := member.limit.Source.Partner
+			if limited != manifest.SourcePartner && !names["partners/"+limited+".json"] {
+				outcome.Outcome, outcome.Detail = "unbound", "this archive does not carry partner "+limited+", so nothing says which partner takes its place; give that one its limit with partner-storage-limit"
+				break
+			}
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.limit.RequiredBindings, ", ")+" to limit what the partner in the place of "+limited+" may store; without it the destination keeps its own rule"
+				break
+			}
+			target, ok := restoredPartners[limited]
+			if !ok {
+				outcome.Outcome, outcome.Detail = "waiting", "restore partner "+limited+", which this limit is for, in this run first"
+				break
+			}
+			result, err := c.SetPartnerStorage(ctx, scope, key, target, member.limitCmd)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.PartnerID, outcome.LimitRevision = target, result.Revision
 		case member.endpoint != nil:
 			if !member.bound {
 				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.endpoint.RequiredBindings, ", ")

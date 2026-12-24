@@ -60,9 +60,10 @@ func qualifyEstateExport(t *testing.T, ctx context.Context, service *custody.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Nothing is skipped but the tenant's partner directory, which only a
-	// tenant directory administrator may read.
-	skipped := []portability.EstateSkip{{Kind: "partner", Reason: "forbidden"}}
+	// Nothing is skipped but the tenant's partner directory and what its
+	// partners may store, which only a tenant directory administrator may
+	// read.
+	skipped := []portability.EstateSkip{{Kind: "partner", Reason: "forbidden"}, {Kind: "partner_storage_limit", Reason: "forbidden"}}
 	if identity.TenantAdministration {
 		skipped = []portability.EstateSkip{}
 	}

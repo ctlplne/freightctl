@@ -32,7 +32,8 @@ type estateExportReceipt struct {
 
 // runEstateExport gathers every portable resource the account may read into
 // one archive: for a tenant directory administrator, every other partner's
-// registration (the partner mapping partner-export writes), then each
+// registration (the partner mapping partner-export writes) and what each
+// partner may store, then each
 // account, each active account group, the newest active revision of each
 // connection,
 // the partner's current intake policy, each active output policy and
@@ -128,6 +129,34 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 			}
 		}
 		if after = page.Next; after == "" {
+			break
+		}
+	}
+	// What each partner may store, if it has a limit in force: the exporting
+	// partner's own too, and that of a partner without a registration. It is
+	// the same directory administrator's to see. A limit that was taken back
+	// has nothing to carry.
+	for after := ""; ; {
+		limited, next, err := db.PartnerStorageLimits(ctx, scope, after, 100)
+		if err != nil {
+			if forbidden("partner_storage_limit", after, err) {
+				break
+			}
+			return err
+		}
+		for _, p := range limited {
+			if p.Limit == nil || p.Limit.MaxBytes == nil && p.Limit.MaxObjects == nil {
+				continue
+			}
+			ref := custody.PartnerStorageLimitExportReference{Partner: p.ID, Revision: p.Limit.Revision}
+			if err = add("partner_storage_limit", "partner-storage-limits/"+p.ID+"-v"+strconv.FormatInt(ref.Revision, 10)+".json", ref, func(w io.Writer) error {
+				_, err := accounts.PreparePortablePartnerStorageLimit(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if after = next; after == "" {
 			break
 		}
 	}

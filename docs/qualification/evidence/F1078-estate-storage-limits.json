@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1078",
+  "observed_at": "2026-12-24",
+  "base_candidate": "12dab59e",
+  "qualification_claim": false,
+  "scope": "What each partner may store moves with the estate to another installation.",
+  "contract": [
+    "estate-export by a tenant administrator carries the limit in force of every partner that has one, the exporting partner and partners without a registration included, as partner-storage-limits/<partner>-v<revision>.json (kind partner_storage_limit, after the partners). For other accounts the kind is skipped as forbidden. A limit that was taken back has nothing to carry.",
+    "estate-restore gives the exporting partner's limit to the partner that runs the restore, and any other to the partner restored in its place in the same run, through the ordinary change with its authority. It asks for expected_revision, the limit it replaces, so none is replaced unseen. It is in force at once on that storage, and a second run replays it.",
+    "Without a binding the destination keeps its own rule. If the partner was not restored in the run, its limit waits. If the archive does not carry the partner, the limit stays unbound and the report says to set it with partner-storage-limit. No partner is ever guessed.",
+    "The tenant's own limit is not carried: it is the operator's decision, not the tenant's."
+  ],
+  "first_failures": [
+    "GitHub's stock Prometheus check failed for 12dab59e on both processors: it still expected 17 Attention rules after F1077 added two. promtool had accepted all 19. The expected number is corrected here; stock promtool on the development Mac counts 19, and the check itself has not run again yet.",
+    "The first run of the new journey gave the new partner's administrator too few permissions; the registration was refused and the limit waited, as it should. The test was corrected.",
+    "Of 24 breaks three were not noticed at first. Two were checks inside the export of a single limit, which now have a test. The third removes the program's authority check when a limit is set; the database refuses that too, so nothing changes for a caller.",
+    "Docker Desktop was shut down by somebody else during a run and took the database with it. That run proves nothing and was repeated on a private PostgreSQL 16.16 of this project."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; PostgreSQL 16.15 in its container for the journeys, then a private native PostgreSQL 16.16, both at schema 204. No inference.",
+    "tests": "TestEstateCarriesWhatPartnersMayStore and every estate journey, TestExitJourneyMovesAWorkspaceToACleanInstallation (now with a limited partner), TestArtifactExchangeCLIUsesOrdinaryAuthorityAndPublishesVerifiedDownload (to its end on this Mac), TestProcessingWorkflowCLIUsesApprovedTaskAndSeparateOutputRelease, all with the race detector; format and binding tests; unit tests of six packages with the race detector; vet for this system, the integration tests and Windows.",
+    "store": "The full integration suite of the store package is clean: 153 tests, none skipped, 373 seconds. This settles the clean run that F1077 owed.",
+    "red": "23 of 24 breaks are noticed; the remaining one is refused by the database as well.",
+    "logs": {
+      "journeys": {
+        "sha256": "5ed47ba16399bbb2fc76ff57e085b7c3ee19818a0086c85c6b52292d889a9b7a",
+        "bytes": 7280
+      },
+      "other_journeys": {
+        "sha256": "88edb45f7e33466d343b5d8c01ce493899e62acafb2a171d93157488c349eb24",
+        "bytes": 12818
+      },
+      "store": {
+        "sha256": "06b58f241634f0b9b0a3f52e8107b2f1e6469678aef7eef9d4eca69319a5ac6e",
+        "bytes": 36837
+      },
+      "units": {
+        "sha256": "9150f61214bfce655f3ad97a430d4cb81fa5ebf25f0a30805e9b36553f8f95d0",
+        "bytes": 358
+      },
+      "reds": {
+        "sha256": "dd39a30624bf58304a7100ed47b85a7c44b819158f192f4064563f82e542d899",
+        "bytes": 5206
+      }
+    }
+  },
+  "native": "GitHub's x86_64 and arm64 hosts ran F1077 for 12dab59e: all implemented real PostgreSQL integration and migration tests pass on both, and TestAttentionWarnsBeforeStorageIsFull passes on x86_64; core security and vulnerability scans pass. One failure was seen there for the first time in the recent runs and is left for FINISH under S003: TestProcessingCalendarNativeBrowserReviewRecoveryQueuesOwnedInputAndKeepsOutputHeld ended without a pass after 110 seconds. This record's own change has not run there yet.",
+  "limits": "Only the limit in force moves, not its history (the signed audit export keeps that). A partner that already stores more than its limit must get its files before its limit. There is no general rule for all partners yet. Two installations in one database server on one machine; not an independent operator's exit. Not run on GitHub yet."
+}

@@ -112,6 +112,10 @@ A limit set in the browser or over HTTPS is in force at once for every
 server on the same storage. One set on the command line, which may run on
 another machine, takes up to a minute, as for a tenant's limit.
 
+These limits move with the estate to another installation
+([file bundles](file-bundle.md#restore-an-estate-in-another-workspace)). The
+tenant's own limit does not: it is the operator's, not the tenant's.
+
 ### A warning before a limit is reached
 
 A fuel gauge is of little use if it only speaks when the tank is empty. So

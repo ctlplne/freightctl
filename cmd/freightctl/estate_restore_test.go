@@ -329,3 +329,60 @@ func TestEstateRetentionPolicyBindsOnlyTheExpectedRevision(t *testing.T) {
 		}
 	}
 }
+
+// A partner's storage limit binds only the revision of the limit it replaces
+// in the destination; its numbers come from the source. Numbers that saving
+// would refuse, a limit that limits nothing, and a file named for another
+// partner or revision are refused.
+func TestEstatePartnerStorageLimitBindsOnlyTheExpectedRevision(t *testing.T) {
+	const tenant, partner, limited = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	most, files, none := int64(5_000_000_000), int64(1000), int64(0)
+	doc := custody.PortablePartnerStorageLimit{SchemaVersion: 1, Profile: custody.PortablePartnerStorageLimitProfile, SourceTenant: tenant, SourcePartner: partner,
+		Source:           custody.PartnerStorageLimitExportReference{Partner: limited, Revision: 2},
+		Registration:     store.PartnerStorageCommand{MaxBytes: &most, MaxObjects: &files},
+		RequiredBindings: []string{"expected_revision"},
+	}
+	encode := func(v any) []byte {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	manifest := portability.EstateManifest{SourceTenant: tenant, SourcePartner: partner}
+	member := portability.EstateMember{Name: "partner-storage-limits/" + limited + "-v2.json", Kind: "partner_storage_limit", Source: encode(doc.Source)}
+	bind := func(values map[string]json.RawMessage) *estateBindings {
+		return &estateBindings{Members: map[string]map[string]json.RawMessage{member.Name: values}}
+	}
+	got, err := decodeEstateMember(manifest, member, encode(doc), bind(map[string]json.RawMessage{"expected_revision": json.RawMessage(`3`)}))
+	if err != nil || got.limit == nil || !got.bound || got.limitCmd.ExpectedRevision != 3 || got.limitCmd.MaxBytes == nil || *got.limitCmd.MaxBytes != most ||
+		got.limitCmd.MaxObjects == nil || *got.limitCmd.MaxObjects != files {
+		t.Fatalf("decoded %+v %v", got, err)
+	}
+	for name, values := range map[string]map[string]json.RawMessage{
+		"a higher number":             {"expected_revision": json.RawMessage(`3`), "max_bytes": json.RawMessage(`9000000000`)},
+		"no revision":                 {},
+		"a revision below 0":          {"expected_revision": json.RawMessage(`-1`)},
+		"a partner of its own choice": {"expected_revision": json.RawMessage(`3`), "partner_id": json.RawMessage(`"` + partner + `"`)},
+	} {
+		if _, err := decodeEstateMember(manifest, member, encode(doc), bind(values)); err == nil {
+			t.Errorf("a binding with %s was accepted", name)
+		}
+	}
+	nothing, zero, elsewhere := doc, doc, doc
+	nothing.Registration = store.PartnerStorageCommand{}
+	zero.Registration = store.PartnerStorageCommand{MaxBytes: &none}
+	elsewhere.SourceTenant = partner
+	otherRevision, otherPartner := member, member
+	otherRevision.Name = "partner-storage-limits/" + limited + "-v3.json"
+	otherPartner.Name = "partner-storage-limits/" + partner + "-v2.json"
+	for name, c := range map[string]struct {
+		m    portability.EstateMember
+		body []byte
+	}{"a limit of nothing": {member, encode(nothing)}, "room for 0 bytes": {member, encode(zero)}, "another tenant's limit": {member, encode(elsewhere)},
+		"another revision's name": {otherRevision, encode(doc)}, "another partner's name": {otherPartner, encode(doc)}} {
+		if _, err := decodeEstateMember(manifest, c.m, c.body, &estateBindings{}); !errors.Is(err, portability.ErrEstate) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

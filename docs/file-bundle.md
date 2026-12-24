@@ -608,7 +608,8 @@ values and their hashes stay with the source.
 Each export above takes one resource you name. `estate-export` takes
 them all, each written exactly as its own export command writes it,
 into one tar archive: for a tenant directory administrator, every other
-registered partner (exactly what `partner-export` writes for it), then
+registered partner (exactly what `partner-export` writes for it) and
+what each partner may store, then
 every account, each active account group (its
 label and its members as the source's account IDs), the newest active
 revision of each connection, the partner's intake policy if one is in force, each
@@ -620,8 +621,8 @@ Unapproved workflow drafts are left out; export one with
 `workflow-export` if you want it. Think of a moving box with a packing
 list taped on top: `manifest.json` comes first and names each member's
 kind, source ID and version, size and SHA-256, then the members follow
-in that order. Kinds come in dependency order (partners, accounts,
-account groups, connections, intake policies, output policies, OpenPGP
+in that order. Kinds come in dependency order (partners, their storage
+limits, accounts, account groups, connections, intake policies, output policies, OpenPGP
 keys, workflows, schedules), so whoever unpacks meets each account
 before the groups it belongs to, and each connection, policy and key
 before the workflows that use it. Partners come first because each is
@@ -650,8 +651,8 @@ recorded as a preparation event, as a single export is.
 
 The archive holds only what the calling account could read when it ran.
 A kind the account may not list appears under `skipped` with reason
-`forbidden` rather than failing the export: partners need a tenant
-directory administrator, accounts an account
+`forbidden` rather than failing the export: partners and their storage
+limits need a tenant directory administrator, accounts an account
 manager, policies a partner administrator who manages intake, keys one
 who manages OpenPGP keys, and
 connections, workflows and schedules need a workflow permission (manage,
@@ -671,6 +672,14 @@ carry, so it appears under `skipped` with reason `no_registration` and
 its `id`, never silently dropped. Each other partner's own accounts,
 connections and workflows are in that partner's own estate, exported by
 its own administrator.
+
+What a partner may store ([storage limits](storage-full.md#a-limit-for-a-single-partner))
+travels as `partner-storage-limits/<partner>-v<revision>.json`, one for
+each partner that has a limit now: the exporting partner's own too, and
+that of a partner without a registration. Older limits stay in the audit
+history. What the tenant as a whole may store is not in the archive: that
+is the decision of whoever runs the server, and the destination has its
+own operator.
 
 Artifact exchange endpoints, the registrations that say who may offer
 artifacts to whom, travel as `exchange-endpoints/<endpoint>.json`, right
@@ -809,8 +818,8 @@ archives, and `estate-restore` reports each member `kept`.
 
 `estate-restore` rebuilds an estate archive in the destination through
 the same commands you would run by hand, in the archive's order:
-`partner-create` for partners,
-`account-create` for accounts, `exchange-endpoint-command` for exchange
+`partner-create` for partners, `partner-storage-limit` for what they may
+store, `account-create` for accounts, `exchange-endpoint-command` for exchange
 endpoints, `connection-register` for connections, the retention policy
 change for the partner's retention policy,
 `intake-policy-register` and `processing-output-policy-register` for
@@ -836,6 +845,7 @@ policy or an OpenPGP key. A protected bindings file holds them:
       "permissions": ["accounts_manage", "admin", "list", "read", "write"],
       "expected_authority_revision": 1, "expected_tenant_revision": 1
     },
+    "partner-storage-limits/<source partner ID>-v<revision>.json": {"expected_revision": 0},
     "accounts/<source account ID>.json": {
       "account_id": "<new account ID>",
       "policy.namespace_root": "/",
@@ -891,7 +901,22 @@ for `expected_revision`, the destination's current policy revision (0 when
 it never set one), because saving it replaces the destination's own rule,
 as `set-retention-policy` would; leave it out and the destination keeps its
 own. Its minimum and expiry come from the source, and the report's
-`retention_revision` names the revision saved. Legal holds are not in the
+`retention_revision` names the revision saved.
+A partner's storage limit is like the shelf space written into a
+roommate's contract: it follows that roommate to the new flat. The limit
+of the exporting partner goes to the partner that runs the restore, and
+any other to the partner that this run restored in its place. It asks for
+`expected_revision`, the revision of the limit it replaces there: 0 for a
+partner that never had one, as every newly made partner; otherwise
+`partner-storage` shows it. The numbers come from the source, only a
+tenant administrator can apply them, and the report names the partner
+(`partner_id`) and the new revision (`limit_revision`). If the partner was
+not restored yet, its limit waits (`waiting`). If the archive does not
+carry the partner at all, because it had no registration, the limit stays
+`unbound`: nobody can tell which partner took its place, so set it there
+with `partner-storage-limit`. If a partner already stores more than its
+limit in the source, leave its limit out until its files are restored,
+because the destination would refuse the files beyond it. Legal holds are not in the
 estate archive: they name files, so they travel with the files in
 `estate-files-export --history` bundles and are placed again by
 `estate-files-restore` ([carry each file's history](#carry-each-files-history)).
@@ -1010,7 +1035,7 @@ The commands are the ones above, in this order.
 
 1. In the source, as a tenant directory administrator in the control
    partner: `estate-export` (accounts, groups, the tenant's other
-   partners, connections, policies, keys, workflows, schedules),
+   partners and what each may store, connections, policies, keys, workflows, schedules),
    `estate-files-export --history` (file bytes with their revisions,
    owners, modes and groups), `estate-receipts-export` and
    `estate-run-histories-export` (delivery receipts and run histories,

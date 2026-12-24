@@ -14,14 +14,14 @@ import (
 )
 
 // A whole-estate export puts every portable resource one account may read
-// (the tenant's partner registrations when that account is a tenant
-// directory administrator, accounts, account groups, connections, intake
+// (the tenant's partner registrations and what each partner may store when
+// that account is a tenant directory administrator, accounts, account groups, connections, intake
 // and output policies, OpenPGP public keys, workflows, schedules) into one
 // archive that ordinary tar and sha256sum can open: manifest.json first,
 // naming each member's kind, source, size and SHA-256, then the members in
 // that order. Each member is exactly what the resource's own portable
 // export writes. Members are grouped by kind in dependency order
-// (partners, accounts, account groups, connections, intake policies,
+// (partners, their storage limits, accounts, account groups, connections, intake policies,
 // output policies, OpenPGP keys, workflows, schedules), so a restore can
 // rebind each member to the ones before it in a single pass.
 const (
@@ -88,15 +88,18 @@ var (
 	estateKinds = map[string]string{"partner": "partners/", "account": "accounts/", "account_group": "account-groups/", "connection": "connections/", "intake_policy": "intake-policies/",
 		"output_policy": "output-policies/", "pgp_key": "openpgp-keys/", "workflow": "workflows/", "schedule": "schedules/", "delivery_receipt": "delivery-receipts/",
 		"as2_mdn": "as2-mdns/", "workflow_run_history": "workflow-run-histories/", "exchange_evidence": "exchange-evidence/",
-		"exchange_endpoint": "exchange-endpoints/", "retention_policy": "retention-policies/"}
+		"exchange_endpoint": "exchange-endpoints/", "retention_policy": "retention-policies/", "partner_storage_limit": "partner-storage-limits/"}
 	estateOrder = map[string]int{"partner": 0, "account": 1, "account_group": 2, "connection": 3, "intake_policy": 4, "output_policy": 5, "pgp_key": 6, "workflow": 7, "schedule": 8,
 		"delivery_receipt": 9, "as2_mdn": 9, "workflow_run_history": 10, "exchange_evidence": 11,
 		// An exchange endpoint names accounts, so it comes after them, with
 		// the account groups.
 		"exchange_endpoint": 2,
 		// The partner's retention policy, a filing rule like the intake policy.
-		"retention_policy": 4}
-	estateName  = regexp.MustCompile(`^(?:(partners|accounts|account-groups|exchange-endpoints|retention-policies|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories|exchange-evidence)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json|as2-mdns/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mime)$`)
+		"retention_policy": 4,
+		// What a partner may store names that partner, so it comes after the
+		// partners, with the accounts.
+		"partner_storage_limit": 1}
+	estateName  = regexp.MustCompile(`^(?:(partners|accounts|account-groups|exchange-endpoints|retention-policies|partner-storage-limits|connections|intake-policies|output-policies|openpgp-keys|workflows|schedules|delivery-receipts|workflow-run-histories|exchange-evidence)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-v[1-9][0-9]{0,8})?\.json|as2-mdns/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mime)$`)
 	sha256Shape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	uuidShape   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )

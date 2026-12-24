@@ -53,12 +53,17 @@ func scanPartnerStorageLimit(row pgx.Row) (*PartnerStorageLimit, error) {
 	return l, nil
 }
 
+// ValidPartnerStorageCommand checks the numbers as saving them would.
+func ValidPartnerStorageCommand(c PartnerStorageCommand) bool {
+	allowed := func(n *int64) bool { return n == nil || *n >= 1 && *n <= mostStorage }
+	return c.ExpectedRevision >= 0 && allowed(c.MaxBytes) && allowed(c.MaxObjects)
+}
+
 // SetPartnerStorageLimit decides how much one partner of the caller's tenant
 // may store. Only a tenant administrator may. The same key answers the same
 // decision; one that was made knowing an older limit is refused.
 func (s *Store) SetPartnerStorageLimit(ctx context.Context, scope Scope, key, target string, c PartnerStorageCommand) (*PartnerStorageLimit, error) {
-	allowed := func(n *int64) bool { return n == nil || *n >= 1 && *n <= mostStorage }
-	if !ValidID(target) || !ValidBrowserOperationKey(key) || c.ExpectedRevision < 0 || !allowed(c.MaxBytes) || !allowed(c.MaxObjects) {
+	if !ValidID(target) || !ValidBrowserOperationKey(key) || !ValidPartnerStorageCommand(c) {
 		return nil, ErrPartnerStorageInput
 	}
 	t, err := s.Begin(ctx, scope)
@@ -127,6 +132,20 @@ func (s *Store) SetPartnerStorageLimit(ctx context.Context, scope Scope, key, ta
 		return nil, err
 	}
 	return limit, t.Tx.Commit(ctx)
+}
+
+// PartnerStorageLimitForExport is a partner's latest limit, for a portable
+// export, with the same authority as seeing it: a tenant administrator's.
+func (t *Transaction) PartnerStorageLimitForExport(ctx context.Context, target string) (*PartnerStorageLimit, error) {
+	if _, err := t.tenantAdministrator(ctx); err != nil {
+		return nil, err
+	}
+	limit, err := scanPartnerStorageLimit(t.Tx.QueryRow(ctx, `SELECT `+partnerStorageColumns+` FROM partner_storage_limits
+		WHERE target_partner_id=$1 ORDER BY revision DESC LIMIT 1`, target))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return limit, err
 }
 
 // PartnerStorageLimits lists the tenant's partners, by ID after the one
