@@ -506,6 +506,19 @@ jobs:
             sh scripts/go.sh test -tags=integration,wanbench -count=1 -p 1 -v -timeout 45m \
             -run '^TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic$' ./internal/api
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); [print(v) for v in r["verdicts"]]' "$RUNNER_TEMP/freightctl-wan-report.json"
+      - name: Accelerated download over an emulated WAN with loss, latency and a competing stock flow
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # The same line, shaped on the way to the client this time: stock
+          # curl, one lane and the accelerated receiver download, beside a
+          # stock iperf3 CUBIC flow in the same direction.
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,wanbench -count=1 -p 1 -v -timeout 45m \
+            -run '^TestAcceleratedDownloadWANBenchmarkLossLatencyAndCompetingTraffic$' ./internal/api
       - name: A full custody disk on a small ext4 filesystem
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

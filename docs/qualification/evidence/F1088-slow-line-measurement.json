@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "F1088",
+  "observed_at": "2026-12-25",
+  "base_candidate": "205e9b03",
+  "qualification_claim": false,
+  "scope": "The accelerated download over an emulated slow line has a place on GitHub, and both slow-line tests judge the stock programs over as long a time as freightctl.",
+  "contract": [
+    "The stock iperf3 flow is judged from the ninth second of its own clock on, by itself and beside a transfer; on the lossy link for two minutes by itself (before: seconds 3 to 20 by itself, from the ninth on beside a transfer).",
+    "The stock curl baseline is five requests of 8 MiB in a row (before: one).",
+    "The thresholds are unchanged: twice as fast as curl and as one connection on the lossy link, no slower than 0.8 of one connection on a clean one, and a competitor keeps 0.8 of its share."
+  ],
+  "first_failures": [
+    "GitHub x86_64 on c1b434c7, upload: the stock flow beside the accelerated sender had 1.8 Mbit/s, by itself 2.3, below 0.8. The 2.3 counted the fast first seconds of a new connection.",
+    "First complete download run here, with the flow measured alike but one curl request: accelerated 7.0 Mbit/s, curl 3.7 in 18 seconds, one freightctl connection 1.9 on the same link. Below twice as fast: failed.",
+    "The next run stopped at curl: the header file was removed and written again under one name, which Docker Desktop shows late. Each request has its own now."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Docker 29.10.2; netem link of 100 ms, 1% loss, 100 Mbit/s, and a 20 Mbit/s one. No inference.",
+    "tests": "The complete download test passes: 8.5 Mbit/s against curl 2.7 and one connection 1.8; the stock flow keeps 1.9 of 1.9 on the lossy link and 11.6 of 13.0 on the full one. Of the upload test the two changed parts were run by themselves: 9.1 Mbit/s against 2.1 and 1.7; the stock flow keeps 1.9 of 2.0.",
+    "logs": {
+      "download": {
+        "sha256": "20f782f652717a85ad03c2b76c890499f4c96bb3dd2a0d739c870a03f94492ff",
+        "bytes": 33828
+      },
+      "download_one_curl_request": {
+        "sha256": "67c596719b40059fc9c5296da500fade126a65d91f9618e33f23451823b856f5",
+        "bytes": 36046
+      },
+      "download_header_file": {
+        "sha256": "a8a75abced35ccaa31293bb204eec52fe2658631ef95ad8e4f8a2dc3df2dcb9f",
+        "bytes": 485
+      },
+      "upload_lossy": {
+        "sha256": "762b2e0a24ca41d105a2e89b39a9b7438b7745191ebbc591fcad534ba5eecc94",
+        "bytes": 17925
+      },
+      "upload_lossy_competitor": {
+        "sha256": "ac3731b9eeecffcd5e0a2d2b51e43d769075a85f884cdc1b1f697a7614a1143e",
+        "bytes": 3475
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "The complete upload test was not repeated here; the partial runs count for the changed measurements only. Emulated links on one machine, as before. On GitHub's x86_64 machine curl once reached 30.9 Mbit/s on the lossy link (69a57c7b), which this change does not explain."
+}

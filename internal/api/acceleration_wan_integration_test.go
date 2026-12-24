@@ -125,6 +125,33 @@ func competitorMbit(log string, from, to float64) (float64, int) {
 	return sum / float64(n), n
 }
 
+// The stock flow is always judged from second wanLead+1 of its own clock on. A
+// fresh TCP flow first races ahead until its first losses, so counting those
+// seconds would credit it with a speed that it cannot keep. wanAlone is how
+// long the flow is judged by itself on the lossy link: about as long as a
+// transfer beside it lasts, because random loss makes a short sample a lucky
+// or an unlucky one.
+const wanLead, wanAlone = 8, 120
+
+// wanCurlRuns is how many such requests the stock baseline makes in a row. One
+// takes about 20 seconds at 1% loss, too short to judge by: random loss makes
+// it a lucky or an unlucky one, while the accelerated run averages over
+// minutes.
+const wanCurlRuns = 5
+
+// repeated is the stock baseline over all its requests: the bytes of all of
+// them in the time of all of them.
+func repeated(request func() wanRun) wanRun {
+	r := request()
+	for range wanCurlRuns - 1 {
+		next := request()
+		r.Seconds += next.Seconds
+		r.Verified = r.Verified && next.Verified
+	}
+	r.Mbit = float64(wanCurlRuns*r.Bytes) * 8 / r.Seconds / 1e6
+	return r
+}
+
 // wanEnv is one benchmark's task-owned world: a freightctl listener on the
 // host with the serve command's timeouts, a stock iperf3 sink, a socat relay
 // in front of the listener and the shaped client, all on one labelled
@@ -341,12 +368,15 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 	curl := func(scenario string, l wanLink) wanRun {
 		t.Helper()
 		runs++
+		// A name of its own for each request: Docker Desktop shows a file
+		// that was just removed and written again late.
+		name := fmt.Sprintf("headers-%d", runs)
 		headers := fmt.Sprintf("Authorization: Bearer %s\nIdempotency-Key: wan-curl-%s-%d\nX-File-Size: %d\nX-Content-SHA256: %s\nContent-Type: application/octet-stream\n", token.Bytes, id, runs, len(small), smallDigest)
-		if err := os.WriteFile(filepath.Join(work, "headers"), []byte(headers), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(work, name), []byte(headers), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		defer os.Remove(filepath.Join(work, "headers"))
-		out, err := exe("curl", "-sS", "--http1.1", "--tlsv1.3", "--cacert", "/work/ca.pem", "-H", "@/work/headers", "--data-binary", "@/work/payload-head",
+		defer os.Remove(filepath.Join(work, name))
+		out, err := exe("curl", "-sS", "--http1.1", "--tlsv1.3", "--cacert", "/work/ca.pem", "-H", "@/work/"+name, "--data-binary", "@/work/payload-head",
 			"-o", "/tmp/curl.json", "-w", "%{http_code} %{time_total}", fmt.Sprintf("https://freightctl.test:%d/v1/tenants/%s/partners/%s/files", port, scope.Tenant, scope.Partner))
 		fields := strings.Fields(out)
 		if err != nil || len(fields) != 2 || fields[0] != "201" {
@@ -374,7 +404,6 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 	// mean throughput while the transfer was running.
 	competing := func(transfer func() wanRun) wanRun {
 		t.Helper()
-		const lead = 8
 		// The stock iperf3 server takes one test at a time and can refuse
 		// a control connection right after the previous test; retry.
 		for attempt := 0; ; attempt++ {
@@ -383,9 +412,9 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 			if out, err := exe("sh", "-c", "iperf3 -c "+sink+" -t 900 -i 1 --forceflush > /tmp/iperf.log 2>&1 &"); err != nil {
 				t.Fatal(out, err)
 			}
-			time.Sleep(lead * time.Second)
+			time.Sleep(wanLead * time.Second)
 			log, _ := exe("cat", "/tmp/iperf.log")
-			if _, n := competitorMbit(log, 1, lead); n >= 3 && !strings.Contains(log, "error") {
+			if _, n := competitorMbit(log, 1, wanLead); n >= 3 && !strings.Contains(log, "error") {
 				break
 			}
 			if attempt == 4 {
@@ -395,7 +424,7 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 		r := transfer()
 		exe("pkill", "iperf3")
 		log, _ := exe("cat", "/tmp/iperf.log")
-		mean, n := competitorMbit(log, lead+1, lead+r.Seconds-1)
+		mean, n := competitorMbit(log, wanLead+1, wanLead+r.Seconds-1)
 		if n < 2 {
 			t.Fatalf("competitor measured over too few seconds (%d): %s", n, log)
 		}
@@ -409,14 +438,14 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 		for attempt := 0; attempt < 5; attempt++ {
 			exe("pkill", "iperf3")
 			time.Sleep(2 * time.Second)
-			if out, err = exe("iperf3", "-c", sink, "-t", strconv.Itoa(seconds), "-i", "1", "--forceflush"); err == nil {
+			if out, err = exe("iperf3", "-c", sink, "-t", strconv.Itoa(wanLead+seconds), "-i", "1", "--forceflush"); err == nil {
 				break
 			}
 		}
 		if err != nil {
 			t.Fatal(out, err)
 		}
-		mean, n := competitorMbit(out, 3, float64(seconds))
+		mean, n := competitorMbit(out, wanLead+1, float64(wanLead+seconds))
 		if n < 2 {
 			t.Fatal("competitor alone", out)
 		}
@@ -446,7 +475,7 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 	}
 	if want("lossy") {
 		shape(lossy)
-		lossCurl := curl("long-lossy", lossy)
+		lossCurl := repeated(func() wanRun { return curl("long-lossy", lossy) })
 		lossOne := send("long-lossy", lossy, 1, "2")
 		lossAccel := send("long-lossy", lossy, accel.MaxLanes, "2")
 		report.Runs = append(report.Runs, lossCurl, lossOne, lossAccel)
@@ -482,7 +511,7 @@ func TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic(t *testi
 	// the competitor's own throughput.
 	if want("lossyfair") {
 		shape(lossy)
-		lossyAlone := alone(20)
+		lossyAlone := alone(wanAlone)
 		lossyFair := competing(func() wanRun { return send("long-lossy-competing", lossy, accel.MaxLanes, "2") })
 		report.Runs = append(report.Runs, lossyFair)
 		check(lossyFair.Competitor >= 0.8*lossyAlone,

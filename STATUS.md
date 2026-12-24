@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1088](docs/qualification/evidence/F1088-slow-line-measurement.json) gives the
+slow-line download test, the last one without a place, its step on GitHub,
+and measures the stock programs in both slow-line tests as long as freightctl.
+
 [F1087](docs/qualification/evidence/F1087-room-and-full-storage-answers.json)
 takes a small file over OFTP2, PeSIT and AS4 whenever it fits, instead of
 asking for the room of the largest one (D246), and lets SCP and SFTP name a

@@ -146,6 +146,13 @@ acceptance of the exact 128 MiB payload (32 segments of 4 MiB); the stock
 `curl` baseline sends its first 8 MiB in one request, which is what one
 request can carry within the 90-second request limit at 1% loss.
 
+The stock flow is judged from the ninth second of its own clock on, with and
+without a transfer beside it. A fresh TCP connection races ahead until its
+first losses, so those seconds would credit it with a speed that it cannot
+keep. On the lossy link it is judged for two minutes by itself, because random
+loss makes a short sample a lucky or an unlucky one. For the same reason the
+stock `curl` baseline is five requests in a row, not one.
+
 The full run in [F718](qualification/evidence/F718-accelerated-upload-wan.json)
 (Docker Desktop on Apple silicon, CUBIC client, 128 MiB) measured:
 
