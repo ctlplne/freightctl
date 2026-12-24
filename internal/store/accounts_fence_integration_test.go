@@ -28,7 +28,9 @@ func TestAShortAccountChangeFailsNobodyElse(t *testing.T) {
 		return need(x)
 	}
 	needs := map[string]func(*Transaction) error{
-		"an approved task": func(x *Transaction) error { return x.CheckProcessingReview(f.ctx, secure.NewID(), 1, secure.Digest(nil)) },
+		"an approved task": func(x *Transaction) error {
+			return x.CheckProcessingReview(f.ctx, secure.NewID(), 1, secure.Digest(nil))
+		},
 		"an artifact exchange": func(x *Transaction) error {
 			return x.validateExchangeEndpointParticipants(f.ctx, ExchangeEndpointDefinition{Recipient: endpoint, Senders: []ExchangeParticipant{endpoint}})
 		},
