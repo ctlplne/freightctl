@@ -66,15 +66,6 @@ func (a *AS1Route) valid() bool {
 	return hexPin(a.SenderCertificateSHA256) && hexPin(a.RecipientCertificateSHA256) && hexPin(a.ReceiptSignerCertificateSHA256)
 }
 
-// smimeType is the S/MIME smime-type that matches the agreed envelope:
-// AuthEnvelopedData (AES-256-GCM) by default, EnvelopedData for CBC.
-func (a *AS1Route) smimeType() string {
-	if a.EnvelopeProfile == secure.AS2EnvelopeAES256CBC {
-		return "enveloped-data"
-	}
-	return "authenveloped-data"
-}
-
 var (
 	errAS1Format          = refuse(550, "5.6.0", "AS1 route requires one base64 S/MIME encrypted message", "as1_format")
 	errAS1Sender          = refuse(550, "5.7.1", "From differs from the trading partner agreement", "as1_sender")
@@ -177,10 +168,8 @@ func parseAS1(raw []byte, route, domain string, a *AS1Route, maxFile int64, now 
 	if !ok {
 		return nil, errAS1Format
 	}
-	media, params, err := mime.ParseMediaType(contentType)
 	encoding, encOK := oneHeader(m.Header, "Content-Transfer-Encoding")
-	if err != nil || (media != "application/pkcs7-mime" && media != "application/x-pkcs7-mime") ||
-		!strings.EqualFold(params["smime-type"], a.smimeType()) || !encOK || !strings.EqualFold(encoding, "base64") {
+	if !as2.EnvelopeMedia(contentType, a.EnvelopeProfile) || !encOK || !strings.EqualFold(encoding, "base64") {
 		return nil, errAS1Format
 	}
 	envelope, err := io.ReadAll(io.LimitReader(base64.NewDecoder(base64.StdEncoding, m.Body), secure.MaxAS2Envelope+1))

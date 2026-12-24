@@ -447,7 +447,7 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,oftppeer -count=1 -p 1 -race -v -timeout 70m \
             -run '^TestOFTP2Delivery(StockMendelsonSignedEERPDuplicateRefusalAndCutSession|ResumesACutFileWhereTheReceiverHoldsIt)$' ./internal/api
-      - name: Secure mail and mail notifications through a stock nginx TLS 1.3 relay
+      - name: Secure mail, mail notifications and AS1 sending through a stock nginx TLS 1.3 relay
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
@@ -463,6 +463,10 @@ jobs:
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,securemailpeer -count=1 -p 1 -race -v -timeout 30m \
             -run '^(TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure|Test(FileNotificationsByMail|AccountStopNoticesByMail|AttentionDigestsByMail|SecureFormsMailed|GuestInvitationsMailed|GuestSignUpApprovalsMailed|GuestPackagesMailed|ShareLinksMailed)ThroughAStockRelay)$' ./internal/api
+          # AS1 sending uses the same nginx in front of the partner's mailbox;
+          # stock OpenSSL is the partner's AS1 system.
+          sh scripts/go.sh test -tags=integration,as1peer -count=1 -p 1 -race -v -timeout 10m \
+            -run '^TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile$' ./internal/api
       - name: PeSIT receive from and delivery to stock Waarp Gateway over TLS 1.3
         # Waarp publishes linux/amd64 binaries only: run where they are native.
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' && matrix.arch == 'x86_64' }}

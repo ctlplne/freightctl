@@ -1,4 +1,4 @@
-//go:build integration && (securemailpeer || ldappeer)
+//go:build integration && (securemailpeer || ldappeer || as1peer)
 
 package api
 

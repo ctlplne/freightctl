@@ -477,9 +477,13 @@ Prepare an owner-only JSON request for the listener with these fields.
   decryption key and `receipt_key_reference` to the separate MDN signing key.
 - For a partner sending CMS EnvelopedData, set `envelope_profile` to
   `cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1`. The route then requires
-  `smime-type=enveloped-data`, AES-256-CBC and RSA-OAEP with SHA-256. An
+  EnvelopedData with AES-256-CBC and RSA-OAEP with SHA-256. An
   omitted profile requires the existing GCM AuthEnvelopedData format. Keep
   separate listener configurations for partners using different formats.
+- The `smime-type` label in `Content-Type` may be missing: RFC 8551 makes it
+  optional and OpenSSL 3.0 leaves it off AES-GCM messages. The receiver then
+  goes by the kind inside the envelope and answers `403` if it is not the
+  agreed one. A label that names the other kind is refused with `400`.
 
 A copied OpenAS2 4.16.0 sender partnership with `encrypt=aes256` and
 `sign=SHA-256` emitted AES-256-CBC EnvelopedData, but its recipient key

@@ -33,96 +33,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// The operator's relay is stock: nginx terminates TLS 1.3 and a small SMTP
-// sink written on Python's standard library (socketserver; the old smtpd
-// module is gone from Python 3.12) keeps every message it accepts,
-// refusing any message for a "nobody" mailbox at the end of its data.
-// Between them a plain-text proxy can be armed to swallow the relay's
-// reply to the next end of data, so the relay keeps the message and
-// freightctl never hears that it did.
-const secureRelaySink = `
-import json, os, socketserver, sys, threading
-port_file, out = sys.argv[1:3]
-lock = threading.Lock()
-LIMIT = 1 << 20
-class SMTP(socketserver.StreamRequestHandler):
-    def reply(self, line):
-        self.wfile.write((line + "\r\n").encode())
-        self.wfile.flush()
-    def handle(self):
-        self.reply("220 sink ESMTP")
-        mailfrom, rcpts = None, []
-        while True:
-            raw = self.rfile.readline(4096)
-            if not raw:
-                return
-            line = raw.decode("utf-8", "replace").rstrip("\r\n")
-            verb = line[:4].upper()
-            if verb == "EHLO":
-                self.wfile.write(b"250-sink\r\n250-8BITMIME\r\n250 SIZE %d\r\n" % LIMIT)
-                self.wfile.flush()
-            elif verb == "HELO" or verb == "NOOP":
-                self.reply("250 OK")
-            elif verb == "RSET":
-                mailfrom, rcpts = None, []
-                self.reply("250 OK")
-            elif line[:10].upper() == "MAIL FROM:":
-                mailfrom, rcpts = line[10:].split()[0].strip("<>"), []
-                self.reply("250 OK")
-            elif line[:8].upper() == "RCPT TO:":
-                if mailfrom is None:
-                    self.reply("503 need MAIL")
-                    continue
-                rcpts.append(line[8:].split()[0].strip("<>"))
-                self.reply("250 OK")
-            elif verb == "DATA":
-                if mailfrom is None or not rcpts:
-                    self.reply("503 need RCPT")
-                    continue
-                self.reply("354 end with .")
-                data, size = [], 0
-                while True:
-                    chunk = self.rfile.readline(1 << 16)
-                    if not chunk:
-                        return
-                    if chunk in (b".\r\n", b".\n"):
-                        break
-                    if chunk.startswith(b"."):
-                        chunk = chunk[1:]
-                    # Stored with LF line ends, as smtpd kept them.
-                    if chunk.endswith(b"\r\n"):
-                        chunk = chunk[:-2] + b"\n"
-                    size += len(chunk)
-                    data.append(chunk)
-                if size > LIMIT:
-                    self.reply("552 too big")
-                elif any(r.startswith("nobody@") for r in rcpts):
-                    self.reply("550 5.1.1 mailbox unavailable")
-                else:
-                    with lock:
-                        n = len([f for f in os.listdir(out) if f.endswith(".eml")])
-                        path = os.path.join(out, "%04d" % n)
-                        with open(path + ".json", "w") as f:
-                            json.dump({"from": mailfrom, "to": rcpts}, f)
-                        with open(path + ".tmp", "wb") as f:
-                            f.write(b"".join(data))
-                        os.rename(path + ".tmp", path + ".eml")
-                    self.reply("250 OK queued")
-                mailfrom, rcpts = None, []
-            elif verb == "QUIT":
-                self.reply("221 bye")
-                return
-            else:
-                self.reply("502 not implemented")
-class Server(socketserver.ThreadingTCPServer):
-    daemon_threads = True
-s = Server(("127.0.0.1", 0), SMTP)
-with open(port_file + ".tmp", "w") as f:
-    f.write(str(s.server_address[1]))
-os.rename(port_file + ".tmp", port_file)
-s.serve_forever()
-`
-
 // The sender's mail clients are stock Python: email composes the message
 // (UTF-8 subject, a note and attachments) and smtplib sends it over
 // implicit TLS with AUTH PLAIN. The token arrives on stdin, never argv.
@@ -261,12 +171,12 @@ func (r *secureRelay) loseReplyProxy(t *testing.T, target string) string {
 	return l.Addr().String()
 }
 
+// startSecureRelay starts the operator's stock relay: nginx terminates TLS 1.3
+// in front of the mail sink. Between them a plain-text proxy can be armed to
+// swallow the relay's reply to the next end of data, so the relay keeps the
+// message and freightctl never hears that it did.
 func startSecureRelay(t *testing.T, dir string) *secureRelay {
 	t.Helper()
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Fatal("stock Python 3 required")
-	}
 	nginx, err := exec.LookPath("nginx")
 	if err != nil {
 		t.Fatal("stock nginx with the mail and stream modules required")
@@ -276,22 +186,8 @@ func startSecureRelay(t *testing.T, dir string) *secureRelay {
 	if err := os.Mkdir(r.spool, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, "sink.py"), []byte(secureRelaySink), 0o600)
-	sink := exec.Command(python, "-I", filepath.Join(dir, "sink.py"), filepath.Join(dir, "sink.port"), r.spool)
-	sink.Stderr = os.Stderr
-	if err := sink.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sink.Process.Kill(); sink.Wait() })
-	var sinkPort []byte
-	for i := 0; i < 100 && len(sinkPort) == 0; i++ {
-		time.Sleep(50 * time.Millisecond)
-		sinkPort, _ = os.ReadFile(filepath.Join(dir, "sink.port"))
-	}
-	if len(sinkPort) == 0 {
-		t.Fatal("stock smtpd did not start")
-	}
-	proxy := r.loseReplyProxy(t, "127.0.0.1:"+strings.TrimSpace(string(sinkPort)))
+	sinkPort := startMailSink(t, dir, r.spool, 1<<20)
+	proxy := r.loseReplyProxy(t, "127.0.0.1:"+sinkPort)
 	ssl := func(args ...string) {
 		t.Helper()
 		c := exec.Command("openssl", args...)

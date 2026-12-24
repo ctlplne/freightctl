@@ -73,7 +73,7 @@ step is stored.
 | 3 | `AS3-From` and `AS3-To` match the route exactly. `AS3-Version`, if present, is `1.0` or `1.1` | `550 … (as3_sender)` / `(as3_recipient)` / `(as3_version)` |
 | 4 | One valid `Date` | `550 … (as3_date)` |
 | 5 | A receipt request has an `ftp://` or `ftps://` `Disposition-Notification-To` and asks only for a `pkcs7-signature` receipt over SHA-256 | `550 … (as3_receipt_request)` |
-| 6 | The body is binary `application/pkcs7-mime` whose `smime-type` matches the agreed envelope (no base64) | `550 … (as3_format)` |
+| 6 | The body is binary `application/pkcs7-mime` (no base64). Its `smime-type`, if present, matches the agreed envelope; it is optional, and step 7 opens only the agreed kind either way | `550 … (as3_format)` |
 | 7 | Decrypt with the pinned recipient key. Verify the signature with the pinned partner certificate, over the exact signed MIME bytes | `550 … (as3_security)` |
 | 8 | The signed content is one non-multipart file part, within the custody file limit | `550 … (as3_payload)` / `(as3_file_too_big)` |
 | 9 | File the payload, the record and (if requested) the signed receipt, then `ready.json` | `451 … (as3_acceptance_unavailable)` |

@@ -23,7 +23,6 @@ ORDINARY = ({"integration", "linux", "unix", "amd64"}, {"windows", "amd64"})
 HERE = "passed on a development machine only; its stock peer is not set up in a workflow yet"
 BESIDE = "passed on a development machine only; a workflow has its stock peer but does not name it yet"
 NOT_RUN = {
-    "TestAS1DeliveryIndependentApprovalLostReplyAndSignedReceiptReconcile": HERE,
     "TestAS2CommandProcess": "not a test of its own: other tests start it as a second process",
     "TestAcceleratedDownloadWANBenchmarkLossLatencyAndCompetingTraffic": BESIDE,
     "TestApprovedScriptsRunSealedInStockDocker": HERE,

@@ -25,30 +25,11 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
-// The partner's mail server is stock: nginx terminates TLS 1.3 and Python's
-// standard smtpd module stores each message it accepts. The partner's AS1
+// The partner's mail server is stock nginx, which terminates TLS 1.3, in front
+// of a mail sink that stores each message it accepts. The partner's AS1
 // system is stock OpenSSL: it decrypts, verifies our signature and signs the
 // receipt. The receipt travels back by stock curl to freightctl's own AS1
 // mail drop route.
-const as1SinkScript = `
-import asyncore, json, os, smtpd, sys
-port_file, out = sys.argv[1:3]
-class Sink(smtpd.SMTPServer):
-    def process_message(self, peer, mailfrom, rcpttos, data, **kw):
-        n = len([f for f in os.listdir(out) if f.endswith(".eml")])
-        path = os.path.join(out, "%04d" % n)
-        with open(path + ".json", "w") as f:
-            json.dump({"from": mailfrom, "to": rcpttos}, f)
-        with open(path + ".tmp", "wb") as f:
-            f.write(data)
-        os.rename(path + ".tmp", path + ".eml")
-s = Sink(("127.0.0.1", 0), None, decode_data=False, data_size_limit=32 << 20)
-with open(port_file + ".tmp", "w") as f:
-    f.write(str(s.socket.getsockname()[1]))
-os.rename(port_file + ".tmp", port_file)
-asyncore.loop()
-`
-
 type as1Peer struct {
 	dir, address string
 	caPEM        []byte
@@ -56,32 +37,15 @@ type as1Peer struct {
 
 func startAS1Peer(t *testing.T, ssl func(...string), dir string) *as1Peer {
 	t.Helper()
-	python, nginx := "/usr/bin/python3", "/opt/homebrew/bin/nginx"
-	if out, err := exec.Command(python, "-c", "import smtpd").CombinedOutput(); err != nil {
-		t.Fatalf("stock Python with smtpd required: %s", out)
-	}
-	if _, err := exec.LookPath(nginx); err != nil {
-		t.Fatal("stock nginx with stream TLS required")
+	nginx, err := exec.LookPath("nginx")
+	if err != nil {
+		t.Fatal("stock nginx with the stream module required")
 	}
 	spool := filepath.Join(dir, "spool")
 	if err := os.Mkdir(spool, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, "sink.py"), []byte(as1SinkScript), 0o600)
-	sink := exec.Command(python, "-I", filepath.Join(dir, "sink.py"), filepath.Join(dir, "sink.port"), spool)
-	sink.Stderr = os.Stderr
-	if err := sink.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sink.Process.Kill(); sink.Wait() })
-	var sinkPort []byte
-	for i := 0; i < 100 && len(sinkPort) == 0; i++ {
-		time.Sleep(50 * time.Millisecond)
-		sinkPort, _ = os.ReadFile(filepath.Join(dir, "sink.port"))
-	}
-	if len(sinkPort) == 0 {
-		t.Fatal("stock smtpd did not start")
-	}
+	sinkPort := startMailSink(t, dir, spool, 32<<20)
 	// The partner's server certificate, issued by the partner's own CA.
 	ssl("req", "-new", "-newkey", "rsa:3072", "-noenc", "-x509", "-sha256", "-days", "1", "-subj", "/CN=freightctl-AS1-partner-CA",
 		"-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign", "-keyout", "mx-ca.key", "-out", "mx-ca.pem")
@@ -89,10 +53,10 @@ func startAS1Peer(t *testing.T, ssl func(...string), dir string) *as1Peer {
 	os.WriteFile(filepath.Join(dir, "mx.ext"), []byte("subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"), 0o600)
 	ssl("x509", "-req", "-in", "mx.csr", "-CA", "mx-ca.pem", "-CAkey", "mx-ca.key", "-days", "1", "-sha256", "-extfile", "mx.ext", "-out", "mx.pem")
 	port := freePort(t)
-	conf := fmt.Sprintf(`daemon off; worker_processes 1; pid %[1]s/nginx.pid; error_log %[1]s/nginx-error.log;
+	conf := nginxModules(nginx) + fmt.Sprintf(`daemon off; worker_processes 1; pid %[1]s/nginx.pid; error_log %[1]s/nginx-error.log;
 events { worker_connections 64; }
 stream { server { listen 127.0.0.1:%[2]d ssl; ssl_protocols TLSv1.3; ssl_certificate %[1]s/mx.pem; ssl_certificate_key %[1]s/mx.key; proxy_pass 127.0.0.1:%[3]s; } }
-`, dir, port, strings.TrimSpace(string(sinkPort)))
+`, dir, port, sinkPort)
 	os.WriteFile(filepath.Join(dir, "nginx.conf"), []byte(conf), 0o600)
 	front := exec.Command(nginx, "-p", dir, "-e", filepath.Join(dir, "nginx-error.log"), "-c", filepath.Join(dir, "nginx.conf"))
 	if err := front.Start(); err != nil {

@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "F1084",
+  "observed_at": "2026-12-25",
+  "base_candidate": "c1b434c7",
+  "qualification_claim": false,
+  "scope": "Messages over AS1, AS2 and AS3 are received without the optional smime-type label (D243), and AS1 sending has a place in the native Linux workflow.",
+  "contract": [
+    "RFC 8551 makes the smime-type parameter of application/pkcs7-mime optional. A missing one is no refusal; the kind inside the CMS envelope must still be the agreed one (as2.EnvelopeMedia, then readAS2Envelope).",
+    "A label that names another kind, or an empty one, is refused before any key is read, as before.",
+    "An unlabelled envelope of another kind is refused at decryption: 554 5.7.5 over AS1, 403 over AS2, as3_security over AS3.",
+    "AS1 sending and secure mail share one mail sink, which needs no Python module that 3.12 removed."
+  ],
+  "first_failures": [
+    "GitHub, both architectures: TestNativeAS1MailDropReceive stopped because OpenSSL 3.0.13 of Ubuntu 24.04 wrote no smime-type for AuthEnvelopedData. It had been filed as a problem of the test. The product refused such a message too.",
+    "Against the unchanged product code: AS1 answered 550 5.6.0, AS2 400 and AS3 refused the upload of a correct message without the label.",
+    "The first version of the AS2 case sent one ciphertext under two Message-IDs and got 409; that replay guard is right, so the case now has its own ciphertext."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16 at schema 205; OpenSSL of Homebrew. For Linux: a task-owned Ubuntu 24.04.5 container (arm64) with its packaged OpenSSL 3.0.13, curl, Python 3.12 and nginx, against the same database, without the race detector. No inference.",
+    "tests": "The 10 AS1, AS2 and AS3 journeys of the workflow step pass here with the race detector, and so do AS1 sending and the unit tests of the four packages. In the Ubuntu container AS1 receiving, AS2 receiving and AS1 sending pass. AS3 did not run there. Two mail journeys pass with the shared sink.",
+    "red": "7 ways to break the rule (label required again, any label let in, empty label taken as missing, kinds swapped, and the check skipped in each of the three receivers) are all noticed.",
+    "logs": {
+      "red": {
+        "sha256": "e9d07c4d6a698675931db9cadfa9d953e6c3ca9e1490d7d7fe06aa6eb4e87347",
+        "bytes": 1387
+      },
+      "unit": {
+        "sha256": "a3a60b4ced717eb247dc7b1e3001316d441d9e72bc8a440a2176f3586add01e2",
+        "bytes": 228
+      },
+      "step": {
+        "sha256": "681b45751cfe01a3ca50bc16f3c1e45919304107d14b4dea23793f76e43ffe45",
+        "bytes": 6977
+      },
+      "breaks": {
+        "sha256": "3e7ca49e31a4e21f34af7bed6aa4bed23cc1feb6a26e82b5139c25ce04cf4257",
+        "bytes": 979
+      },
+      "ubuntu_receive": {
+        "sha256": "d9cff80681a1affb3648e51161386d195a1e51ea62200c04d67e4cd83599214d",
+        "bytes": 800
+      },
+      "as1_send": {
+        "sha256": "3be98878b9522715172535a0d0b8a7320cc826412f1a177f3d61ae4cc791b940",
+        "bytes": 228
+      },
+      "ubuntu_as1_send": {
+        "sha256": "41cf5bb2f7d149c5a90a8492eaf6dd864c445c7c830e2bcdb6623aa4e21dfccb",
+        "bytes": 264
+      },
+      "mail": {
+        "sha256": "687326f85e0d66da794a181157f0d876af44ff330e4ff639426c1d7e84f4a3dc",
+        "bytes": 1447
+      }
+    }
+  },
+  "native": "Not run on GitHub yet. GitHub's hosts confirmed F1081 and D242 at 69a57c7b: TestLookingAtApprovalsHoldsNobodyUp passes on x86_64 and arm64, TestPartnerStorageNativeBrowser passes.",
+  "limits": "The RSA key transport stays OAEP with SHA-256; partners with older settings are refused as before. 8 tests with peers still run on no machine of GitHub (scripts/test-every-test-runs.py). At 69a57c7b the security scans of freightctl pass; the gate of the stock rclone peer stays red on the x/net advisories GO-2026-7051 and GO-2026-7052, and v1.76.1 is still the newest rclone."
+}

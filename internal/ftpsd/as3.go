@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/mail"
 	"path"
 	"regexp"
@@ -121,13 +120,6 @@ func LoadAS3Config(r io.Reader) ([]AS3Route, error) {
 		return nil, errSession
 	}
 	return c.Routes, nil
-}
-
-func (r *AS3Route) smimeType() string {
-	if r.EnvelopeProfile == secure.AS2EnvelopeAES256CBC {
-		return "enveloped-data"
-	}
-	return "authenveloped-data"
 }
 
 // as3Refusal is the reply a partner sees. A permanent refusal is 550; a
@@ -269,8 +261,7 @@ func parseAS3(raw []byte, r *AS3Route, maxFile int64, now time.Time) (*as3Messag
 	if !ok {
 		return nil, refuseAS3("as3_format")
 	}
-	media, params, err := mime.ParseMediaType(contentType)
-	if err != nil || (media != "application/pkcs7-mime" && media != "application/x-pkcs7-mime") || !strings.EqualFold(params["smime-type"], r.smimeType()) {
+	if !as2.EnvelopeMedia(contentType, r.EnvelopeProfile) {
 		return nil, refuseAS3("as3_format")
 	}
 	// RFC 4823 section 6.3.2: the body is binary; a transfer encoding, if

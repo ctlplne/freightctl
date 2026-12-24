@@ -305,7 +305,11 @@ func TestNativeAS3FTPSReceive(t *testing.T) {
 		if h.receiptTo != "" {
 			text += "Disposition-Notification-To: " + h.receiptTo + "\r\nDisposition-Notification-Options: " + h.options + "\r\n"
 		}
-		text += "Content-Type: application/pkcs7-mime; smime-type=" + h.smime + "; name=\"smime.p7m\"\r\n" + h.extra + "\r\n"
+		label := "smime-type=" + h.smime + "; "
+		if h.smime == "none" { // optional in RFC 8551; OpenSSL 3.0 omits it
+			label = ""
+		}
+		text += "Content-Type: application/pkcs7-mime; " + label + "name=\"smime.p7m\"\r\n" + h.extra + "\r\n"
 		return append([]byte(text), envelope...)
 	}
 	envelope := seal("sender", "recipient", "-aes-256-gcm")
@@ -406,6 +410,13 @@ func TestNativeAS3FTPSReceive(t *testing.T) {
 	if names := listing(folderOf(plainID)); strings.Join(names, ",") != "as3-receipt.json,invoice-850.x12,ready.json" {
 		t.Fatalf("AS3 without receipt folder: %v", names)
 	}
+	unlabelledID := "<as3-unlabelled-" + secure.NewID() + "@acme.example>"
+	if code, replies := upload(message(headers{id: unlabelledID, smime: "none"}, envelope), "no-label.as3"); code != 0 {
+		t.Fatalf("AS3 without smime-type: %d\n%s", code, replies)
+	}
+	if got, _ := custodyRead(folderOf(unlabelledID) + "/invoice-850.x12"); !bytes.Equal(got, payload) {
+		t.Fatal("AS3 without smime-type: payload differs")
+	}
 
 	// 5. Refusals the partner can act on, each with its reason in the 550
 	// reply. Each leaves nothing behind.
@@ -430,6 +441,7 @@ func TestNativeAS3FTPSReceive(t *testing.T) {
 		{"encrypted to another certificate", "as3_security", message(receipt(headers{id: fresh()}), strangerRecipient)},
 		{"one flipped ciphertext bit", "as3_security", message(receipt(headers{id: fresh()}), tampered)},
 		{"CBC labelled as the agreed GCM", "as3_security", message(receipt(headers{id: fresh()}), cbc)},
+		{"CBC without a label under a GCM agreement", "as3_security", message(receipt(headers{id: fresh(), smime: "none"}), cbc)},
 		{"CBC under a GCM agreement", "as3_format", message(receipt(headers{id: fresh(), smime: "enveloped-data"}), cbc)},
 		{"base64 transfer encoding", "as3_format", message(receipt(headers{id: fresh(), extra: "Content-Transfer-Encoding: base64\r\n"}), envelope)},
 		{"ordinary unencrypted file", "as3_malformed", []byte("ISA*00*          *00*\n")},
@@ -438,7 +450,7 @@ func TestNativeAS3FTPSReceive(t *testing.T) {
 			t.Fatalf("%s: %d\n%s", c.name, code, replies)
 		}
 	}
-	if names := listing("/inbound/acme"); len(names) != 2 {
+	if names := listing("/inbound/acme"); len(names) != 3 {
 		t.Fatalf("refused AS3 messages left something behind: %v", names)
 	}
 
@@ -483,7 +495,7 @@ func TestNativeAS3FTPSReceive(t *testing.T) {
 	if code, replies := upload(retry, "retry.as3"); code != 0 {
 		t.Fatalf("retry after material restored: %d\n%s", code, replies)
 	}
-	if names := listing("/inbound/acme"); len(names) != 3 {
+	if names := listing("/inbound/acme"); len(names) != 4 {
 		t.Fatalf("route folder after retry: %v", names)
 	}
 

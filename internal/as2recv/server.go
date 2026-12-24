@@ -222,7 +222,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "AS2 peer refused", http.StatusForbidden)
 		return
 	}
-	if headers.EnvelopeProfile() != h.cfg.EnvelopeProfile {
+	if !as2.EnvelopeMedia(headers.ContentType, h.cfg.EnvelopeProfile) {
 		http.Error(w, "unsupported AS2 envelope", http.StatusBadRequest)
 		return
 	}

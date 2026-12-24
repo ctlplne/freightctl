@@ -517,6 +517,19 @@ func TestNativeAS2InboundCustody(t *testing.T) {
 	if response.StatusCode != http.StatusBadRequest || lookup("<cbc-wrong-profile@stock.example>") != nil {
 		t.Fatal("the CBC route admitted an authenticated envelope from another profile")
 	}
+	// smime-type is optional in RFC 8551 and OpenSSL 3.0 omits it. Without it
+	// the envelope itself must still be the agreed kind.
+	unlabelled := func(h http.Header) { h.Set("Content-Type", `application/pkcs7-mime; name="smime.p7m"`) }
+	response, _ = send("<unlabelled-wrong-profile@stock.example>", envelope, unlabelled)
+	if response.StatusCode != http.StatusForbidden || lookup("<unlabelled-wrong-profile@stock.example>") != nil {
+		t.Fatal("the CBC route admitted an unlabelled envelope from another profile", response.StatusCode)
+	}
+	unlabelledID := "<unlabelled-cbc@stock.example>"
+	// Its own ciphertext: the same one under two Message-IDs is a conflict.
+	ssl("cms", "-encrypt", "-binary", "-in", "signed.mime", "-outform", "DER", "-out", "unlabelled.der", "-aes-256-cbc",
+		"-recip", "receiver.pem", "-keyopt", "rsa_padding_mode:oaep", "-keyopt", "rsa_oaep_md:sha256", "-keyopt", "rsa_mgf1_md:sha256")
+	response, mdn = send(unlabelledID, read("unlabelled.der"), unlabelled)
+	verify("unlabelled-receipt", unlabelledID, response, mdn, true)
 	response, mdn = send(cbcID, cbc, func(h http.Header) {
 		h.Set("Content-Type", "application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m")
 	})

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
 func as1Route() map[string]any {
@@ -29,12 +31,12 @@ func as1Config(t *testing.T, route map[string]any) string {
 
 func TestAS1RouteConfigurationPinsEveryReference(t *testing.T) {
 	c, err := ParseConfig(strings.NewReader(as1Config(t, as1Route())))
-	if err != nil || c.Routes[0].AS1 == nil || c.Routes[0].AS1.smimeType() != "authenveloped-data" {
+	if err != nil || c.Routes[0].AS1 == nil || c.Routes[0].AS1.EnvelopeProfile != "" {
 		t.Fatal("exact AS1 route refused", err)
 	}
 	cbc := as1Route()
 	cbc["envelope_profile"] = "cms-enveloped-data-aes256-cbc-rsa-oaep-sha256-v1"
-	if c, err := ParseConfig(strings.NewReader(as1Config(t, cbc))); err != nil || c.Routes[0].AS1.smimeType() != "enveloped-data" {
+	if c, err := ParseConfig(strings.NewReader(as1Config(t, cbc))); err != nil || c.Routes[0].AS1.EnvelopeProfile != secure.AS2EnvelopeAES256CBC {
 		t.Fatal("CBC AS1 route refused or mislabeled", err)
 	}
 	for field, value := range map[string]any{
@@ -80,8 +82,12 @@ func TestAS1RefusesHeadersOutsideTheAgreementBeforeDecrypting(t *testing.T) {
 	}
 	// Reference files that cannot be read are an operator problem: try later.
 	route.SenderCertificate, route.RecipientCertificate, route.RecipientKey = "/nonexistent/a.der", "/nonexistent/b.der", "/nonexistent/c.pkcs8"
-	if _, r := parseAS1([]byte(ok+smime), "edi", "files.example.net", route, 1<<20, time.Now()); r == nil || r.code != 451 {
-		t.Fatal("unreadable certificate material was not a temporary refusal", r)
+	// So a 451 here also shows that every check before it passed: smime-type
+	// is optional, and a message without it goes on to the envelope itself.
+	for _, message := range []string{smime, strings.Replace(smime, "; smime-type=authEnveloped-data", "", 1)} {
+		if _, r := parseAS1([]byte(ok+message), "edi", "files.example.net", route, 1<<20, time.Now()); r == nil || r.code != 451 {
+			t.Fatal("unreadable certificate material was not a temporary refusal", r)
+		}
 	}
 }
 

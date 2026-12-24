@@ -118,13 +118,16 @@ func TestAS3RefusesHeadersOutsideTheAgreementBeforeDecrypting(t *testing.T) {
 	}
 	// A message within the agreement reaches the pinned material, which is
 	// missing here: that is temporary (451), so the partner retries.
-	_, err := parseAS3([]byte(as3Headers(nil)), &r, 1<<20, time.Now())
-	var coded ftp.ReplyCoder
-	if AS3RefusalReason(err) != "as3_material_unavailable" || !errors.As(err, &coded) || coded.FTPReplyCode() != 451 {
-		t.Fatal("unreadable material was not a temporary refusal:", err)
+	// smime-type is optional, so a message without it gets as far.
+	for _, changes := range []map[string]string{nil, {"Content-Type": `application/pkcs7-mime; name="smime.p7m"`}} {
+		_, err := parseAS3([]byte(as3Headers(changes)), &r, 1<<20, time.Now())
+		var coded ftp.ReplyCoder
+		if AS3RefusalReason(err) != "as3_material_unavailable" || !errors.As(err, &coded) || coded.FTPReplyCode() != 451 {
+			t.Fatal("unreadable material was not a temporary refusal:", err)
+		}
 	}
 	noReceipt := map[string]string{"Disposition-Notification-To": "-", "Disposition-Notification-Options": "-", "AS3-Version": "-"}
-	if _, err = parseAS3([]byte(as3Headers(noReceipt)), &r, 1<<20, time.Now()); AS3RefusalReason(err) != "as3_material_unavailable" {
+	if _, err := parseAS3([]byte(as3Headers(noReceipt)), &r, 1<<20, time.Now()); AS3RefusalReason(err) != "as3_material_unavailable" {
 		t.Fatal("a message without a receipt request or version was refused:", err)
 	}
 }

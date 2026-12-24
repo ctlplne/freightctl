@@ -49,10 +49,16 @@ only send AES-256-CBC (EnvelopedData).
 | 1 | Exactly one valid `Message-ID` | `550 5.6.0` |
 | 2 | `From` is the agreed partner address | `550 5.7.1` |
 | 3 | A receipt request goes only to the partner address, and asks only for a `pkcs7-signature` receipt over SHA-256 | `550 5.7.1` |
-| 4 | The body is one base64 `application/pkcs7-mime` whose `smime-type` matches the agreed envelope | `550 5.6.0` |
-| 5 | Decrypt with the pinned recipient key. Verify the signature with the pinned partner certificate, over the exact signed MIME bytes | `554 5.7.5` |
+| 4 | The body is one base64 `application/pkcs7-mime`. Its `smime-type`, if present, matches the agreed envelope | `550 5.6.0` |
+| 5 | The envelope is the agreed kind. Decrypt with the pinned recipient key. Verify the signature with the pinned partner certificate, over the exact signed MIME bytes | `554 5.7.5` |
 | 6 | The signed content is one non-multipart file part, within the custody file limit | `550 5.6.0` / `552` |
 | 7 | Store the file, the record and (if requested) the signed receipt, then `ready.json` | `451` / `452` |
+
+`smime-type` is a label on the outside of the message, like the word
+"fragile" on a box. The standard (RFC 8551) makes it optional, and OpenSSL
+3.0, which Ubuntu 24.04 ships, leaves it off AES-GCM messages. So a missing
+label is fine: step 5 looks inside the box and opens only the agreed kind. A
+label that says something else is refused at step 4.
 
 Only after step 7 does the partner get `250 accepted verified AS1 message as
 mail-…`. Certificate or key files that cannot be read answer `451 4.3.0`, so

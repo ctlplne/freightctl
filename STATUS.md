@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1084](docs/qualification/evidence/F1084-optional-smime-type.json)
+receives AS1, AS2 and AS3 messages without the optional `smime-type` label
+(D243). OpenSSL 3.0 leaves it off, so partners on Ubuntu 24.04 were refused.
+AS1 sending now has a place on GitHub too. GitHub's hosts confirmed F1081 and
+D242.
+
 [F1083](docs/qualification/evidence/F1083-partner-and-sign-in-tests-on-linux.json)
 names 12 more tests in the workflows: AS4, OFTP2 and every sign-in through a
 directory or an identity provider. Three of them had an outdated expectation

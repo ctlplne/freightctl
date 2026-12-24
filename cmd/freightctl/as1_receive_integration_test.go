@@ -254,7 +254,15 @@ func TestNativeAS1MailDropReceive(t *testing.T) {
 	}
 	const options = "signed-receipt-protocol=required, pkcs7-signature; signed-receipt-micalg=required, sha-256"
 	envelope := seal("sender", "recipient", "-aes-256-gcm")
-	if !bytes.Contains(envelope, []byte("smime-type=authEnveloped-data")) || bytes.Contains(bytes.ReplaceAll(envelope, []byte("\r\n"), nil), []byte("\n")) {
+	// RFC 8551 makes smime-type optional. OpenSSL 3.6 writes it for
+	// AuthEnvelopedData and OpenSSL 3.0 does not, so both forms are sent.
+	const label = "smime-type=authEnveloped-data; "
+	labelled, unlabelled := envelope, bytes.Replace(envelope, []byte(label), nil, 1)
+	if !bytes.Contains(envelope, []byte(label)) {
+		labelled = bytes.Replace(envelope, []byte("application/pkcs7-mime; "), []byte("application/pkcs7-mime; "+label), 1)
+	}
+	if !bytes.Contains(labelled, []byte(label)) || bytes.Contains(unlabelled, []byte("smime-type")) ||
+		bytes.Contains(bytes.ReplaceAll(envelope, []byte("\r\n"), nil), []byte("\n")) {
 		t.Fatalf("OpenSSL did not produce a CRLF AuthEnvelopedData S/MIME entity:\n%.300s", envelope)
 	}
 	envelopeDER := smimeBody(t, envelope)
@@ -336,6 +344,15 @@ func TestNativeAS1MailDropReceive(t *testing.T) {
 	if names := listing(folderOf(plainID)); strings.Join(names, ",") != "as1-receipt.json,invoice-850.x12,ready.json" {
 		t.Fatalf("AS1 without receipt folder: %v", names)
 	}
+	for form, message := range map[string][]byte{"with": labelled, "without": unlabelled} {
+		id := "<as1-" + form + "-label-" + secure.NewID() + "@partner.example>"
+		if code, reply := pythonSend(append([]byte(headers(id, "sender@partner.example")), message...)); code != 250 {
+			t.Fatalf("AS1 %s smime-type: %d %s", form, code, reply)
+		}
+		if got, _ := custodyRead(folderOf(id) + "/invoice-850.x12"); !bytes.Equal(got, payload) {
+			t.Fatalf("AS1 %s smime-type: payload differs", form)
+		}
+	}
 
 	// 4. Refusals a partner can act on. Each leaves nothing behind.
 	fresh := func() string { return "<as1-refused-" + secure.NewID() + "@partner.example>" }
@@ -362,13 +379,16 @@ func TestNativeAS1MailDropReceive(t *testing.T) {
 		{"encrypted to another certificate", append([]byte(headers(fresh(), "sender@partner.example", "sender@partner.example", options)), strangerRecipient...), 554, "5.7.5"},
 		{"one flipped ciphertext bit", append([]byte(headers(fresh(), "sender@partner.example", "sender@partner.example", options)), tamperedSMIME...), 554, "5.7.5"},
 		{"CBC instead of the agreed GCM", append([]byte(headers(fresh(), "sender@partner.example", "sender@partner.example", options)), cbc...), 550, "5.6.0"},
+		// Without the label only the envelope itself tells the two apart.
+		{"unlabelled CBC instead of the agreed GCM", append([]byte(headers(fresh(), "sender@partner.example", "sender@partner.example", options)),
+			bytes.Replace(cbc, []byte("smime-type=enveloped-data; "), nil, 1)...), 554, "5.7.5"},
 		{"ordinary unencrypted attachment", buildMail(fresh(), plainAttachment("invoice.x12", "ISA*00*")), 550, "5.6.0"},
 	} {
 		if code, reply := pythonSend(c.message); code != c.code || !strings.HasPrefix(reply, c.status) {
 			t.Fatalf("%s: %d %s", c.name, code, reply)
 		}
 	}
-	if names := listing("/inbound/edi"); len(names) != 2 {
+	if names := listing("/inbound/edi"); len(names) != 4 {
 		t.Fatalf("refused AS1 messages left folders: %v", names)
 	}
 

@@ -3875,7 +3875,7 @@
     {
       "id": "D242",
       "severity": "Minor: a correct save looked like it had no effect, and a second change could be refused with a wrong reason",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of 69a57c7b",
       "observed_on": "2026-12-24",
       "candidate": "7c603a29",
       "journey": "TestPartnerStorageNativeBrowser",
@@ -3885,6 +3885,21 @@
       "resolution": "The page puts the limit that the server confirmed into the list at once and then reads the list again.",
       "regression_evidence": [
         "docs/qualification/evidence/F1081-looking-holds-nobody-up.json"
+      ]
+    },
+    {
+      "id": "D243",
+      "severity": "Major: correct messages of partners on OpenSSL 3.0 were refused for good",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "69a57c7b",
+      "journey": "TestNativeAS1MailDropReceive",
+      "title": "AS1, AS2 and AS3 refused encrypted messages without the optional smime-type label",
+      "first_failure": "GitHub: OpenSSL did not produce a CRLF AuthEnvelopedData S/MIME entity",
+      "cause": "All three receivers required the smime-type parameter. RFC 8551 makes it optional, and OpenSSL 3.0 leaves it out for AuthEnvelopedData.",
+      "resolution": "A missing label is accepted and the kind inside the envelope decides; a label that contradicts the agreement is still refused.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1084-optional-smime-type.json"
       ]
     }
   ]

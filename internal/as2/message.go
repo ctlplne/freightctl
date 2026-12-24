@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -29,6 +30,25 @@ type MessageObservation struct {
 	EntitySize   int64  `json:"signed_entity_size_bytes"`
 	RecipientPin string `json:"recipient_certificate_sha256"`
 	SignerPin    string `json:"signer_certificate_sha256"`
+}
+
+// EnvelopeMedia reports whether a Content-Type fits the agreed envelope. The
+// smime-type parameter is a label on the outside of the message. RFC 8551
+// makes it optional, and OpenSSL 3.0 leaves it out for AuthEnvelopedData. So
+// a missing label is no refusal: OpenEncryptedMessage reads the kind inside
+// the envelope and opens only the agreed one. A label that names another kind
+// is refused here, before any key is read.
+func EnvelopeMedia(contentType string, profile secure.AS2EnvelopeProfile) bool {
+	media, params, err := mime.ParseMediaType(contentType)
+	if err != nil || (media != "application/pkcs7-mime" && media != "application/x-pkcs7-mime") {
+		return false
+	}
+	want := "authEnveloped-data"
+	if profile == secure.AS2EnvelopeAES256CBC {
+		want = "enveloped-data"
+	}
+	label, given := params["smime-type"]
+	return !given || strings.EqualFold(label, want)
 }
 
 // OpenEncryptedMessage authenticates the envelope and then checks the sender
