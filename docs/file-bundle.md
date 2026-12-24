@@ -676,8 +676,10 @@ its own administrator.
 What a partner may store ([storage limits](storage-full.md#a-limit-for-a-single-partner))
 travels as `partner-storage-limits/<partner>-v<revision>.json`, one for
 each partner that has a limit now: the exporting partner's own too, and
-that of a partner without a registration. Older limits stay in the audit
-history. What the tenant as a whole may store is not in the archive: that
+that of a partner without a registration. The rule for every partner without
+a limit of its own travels as
+`partner-storage-rules/<source tenant>-v<revision>.json`. Older limits and
+rules stay in the audit history. What the tenant as a whole may store is not in the archive: that
 is the decision of whoever runs the server, and the destination has its
 own operator.
 
@@ -846,6 +848,7 @@ policy or an OpenPGP key. A protected bindings file holds them:
       "expected_authority_revision": 1, "expected_tenant_revision": 1
     },
     "partner-storage-limits/<source partner ID>-v<revision>.json": {"expected_revision": 0},
+    "partner-storage-rules/<source tenant ID>-v<revision>.json": {"expected_revision": 0},
     "accounts/<source account ID>.json": {
       "account_id": "<new account ID>",
       "policy.namespace_root": "/",
@@ -914,8 +917,10 @@ tenant administrator can apply them, and the report names the partner
 not restored yet, its limit waits (`waiting`). If the archive does not
 carry the partner at all, because it had no registration, the limit stays
 `unbound`: nobody can tell which partner took its place, so set it there
-with `partner-storage-limit`. If a partner already stores more than its
-limit in the source, leave its limit out until its files are restored,
+with `partner-storage-limit`. The rule for every partner needs no partner. It
+asks for `expected_revision` too, the revision of the rule it replaces, 0 if
+the destination has none. If a partner already stores more than its
+limit in the source, leave its limit and the rule out until its files are restored,
 because the destination would refuse the files beyond it. Legal holds are not in the
 estate archive: they name files, so they travel with the files in
 `estate-files-export --history` bundles and are placed again by

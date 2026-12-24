@@ -11,10 +11,12 @@ import (
 // StorageLimit is how much one tenant may store, instead of what the
 // server's general rule gives every tenant. A number that is missing leaves
 // the general rule in force for it. With a partner it is what that partner of
-// the tenant may store (partner_storage_limits.go).
+// the tenant may store, and with Every what each of them may that has
+// no limit of its own (partner_storage_limits.go).
 type StorageLimit struct {
 	Tenant     string    `json:"tenant_id"`
 	Partner    string    `json:"partner_id,omitempty"`
+	Every      bool      `json:"every_partner,omitempty"`
 	Revision   int64     `json:"revision"`
 	MaxBytes   *int64    `json:"max_bytes"`
 	MaxObjects *int64    `json:"max_objects"`
@@ -125,7 +127,8 @@ func StorageLimitHistory(ctx context.Context, adminPath, tenant string) (history
 }
 
 // StorageLimits is what a server needs to know: every tenant and every
-// partner that has a limit of its own, and the limit. It comes from
+// partner that has a limit of its own, and the limit, and each tenant's rule
+// for all of its partners. It comes from
 // PostgreSQL's isolated reader, because the server's own role sees only one
 // tenant at a time.
 func (s *Store) StorageLimits(ctx context.Context) ([]StorageLimit, error) {
@@ -136,13 +139,14 @@ func (s *Store) StorageLimits(ctx context.Context) ([]StorageLimit, error) {
 	if !safe {
 		return nil, ErrIsolation
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT tenant,'',most_bytes,most_objects FROM freightctl_storage_limits()
-		UNION ALL SELECT tenant,partner::text,most_bytes,most_objects FROM freightctl_partner_storage_limits()`)
+	rows, err := s.Pool.Query(ctx, `SELECT tenant,'',false,most_bytes,most_objects FROM freightctl_storage_limits()
+		UNION ALL SELECT tenant,partner::text,false,most_bytes,most_objects FROM freightctl_partner_storage_limits()
+		UNION ALL SELECT tenant,'',true,most_bytes,most_objects FROM freightctl_partner_storage_rules()`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (l StorageLimit, err error) {
-		err = row.Scan(&l.Tenant, &l.Partner, &l.MaxBytes, &l.MaxObjects)
+		err = row.Scan(&l.Tenant, &l.Partner, &l.Every, &l.MaxBytes, &l.MaxObjects)
 		return l, err
 	})
 }

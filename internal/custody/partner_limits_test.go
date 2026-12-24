@@ -104,6 +104,84 @@ func TestOnePartnerCannotTakeTheTenantsPart(t *testing.T) {
 	exact(t, d, path, "a lifted limit")
 }
 
+// TestOneRuleForEveryPartner: with a rule each partner may hold so much, also
+// one that comes later, and none of them pays for what another holds. A
+// partner's own number, larger or smaller, replaces the rule's, and a number
+// it does not have leaves the rule's in force. Other tenants have no such
+// rule, and the tenant itself is not a partner.
+func TestOneRuleForEveryPartner(t *testing.T) {
+	d, path := tallyStore(t)
+	d.percent, d.objects = 90, 50
+	tenant, stranger := secure.NewID(), secure.NewID()
+	plain, larger, smaller, few := secure.NewID(), secure.NewID(), secure.NewID(), secure.NewID()
+	const store = 2000
+	limits := []TenantLimit{{Tenant: tenant, EveryPartner: true, Bytes: 100, Objects: 3}, {Tenant: tenant, Partner: larger, Bytes: 300},
+		{Tenant: tenant, Partner: smaller, Bytes: 40, Objects: 9}, {Tenant: tenant, Partner: few, Objects: 1}}
+	if changed, err := d.SetTenantLimits(limits); err != nil || !changed {
+		t.Fatal(changed, err)
+	}
+	other, err := OpenExisting(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	other.percent, other.objects = 90, 50
+	for _, c := range []struct {
+		say             string
+		tenant, partner string
+		size            int
+		want            error
+	}{
+		{"past the rule", tenant, plain, 101, ErrPartnerCapacity},
+		{"up to it", tenant, plain, 80, nil},
+		{"another partner has its own part", tenant, secure.NewID(), 100, nil},
+		{"past the rule, within its own", tenant, larger, 298, nil},
+		{"past its own", tenant, larger, 3, ErrPartnerCapacity},
+		{"within the rule, past its own", tenant, smaller, 41, ErrPartnerCapacity},
+		{"its one file", tenant, few, 60, nil},
+		{"a second one", tenant, few, 0, ErrPartnerCapacity},
+		{"another tenant", stranger, plain, 101, nil},
+		{"files count too", tenant, larger, 1, nil},
+		{"the third of three", tenant, larger, 0, nil},
+		{"a fourth, which only the rule forbids", tenant, larger, 0, ErrPartnerCapacity},
+	} {
+		if _, err := putFor(t, other, c.tenant, c.partner, c.size, store); !errors.Is(err, c.want) || c.want == nil && err != nil {
+			t.Fatal(c.say, err)
+		}
+	}
+	whole, each, counted, err := d.Shares(tenant, []string{plain, larger, smaller, few}, store)
+	if err != nil || !counted || whole != (Share{Bytes: 539, Objects: 6, MaxBytes: 1800, MaxObjects: 45}) ||
+		!reflect.DeepEqual(each, []Share{{80, 1, 100, 3}, {299, 3, 300, 3}, {0, 0, 40, 9}, {60, 1, 100, 1}}) {
+		t.Fatal(whole, each, counted, err)
+	}
+	// The rule brings partners near a limit that nobody gave them by name.
+	near, err := d.NearLimit(tenant, "", store)
+	if err != nil || len(near) != 4 || near[3] != (Near{Partner: plain, Part: 0.8}) {
+		t.Fatal(near, err)
+	}
+	for _, n := range near[:3] {
+		if n.Part != 1 {
+			t.Fatal(near)
+		}
+	}
+	if near, err = d.NearLimit(tenant, plain, store); err != nil || len(near) != 1 {
+		t.Fatal(near, err)
+	}
+	if near, err = d.NearLimit(stranger, "", store); err != nil || len(near) != 0 {
+		t.Fatal("another tenant's partners", near, err)
+	}
+	if list, err := d.Tenants(); err != nil || len(list) != 2 || list[0] != (TenantUse{Tenant: tenant, Bytes: 539, Objects: 6}) {
+		t.Fatal("the rule is not the tenant's own limit", list, err)
+	}
+	if changed, err := d.SetTenantLimits(limits[1:]); err != nil || !changed {
+		t.Fatal(changed, err)
+	}
+	if _, err = putFor(t, other, tenant, plain, 101, store); err != nil {
+		t.Fatal("a rule that was taken back", err)
+	}
+	exact(t, d, path, "a rule and its end")
+}
+
 // TestAPartnerLimitLargerThanTheStoreMakesNoRoom: nor does it count as one.
 func TestAPartnerLimitLargerThanTheStoreMakesNoRoom(t *testing.T) {
 	d, _ := tallyStore(t)
@@ -207,7 +285,19 @@ func TestTheCopyKeepsPartnersApart(t *testing.T) {
 	if data, err = encodeLimits(nil); err != nil || string(data) != `{"format":"freightctl-tenant-limits-v1","tenants":[]}` {
 		t.Fatalf("%s %v", data, err)
 	}
-	for _, wrong := range [][]TenantLimit{{limits[0], limits[0]}, {{Tenant: tenant, Partner: "somebody", Bytes: 5}}, {{Tenant: tenant, Partner: partner, Objects: -1}}} {
+	// The rule for every partner stands in a list that older programs, which
+	// refuse a partners' line without a partner, pass over.
+	rule := TenantLimit{Tenant: tenant, EveryPartner: true, Bytes: 9}
+	if data, err = encodeLimits(append(limits, rule)); err != nil || !strings.HasSuffix(string(data), `"max_bytes":5}],"partner_rules":[{"tenant_id":"`+tenant+`","max_bytes":9}]}`) {
+		t.Fatalf("%s %v", data, err)
+	}
+	if own := decodeLimits(data); len(own) != 3 || own[tenant+"_"] != rule || own[tenant] != limits[1] {
+		t.Fatal(own)
+	}
+	if own := decodeLimits([]byte(strings.Replace(string(data), `"max_bytes":9`, `"max_bytes":9,"partner_id":"`+partner+`"`, 1))); own != nil {
+		t.Error("accepted a rule for one partner")
+	}
+	for _, wrong := range [][]TenantLimit{{rule, rule}, {{Tenant: tenant, Partner: partner, EveryPartner: true, Bytes: 5}}, {limits[0], limits[0]}, {{Tenant: tenant, Partner: "somebody", Bytes: 5}}, {{Tenant: tenant, Partner: partner, Objects: -1}}} {
 		if _, err := encodeLimits(wrong); err == nil {
 			t.Error("accepted", wrong)
 		}

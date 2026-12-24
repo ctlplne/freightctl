@@ -410,7 +410,7 @@ func (l *ledger) limited(name string, maximum int64) (bounds []bound) {
 		percent int64
 		full    error
 	}{{tenant, l.percent, ErrTenantCapacity}, {partner, 100, ErrPartnerCapacity}} {
-		bytes, objects, limited := shareOf(own[h.name], h.percent, maximum, l.limit)
+		bytes, objects, limited := shareOf(limitFor(own, h.name), h.percent, maximum, l.limit)
 		if !limited {
 			continue
 		}
@@ -443,6 +443,29 @@ func (l *ledger) settleTenants(h *tallyHandle, seen map[string]*tenantUse, pass 
 		seen[tenant].objects += u.passObjects
 	}
 	return true, l.newTenants(h, seen, true)
+}
+
+// partnersOf lists the tenant's partners that have a line. One without holds
+// nothing.
+func (l *ledger) partnersOf(tenant string) (partners []string, err error) {
+	add := func(name string) {
+		if len(name) == partnerName && name[:tenantName] == tenant {
+			partners = append(partners, name[tenantName+1:])
+		}
+	}
+	if l.file == nil { // storage without file locks was just counted
+		for name := range l.used {
+			add(name)
+		}
+		return partners, nil
+	}
+	if err = l.index.read(l.file); err != nil {
+		return nil, err
+	}
+	for name := range l.index.at {
+		add(name)
+	}
+	return partners, nil
 }
 
 func (l *ledger) allTenants() (map[string]*tenantUse, error) {
@@ -535,11 +558,11 @@ type Share struct {
 }
 
 // share is what the line of this name holds, and the most it may.
-func (l *ledger) share(own TenantLimit, name string, percent, maximum int64) (s Share) {
+func (l *ledger) share(own map[string]TenantLimit, name string, percent, maximum int64) (s Share) {
 	if u := l.holder(name); u != nil {
 		s.Bytes, s.Objects = u.bytes, u.objects
 	}
-	bytes, objects, _ := shareOf(own, percent, maximum, l.limit)
+	bytes, objects, _ := shareOf(limitFor(own, name), percent, maximum, l.limit)
 	if bytes < maximum {
 		s.MaxBytes = bytes
 	}
@@ -562,10 +585,9 @@ func (d *Disk) Shares(tenant string, partners []string, maximum int64) (whole Sh
 		if err != nil {
 			return err
 		}
-		whole, each = l.share(own[tenant], tenant, l.percent, maximum), make([]Share, len(partners))
+		whole, each = l.share(own, tenant, l.percent, maximum), make([]Share, len(partners))
 		for i, partner := range partners {
-			name := tenant + "_" + partner
-			each[i] = l.share(own[name], name, 100, maximum)
+			each[i] = l.share(own, tenant+"_"+partner, 100, maximum)
 		}
 		counted = l.known && l.partners
 		return l.failed

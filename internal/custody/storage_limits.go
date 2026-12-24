@@ -19,7 +19,7 @@ func ApplyLimits(ctx context.Context, db *store.Store, disk *Disk) (changed bool
 	}
 	own := make([]TenantLimit, len(limits))
 	for i, l := range limits {
-		own[i].Tenant, own[i].Partner = l.Tenant, l.Partner
+		own[i].Tenant, own[i].Partner, own[i].EveryPartner = l.Tenant, l.Partner, l.Every
 		if l.MaxBytes != nil {
 			own[i].Bytes = *l.MaxBytes
 		}
@@ -51,17 +51,19 @@ type PartnerStorage struct {
 // operator allows it; where a number is missing, only the storage as a whole
 // sets an end.
 type PartnerStoragePage struct {
-	Tenant     StorageUse       `json:"tenant"`
-	MaxBytes   *int64           `json:"tenant_max_bytes,omitempty"`
-	MaxObjects *int64           `json:"tenant_max_objects,omitempty"`
-	Partners   []PartnerStorage `json:"partners"`
-	Next       string           `json:"next,omitempty"`
+	Tenant     StorageUse `json:"tenant"`
+	MaxBytes   *int64     `json:"tenant_max_bytes,omitempty"`
+	MaxObjects *int64     `json:"tenant_max_objects,omitempty"`
+	// What the tenant lets every partner store that has no limit of its own.
+	Rule     *store.PartnerStorageLimit `json:"every_partner,omitempty"`
+	Partners []PartnerStorage           `json:"partners"`
+	Next     string                     `json:"next,omitempty"`
 }
 
 // PartnerStorage lists what a tenant and its partners store and may store,
 // for an administrator of that tenant.
 func (s *Service) PartnerStorage(ctx context.Context, scope store.Scope, after string, limit int) (*PartnerStoragePage, error) {
-	entries, next, err := s.DB.PartnerStorageLimits(ctx, scope, after, limit)
+	rule, entries, next, err := s.DB.PartnerStorageLimits(ctx, scope, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +81,7 @@ func (s *Service) PartnerStorage(ctx context.Context, scope store.Scope, after s
 		}
 		return u
 	}
-	page := &PartnerStoragePage{Tenant: use(whole), Partners: make([]PartnerStorage, len(entries)), Next: next}
+	page := &PartnerStoragePage{Tenant: use(whole), Rule: rule, Partners: make([]PartnerStorage, len(entries)), Next: next}
 	if whole.MaxBytes > 0 {
 		page.MaxBytes = &whole.MaxBytes
 	}
@@ -97,9 +99,22 @@ func (s *Service) PartnerStorage(ctx context.Context, scope store.Scope, after s
 func (s *Service) SetPartnerStorage(ctx context.Context, scope store.Scope, key, target string, c store.PartnerStorageCommand) (*store.PartnerStorageLimit, error) {
 	limit, err := s.DB.SetPartnerStorageLimit(ctx, scope, key, target, c)
 	if err == nil {
-		// In force at once for every server on this storage. If that fails,
-		// the decision stands, and each of them does it within half a minute.
-		_, _ = ApplyLimits(ctx, s.DB, s.Disk)
+		s.applyLimits(ctx)
 	}
 	return limit, err
 }
+
+// SetPartnerStorageRule limits what every partner of the tenant may store
+// that has no limit of its own.
+func (s *Service) SetPartnerStorageRule(ctx context.Context, scope store.Scope, key string, c store.PartnerStorageCommand) (*store.PartnerStorageLimit, error) {
+	rule, err := s.DB.SetPartnerStorageRule(ctx, scope, key, c)
+	if err == nil {
+		s.applyLimits(ctx)
+	}
+	return rule, err
+}
+
+// applyLimits puts a new decision into force at once for every server on
+// this storage. If that fails, the decision stands, and each of them does it
+// within half a minute.
+func (s *Service) applyLimits(ctx context.Context) { _, _ = ApplyLimits(ctx, s.DB, s.Disk) }

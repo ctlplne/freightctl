@@ -96,13 +96,43 @@ Over HTTPS these are `GET …/partner-directory/storage` and
   is none. If somebody changed it meanwhile, yours is refused with
   `409 revision_conflict` instead of silently undoing theirs.
 - A number you leave out takes that limit away; without either the partner
-  has no limit of its own.
+  has no limit of its own. The rule below then decides, if there is one.
 - Only a tenant administrator can see or change these limits. The partner
   cannot, nor can its own account managers, who could otherwise lift it.
 - Each change is an event (`PartnerStorageLimitSet`) in the audit history of
   the administrator's own partner, with who made it and when.
 
-A partner at its limit gets `507 partner_storage_quota_reached` over HTTPS
+### One rule for every partner
+
+With fifty partners, fifty limits are a lot of work, and the fifty-first
+partner would start without one. So a tenant administrator can also make one
+rule for all of them, like the line in the house rules that gives everybody
+two shelves of the cellar. In the browser it is **Change the rule for every
+partner**, in the same place. On the command line:
+
+```bash
+freightctl partner-storage-limit --tenant TENANT_UUID --partner ADMIN_PARTNER_UUID --token-file .private/manager.token \
+  --every-partner --max-bytes 2000000000 --expected-revision 0 --idempotency-key everybody-2gb
+```
+
+Over HTTPS this is `PUT …/partner-directory/storage-rule`.
+
+- It holds for each partner on its own: every partner may store that much,
+  not all of them together. What they may store together is the tenant's
+  limit.
+- It holds for partners you add later too, and for the administrator's own
+  partner.
+- A partner's own limit replaces it, number by number, whether it is larger
+  or smaller. A partner limited only to 5 GB keeps the rule's number of
+  files.
+- To make an exception for one partner, give it a larger limit of its own.
+  "No limit at all for this one" cannot be said while there is a rule.
+- `partner-storage` shows the rule as `every_partner`. Each change is an
+  event (`PartnerStorageRuleSet`).
+
+### At the limit
+
+A partner at its limit, or at the rule's, gets `507 partner_storage_quota_reached` over HTTPS
 and the usual answers for a full quota over the other protocols. The limit
 of the tenant and the size of the storage still apply: whichever is reached
 first refuses the file. A limit below what the partner already has deletes
@@ -112,7 +142,7 @@ A limit set in the browser or over HTTPS is in force at once for every
 server on the same storage. One set on the command line, which may run on
 another machine, takes up to a minute, as for a tenant's limit.
 
-These limits move with the estate to another installation
+These limits and the rule move with the estate to another installation
 ([file bundles](file-bundle.md#restore-an-estate-in-another-workspace)). The
 tenant's own limit does not: it is the operator's, not the tenant's.
 
@@ -124,7 +154,7 @@ room, in the section **Storage nearly full**:
 
 | Who looks | What they see |
 | --- | --- |
-| a tenant administrator | the tenant itself and every partner that has used 80 percent of its limit, the fullest first |
+| a tenant administrator | the tenant itself and every partner that has used 80 percent of its limit or of the rule for every partner, the fullest first |
 | an administrator of a partner | that partner alone, and nothing about the others or the tenant |
 | any other account | that the section is hidden from them |
 
@@ -135,7 +165,8 @@ A large file can be refused before the limit is quite reached, because it
 must fit as a whole.
 
 What to do: remove files nobody needs, or raise the partner's limit under
-**Partners**. Only the server's operator can raise the tenant's.
+**Partners**, or the rule for all of them. Only the server's operator can raise
+the tenant's.
 
 The same warning comes in three more ways:
 - **By mail.** An [attention digest](attention-digests.md) counts it like
@@ -152,8 +183,9 @@ servers' `--storage`, `--max-stored-bytes`, `--max-stored-objects` and
 checked. The section then counts as hidden, never as "nothing to do". The
 same holds on a server that has not finished its first count.
 
-A partner without a limit of its own is never listed, because only the
-tenant's limit or the whole storage can stop it. How full the whole storage
+A partner without a limit is never listed, if there is no rule for every
+partner either, because only the tenant's limit or the whole storage can stop
+it. How full the whole storage
 is concerns all tenants, so it is shown to the operator alone.
 
 ### Who holds what

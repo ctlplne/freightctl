@@ -174,7 +174,8 @@
         "docs/qualification/evidence/F1075-storage-limit-of-one-tenant.json",
         "docs/qualification/evidence/F1076-storage-limit-of-one-partner.json",
         "docs/qualification/evidence/F1077-storage-warning.json",
-        "docs/qualification/evidence/F1078-estate-storage-limits.json"
+        "docs/qualification/evidence/F1078-estate-storage-limits.json",
+        "docs/qualification/evidence/F1079-storage-rule-for-every-partner.json"
       ],
       "remaining_details": [
         "F668 completes the ledger's surfaces with the browser: inspectors save the exact CLI ledger file page by page, and administrators re-apply a chosen ledger in confirmed trays of 100 under a key prefix bound to the caller and the exact entries. Strict decoders refuse malformed pages, answers and files before acting. 298 web tests and a Brave renderer harness pass with in-memory responses, and seven mutations are caught. A native served-browser/PostgreSQL phase, ledger signing and native platform runs remain owed.",
@@ -300,7 +301,7 @@
         "F1063 (migration 198): a partner's folder tree keeps its size, so an upload beside a million entries costs what one into an empty tree costs; the default ceiling is a million. Open: files of one partner are published one after another.",
         "F1064: a storage directory that is moved or replaced under a running server is noticed before the next file is stored, by /readyz and by the shipped alert.",
         "F1048: unfinished upload tickets expire (7 days by default) and are refused with 410; pieces of an expired ticket whose account never returns stay until it next uploads.",
-        "F1049: uploads reserve their room first and receive their bytes with no lock held, so a slow sender holds up nobody. F1068: --tenant-storage-percent keeps one tenant from filling the storage. F1075: storage-limit gives a single tenant a limit of its own. F1076: a tenant administrator sees what the tenant and each partner store and may store, and can limit a partner. F1077: Attention, its digests and two alerts warn from 80 percent of a limit on, and a partner's own administrators see their partner's warning. F1078: partners' limits move with the estate. Still open: a general rule for all partners."
+        "F1049: uploads reserve their room first and receive their bytes with no lock held, so a slow sender holds up nobody. F1068: --tenant-storage-percent keeps one tenant from filling the storage. F1075: storage-limit gives a single tenant a limit of its own. F1076: a tenant administrator sees what the tenant and each partner store and may store, and can limit a partner. F1077: Attention, its digests and two alerts warn from 80 percent of a limit on, and a partner's own administrators see their partner's warning. F1078: partners' limits move with the estate. F1079: one rule limits every partner that has no limit of its own, and moves with the estate too."
       ],
       "current_item": {
         "id": "F425",
@@ -1325,7 +1326,8 @@
         "docs/qualification/evidence/F1070-retention-by-itself.json",
         "docs/qualification/evidence/F1071-refused-files-expire.json",
         "docs/qualification/evidence/F1072-expiry-search-any-index.json",
-        "docs/qualification/evidence/F1078-estate-storage-limits.json"
+        "docs/qualification/evidence/F1078-estate-storage-limits.json",
+        "docs/qualification/evidence/F1079-storage-rule-for-every-partner.json"
       ],
       "remaining_details": [
         "F037 adds reviewed outbound SFTP schedules: frozen time-zone rules, weekday/holiday and missing/repeated-time policy, complete published-file selection, once-per-family revision claims, atomic admission/events/receipts, bounded missed-run/capacity handling and live sending cutoff. Browser/API/CLI share ordinary workflow/file/connection/key and independent exact-file dispatch guards. Thirteen new real PostgreSQL/race cases pass within 82 workflow cases;62 frontend contracts and six calendar cases pass. The selected native replay passes111 steps on 360 unchanged inputs, with 285 operation outputs, three unique browser summaries and 15 selected WCAG states. Original staged worker death retains the 30-second lease; takeover uses attempt/fence2. Actual uncertain publication reconciles under stock read-only SFTP after cutoff without another attempt/fence/write. Full J03 collection/late arrivals/batches/downstream business receipt, general triggers/connectors/migration, native platforms, scale and independent adoption remain required. No model/scanner started; full F026 aggregate remains owner-deferred.",
@@ -1454,7 +1456,7 @@
         "F942: the exit journey moves an active schedule that runs in the destination after the workflow's approval.",
         "F945: exchange endpoints are named, not carried, in the estate; carrying them needs participant mapping to destination accounts.",
         "F946: exchange endpoints move with the estate, their participants mapped to the restored accounts.",
-        "F948, F949: the retention policy moves with the estate, and legal holds with the files they hold (estate-files-export --history). F1078: so does what each partner may store.",
+        "F948, F949: the retention policy moves with the estate, and legal holds with the files they hold (estate-files-export --history). F1078, F1079: so does what each partner may store, and the rule for every partner.",
         "F949: legal holds now move with the files in estate-files --history bundles and are placed again in the destination.",
         "F954: schedule selections in the declarative partner file (Git), drafted for ordinary activation; connections still outside the file.",
         "F958: cancel a workflow run from the browser's Runs list.",

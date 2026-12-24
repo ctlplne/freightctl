@@ -9,7 +9,7 @@ import (
 
 // partnerStorage tells a tenant administrator what the tenant and its
 // partners store and may store (custody/storage_limits.go), and limits one
-// partner.
+// partner, or with a rule every partner without a limit of its own.
 func (s *Server) partnerStorage(w http.ResponseWriter, r *http.Request) {
 	scope, err := scope(r)
 	if err != nil {
@@ -22,8 +22,10 @@ func (s *Server) partnerStorage(w http.ResponseWriter, r *http.Request) {
 		key, _, valid := tusHeader(r, "Idempotency-Key")
 		if !valid || boundedControlInput(w, r, 2<<10, &request) != nil {
 			err = store.ErrPartnerStorageInput
+		} else if target := r.PathValue("target"); target == "" {
+			result, err = s.Service.SetPartnerStorageRule(r.Context(), scope, key, request)
 		} else {
-			result, err = s.Service.SetPartnerStorage(r.Context(), scope, key, r.PathValue("target"), request)
+			result, err = s.Service.SetPartnerStorage(r.Context(), scope, key, target, request)
 		}
 	} else {
 		limit := 50

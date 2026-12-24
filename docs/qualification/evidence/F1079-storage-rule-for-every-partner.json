@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1079",
+  "observed_at": "2026-12-24",
+  "base_candidate": "4dabba60",
+  "qualification_claim": false,
+  "scope": "One storage rule for every partner of a tenant that has no limit of its own.",
+  "contract": [
+    "A tenant administrator says once how many bytes and files any one partner may store: in the browser (Partners, Change the rule for every partner), over HTTPS (PUT .../partner-directory/storage-rule) or with partner-storage-limit --every-partner. It holds for each partner on its own, for partners added later and for the administrator's own.",
+    "A partner's own limit replaces the rule number by number, larger or smaller. A number it does not have leaves the rule's in force. A single partner cannot be freed from a rule altogether; it can be given a larger number.",
+    "Migration 205 keeps the rule as limits are kept: only ever added, the newest counts, each with its exact event (PartnerStorageRuleSet) by a tenant administrator, naming the rule it replaces, once per key. Servers read it through the isolated reader, whose proof now covers three functions.",
+    "Every program that stores files enforces it under the same lock as before, from the same small file beside the tally. The rule stands there in a list of its own, which older programs pass over.",
+    "Attention, digests and alerts warn a partner near the rule as they do near a limit. estate-export carries the rule in force (kind partner_storage_rule), and estate-restore applies it once the destination binds the revision it replaces."
+  ],
+  "first_failures": [
+    "GitHub's stock Prometheus check failed for 4dabba60 on both processors, now one step later: all 19 alert rules pass, but the test then asked the database alone for the Attention list and so missed the section that comes from the storage. It now asks as the server does. The part that needs no container was run here: 12 of 12 sections. The check itself has not run again yet.",
+    "The first form of the rule's file test for the estate passed no bindings and crashed the test itself; corrected.",
+    "Of 38 breaks one was not noticed at first: a restored rule that was not in force at once, because a limit restored right after it put both into force. The journey now restores the rule alone. Two breaks did not compile and were repeated in another form."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16 with a scratch database at schema 205; Brave 159 (Chromium) with its sandbox. No inference.",
+    "tests": "TestOneRuleForEveryPartner and the custody unit tests; TestOnePartnerHasAStorageLimit (HTTPS, two servers on one storage, command line, now with the rule), TestEstateCarriesWhatPartnersMayStore, the other estate and storage journeys and the exit journey with the race detector; TestPartnerStorageNativeBrowser with 4 axe checks; 464 web tests; 51 of 51 API contracts with 806 operations; unit tests of six packages with the race detector; vet for this system, the integration tests and Windows; govulncheck finds nothing in code that is called.",
+    "store": "The full integration suite of the store package is clean: 155 tests, none skipped, 462 seconds. It and the journeys ran on the tree that also holds F1080.",
+    "red": "All 38 breaks are noticed.",
+    "logs": {
+      "journeys": {
+        "sha256": "2cf94b3dd14d20753e0f3a9f9f2fb55aa484120d45a060148b422c130e1276da",
+        "bytes": 20053
+      },
+      "store": {
+        "sha256": "84a82803c10799709f1b795ae320f37dba0f99fed9abea9ee604c7125498a569",
+        "bytes": 37173
+      },
+      "reds": {
+        "sha256": "79a09fbfb87fa785b75f360ec4811cb07df610104937079bfc8290d77a8e535c",
+        "bytes": 8146
+      },
+      "browser": {
+        "sha256": "7a76f6638a21b1f9ac300e504abab9109ab556c36ef8a321fc6bc24b2be0de65",
+        "bytes": 374
+      },
+      "units": {
+        "sha256": "07117029ada6d457d15514b64b44a9eefd59632f178a47255e0f373631b16c2d",
+        "bytes": 353
+      }
+    }
+  },
+  "native": "GitHub's hosts ran F1078 for 4dabba60: TestEstateCarriesWhatPartnersMayStore, the exit journey and the store suite pass in the full PostgreSQL integration run; core security passes, and so do the vulnerability scans for Linux and Windows. The scan for macOS got no machine there; it was run on the development Mac instead and finds nothing in code that is called. This record's own change has not run there yet.",
+  "limits": "One rule for all partners, not one per group of partners. No partner can be exempt without a number. One storage on one Mac. Not run on GitHub yet."
+}

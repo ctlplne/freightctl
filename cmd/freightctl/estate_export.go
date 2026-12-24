@@ -135,14 +135,23 @@ func runEstateExport(ctx context.Context, dsn, token, tenant, partner, output st
 	// What each partner may store, if it has a limit in force: the exporting
 	// partner's own too, and that of a partner without a registration. It is
 	// the same directory administrator's to see. A limit that was taken back
-	// has nothing to carry.
+	// has nothing to carry. The rule for all partners without one goes along.
 	for after := ""; ; {
-		limited, next, err := db.PartnerStorageLimits(ctx, scope, after, 100)
+		rule, limited, next, err := db.PartnerStorageLimits(ctx, scope, after, 100)
 		if err != nil {
-			if forbidden("partner_storage_limit", after, err) {
+			if forbidden("partner_storage_limit", after, err) && forbidden("partner_storage_rule", after, err) {
 				break
 			}
 			return err
+		}
+		if after == "" && rule != nil && (rule.MaxBytes != nil || rule.MaxObjects != nil) {
+			ref := custody.PartnerStorageLimitExportReference{Revision: rule.Revision}
+			if err = add("partner_storage_rule", "partner-storage-rules/"+scope.Tenant+"-v"+strconv.FormatInt(ref.Revision, 10)+".json", ref, func(w io.Writer) error {
+				_, err := accounts.PreparePortablePartnerStorageLimit(ctx, scope, ref, w)
+				return err
+			}); err != nil {
+				return err
+			}
 		}
 		for _, p := range limited {
 			if p.Limit == nil || p.Limit.MaxBytes == nil && p.Limit.MaxObjects == nil {

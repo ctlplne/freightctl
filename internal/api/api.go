@@ -359,6 +359,7 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	m.HandleFunc(workspaceRoutes[1], s.partners)
 	m.HandleFunc(workspaceRoutes[7], s.partnerStorage)
 	m.HandleFunc(workspaceRoutes[8], s.partnerStorage)
+	m.HandleFunc(workspaceRoutes[9], s.partnerStorage)
 	m.HandleFunc(signInRoutes[0], s.createBrowserSession)
 	m.HandleFunc(signInRoutes[1], s.currentBrowserSession)
 	m.HandleFunc(signInRoutes[2], s.logoutBrowser)
@@ -909,6 +910,7 @@ var workspaceRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/audit/export/segments",
 	"GET /v1/tenants/{tenant}/partners/{partner}/partner-directory/storage",
 	"PUT /v1/tenants/{tenant}/partners/{partner}/partner-directory/{target}/storage-limit",
+	"PUT /v1/tenants/{tenant}/partners/{partner}/partner-directory/storage-rule",
 }
 
 // eventPage answers GET …/events: the caller's newest events, at most

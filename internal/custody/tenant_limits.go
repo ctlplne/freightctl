@@ -26,7 +26,8 @@ import (
 //
 // A tenant in turn can limit what one of its partners holds. Those limits
 // are in the same file, apart from the tenants', so that a program from
-// before them passes over them.
+// before them passes over them. So is the tenant's one rule for all partners
+// that have no limit of their own.
 const (
 	LimitsName    = ".freightctl-tenant-limits"
 	newLimitsName = ".freightctl-tenant-limits-new"
@@ -35,26 +36,46 @@ const (
 )
 
 // TenantLimit is one tenant's own limit, where 0 leaves the general rule in
-// force, or that of one partner, where 0 means no limit.
+// force, or that of one partner, where 0 leaves the tenant's rule for every
+// partner in force. EveryPartner makes it that rule, where 0 means no limit.
 type TenantLimit struct {
-	Tenant  string `json:"tenant_id"`
-	Partner string `json:"partner_id,omitempty"`
-	Bytes   int64  `json:"max_bytes,omitempty"`
-	Objects int64  `json:"max_objects,omitempty"`
+	Tenant       string `json:"tenant_id"`
+	Partner      string `json:"partner_id,omitempty"`
+	EveryPartner bool   `json:"-"` // the list it stands in says so
+	Bytes        int64  `json:"max_bytes,omitempty"`
+	Objects      int64  `json:"max_objects,omitempty"`
 }
 
-// holder is the name of the line that this limit is for.
+// holder is the name of the line that this limit is for. A rule for every
+// partner has the beginning that all their lines share.
 func (l TenantLimit) holder() string {
-	if l.Partner == "" {
+	if l.Partner == "" && !l.EveryPartner {
 		return l.Tenant
 	}
 	return l.Tenant + "_" + l.Partner
+}
+
+// limitFor is what holds for the line of this name: its own limit, and for a
+// partner, wherever that says nothing, its tenant's rule for every partner.
+func limitFor(own map[string]TenantLimit, name string) TenantLimit {
+	l := own[name]
+	if len(name) == partnerName {
+		rule := own[name[:tenantName+1]]
+		if l.Bytes == 0 {
+			l.Bytes = rule.Bytes
+		}
+		if l.Objects == 0 {
+			l.Objects = rule.Objects
+		}
+	}
+	return l
 }
 
 type limitsFile struct {
 	Format   string        `json:"format"`
 	Tenants  []TenantLimit `json:"tenants"`
 	Partners []TenantLimit `json:"partners,omitempty"`
+	Rules    []TenantLimit `json:"partner_rules,omitempty"`
 }
 
 // limitsSeen remembers the file as this process last read it.
@@ -68,12 +89,15 @@ func encodeLimits(limits []TenantLimit) ([]byte, error) {
 	sort.Slice(limits, func(i, j int) bool { return limits[i].holder() < limits[j].holder() })
 	file := limitsFile{Format: limitsFormat, Tenants: []TenantLimit{}}
 	for i, l := range limits {
-		if len(l.Tenant) != 36 || l.Partner != "" && len(l.Partner) != 36 || l.Bytes < 0 || l.Objects < 0 || i > 0 && limits[i-1].holder() == l.holder() {
+		if len(l.Tenant) != 36 || l.Partner != "" && (len(l.Partner) != 36 || l.EveryPartner) || l.Bytes < 0 || l.Objects < 0 || i > 0 && limits[i-1].holder() == l.holder() {
 			return nil, errors.New("storage limits need one line per tenant or partner without negative numbers")
 		}
-		if l.Partner == "" {
+		switch {
+		case l.EveryPartner:
+			file.Rules = append(file.Rules, l)
+		case l.Partner == "":
 			file.Tenants = append(file.Tenants, l)
-		} else {
+		default:
 			file.Partners = append(file.Partners, l)
 		}
 	}
@@ -90,12 +114,15 @@ func decodeLimits(data []byte) map[string]TenantLimit {
 	if json.Unmarshal(data, &f) != nil || f.Format != limitsFormat {
 		return nil
 	}
-	own := make(map[string]TenantLimit, len(f.Tenants)+len(f.Partners))
-	for i, l := range append(f.Tenants, f.Partners...) {
-		if l.Bytes < 0 || l.Objects < 0 || (l.Partner == "") != (i < len(f.Tenants)) {
-			return nil
+	own := make(map[string]TenantLimit, len(f.Tenants)+len(f.Partners)+len(f.Rules))
+	for i, list := range [][]TenantLimit{f.Tenants, f.Partners, f.Rules} {
+		for _, l := range list {
+			if l.Bytes < 0 || l.Objects < 0 || (l.Partner != "") != (i == 1) {
+				return nil
+			}
+			l.EveryPartner = i == 2
+			own[l.holder()] = l
 		}
-		own[l.holder()] = l
 	}
 	return own
 }

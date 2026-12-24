@@ -427,6 +427,7 @@ func TestEstatePartnerStorageLimitFollowsThePartners(t *testing.T) {
 	registered, registeredBody := member("partners/"+partner+".json", "partner")
 	limit, limitBody := member("partner-storage-limits/"+partner+"-v2.json", "partner_storage_limit")
 	misfiled, _ := member("partners/"+partner+".json", "partner_storage_limit")
+	rule, ruleBody := member("partner-storage-rules/"+partner+"-v2.json", "partner_storage_rule")
 	write := func(members []EstateMember, extra [][]byte) error {
 		x := m
 		x.Members = members
@@ -434,7 +435,7 @@ func TestEstatePartnerStorageLimitFollowsThePartners(t *testing.T) {
 		return err
 	}
 	// The fixture's members are an account and a workflow.
-	if err := write([]EstateMember{registered, limit, m.Members[0], m.Members[1]}, [][]byte{registeredBody, limitBody, bodies[0], bodies[1]}); err != nil {
+	if err := write([]EstateMember{registered, rule, limit, m.Members[0], m.Members[1]}, [][]byte{registeredBody, ruleBody, limitBody, bodies[0], bodies[1]}); err != nil {
 		t.Fatal("a limit between the partners and the accounts", err)
 	}
 	for name, c := range map[string]struct {
@@ -444,6 +445,7 @@ func TestEstatePartnerStorageLimitFollowsThePartners(t *testing.T) {
 		"before its partner": {[]EstateMember{limit, registered}, [][]byte{limitBody, registeredBody}},
 		"after a workflow":   {[]EstateMember{m.Members[1], limit}, [][]byte{bodies[1], limitBody}},
 		"among the partners": {[]EstateMember{misfiled}, [][]byte{limitBody}},
+		"of a rule":          {[]EstateMember{m.Members[1], rule}, [][]byte{bodies[1], ruleBody}},
 	} {
 		if err := write(c.members, c.bodies); !errors.Is(err, ErrEstate) {
 			t.Errorf("a limit %s was written: %v", name, err)

@@ -30,7 +30,7 @@ import (
 // the tenant and its partners store, limits one partner, and that partner is
 // refused by name at its limit from the next file on, while the tenant's
 // other partner goes on. A second server on the same storage enforces it
-// too. The command line shows and changes the same limit. A partner can do
+// too. One rule then holds for every partner without a limit of its own. The command line shows and changes the same limit. A partner can do
 // neither.
 func TestOnePartnerHasAStorageLimit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -226,6 +226,44 @@ func TestOnePartnerHasAStorageLimit(t *testing.T) {
 	end()
 	if r := send(c.Partner, partnerFile, "2"); r.Completed != 2 {
 		t.Fatalf("a limit that was taken back: %+v", r)
+	}
+
+	// One rule for everybody: Payroll, whose own limit was taken back, holds
+	// 500,000 bytes and gets no more; a limit of its own lets it go on.
+	const rule = "/storage-rule"
+	refused(call(partnerToken, c.Partner, "PUT", rule, "k", `{"expected_revision":0,"max_bytes":900000}`, 403), "permission_denied")
+	refused(call(managerToken, manager.Partner, "PUT", rule, "", `{"expected_revision":0,"max_bytes":5}`, 400), "invalid_storage_limit")
+	if page, _ = read(call(managerToken, manager.Partner, "GET", "/storage", "", "", 200)); page.Rule != nil {
+		t.Fatalf("a rule nobody made: %+v", page.Rule)
+	}
+	if err = json.Unmarshal(call(managerToken, manager.Partner, "PUT", rule, "rule", `{"expected_revision":0,"max_bytes":600000}`, 200), &limit); err != nil || limit.Revision != 1 || limit.SetBy != identity.Actor {
+		t.Fatalf("%+v %v", limit, err)
+	}
+	refused(call(managerToken, manager.Partner, "PUT", rule, "late", `{"expected_revision":0,"max_bytes":900000}`, 409), "revision_conflict")
+	if r := send(c.Partner, partnerFile, "3"); r.Completed != 1 || r.Refusals["partner_storage_quota_reached"] != 2 {
+		t.Fatalf("a partner at the rule for everybody: %+v", r)
+	}
+	if r := send(manager.Partner, managerFile, "3"); r.Completed != 2 || r.Refusals["partner_storage_quota_reached"] != 1 {
+		t.Fatalf("the rule holds for the administrator's own partner too: %+v", r)
+	}
+	if page, payroll = read(call(managerToken, manager.Partner, "GET", "/storage", "", "", 200)); page.Rule == nil || *page.Rule.MaxBytes != 600000 || payroll.Limit.MaxBytes != nil {
+		t.Fatalf("%+v %+v", page.Rule, payroll.Limit)
+	}
+	call(managerToken, manager.Partner, "PUT", target, "exception", `{"expected_revision":2,"max_bytes":700000}`, 200)
+	if r := send(c.Partner, partnerFile, "2"); r.Completed != 1 || r.Refusals["partner_storage_quota_reached"] != 1 {
+		t.Fatalf("a limit of its own replaces the rule: %+v", r)
+	}
+	if shown, err = command("partner-storage-limit", "--every-partner", "--max-objects", "900", "--expected-revision", "1", "--idempotency-key", "rule-2"); err != nil {
+		t.Fatal(err)
+	}
+	limit = store.PartnerStorageLimit{}
+	if err = json.Unmarshal(shown, &limit); err != nil || limit.Revision != 2 || limit.MaxBytes != nil || *limit.MaxObjects != 900 {
+		t.Fatalf("%s %v", shown, err)
+	}
+	for _, unclear := range [][]string{{"--every-partner", "--target-partner", c.Partner}, {}} {
+		if _, err = command("partner-storage-limit", append(unclear, "--max-bytes", "5", "--expected-revision", "2", "--idempotency-key", "unclear")...); !errors.Is(err, store.ErrPartnerStorageInput) {
+			t.Fatal(unclear, err)
+		}
 	}
 	if _, err = command("partner-storage-limit", "--target-partner", c.Partner, "--max-bytes", "0", "--expected-revision", "2", "--idempotency-key", "zero"); !errors.Is(err, store.ErrPartnerStorageInput) {
 		t.Fatal(err)

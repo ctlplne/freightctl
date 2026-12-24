@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { operationKey } from "./crypto";
-import { asPartnerStorageLimit, asPartnerStoragePage, limitCommand, limitWords, sizeInput, tenantWords, units, useWords, type PartnerStorage as Row, type PartnerStoragePage } from "./partner-storage-types";
+import { asPartnerStorageLimit, asPartnerStoragePage, limitCommand, limitWords, partnerLimitWords, ruleWords, sizeInput, tenantWords, units, useWords, type PartnerStorageLimit, type PartnerStoragePage } from "./partner-storage-types";
 import { sharedRefusalMessages } from "./shared-refusals";
 import { ApiError } from "./types";
 
-// How much each partner stores, and a limit for a single one. The server
-// refuses new files of a partner at its limit; what it has stays.
+// What is being limited: one partner, or without an ID every partner that has
+// no limit of its own.
+interface Subject {
+  id: string;
+  name: string;
+  limit?: PartnerStorageLimit | undefined;
+}
+
+// How much each partner stores, a limit for a single one, and a rule for all
+// the others. The server refuses new files of a partner at its limit; what it
+// has stays.
 export function PartnerStorage({ api, refresh }: { api: Api; refresh: number }) {
   const [page, setPage] = useState<PartnerStoragePage | null>(null),
     [after, setAfter] = useState(""),
     [reload, setReload] = useState(0),
-    [editing, setEditing] = useState<Row | null>(null),
+    [editing, setEditing] = useState<Subject | null>(null),
     [amount, setAmount] = useState(""),
     [unit, setUnit] = useState("GiB"),
     [objects, setObjects] = useState(""),
@@ -33,8 +42,7 @@ export function PartnerStorage({ api, refresh }: { api: Api; refresh: number }) 
   useEffect(() => {
     if (editing) field.current?.focus();
   }, [editing]);
-  const name = (p: Row) => p.label || p.partner_id;
-  function edit(p: Row) {
+  function edit(p: Subject) {
     const size = sizeInput(p.limit?.max_bytes);
     setAmount(size.amount);
     setUnit(size.unit);
@@ -52,17 +60,17 @@ export function PartnerStorage({ api, refresh }: { api: Api; refresh: number }) 
       return;
     }
     const body = JSON.stringify(command),
-      meaning = `${editing.partner_id} ${body}`;
+      meaning = `${editing.id} ${body}`;
     if (sent.current.meaning !== meaning) sent.current = { meaning, key: "browser-storage-" + operationKey() };
     setBusy(true);
     setFailure("");
     try {
       const limit = await api.request(
-        `${base}/${editing.partner_id}/storage-limit`,
+        editing.id ? `${base}/${editing.id}/storage-limit` : `${base}/storage-rule`,
         { method: "PUT", headers: { "Content-Type": "application/json", "Idempotency-Key": sent.current.key }, body },
         asPartnerStorageLimit,
       );
-      setNotice(`${name(editing)}: ${limitWords(limit)}. This holds from the next file on; files already stored are kept.`);
+      setNotice(`${editing.name}: ${editing.id ? limitWords(limit) : ruleWords(limit)}. This holds from the next file on; files already stored are kept.`);
       setEditing(null);
       setReload((n) => n + 1);
     } catch (err) {
@@ -84,10 +92,18 @@ export function PartnerStorage({ api, refresh }: { api: Api; refresh: number }) 
     <section aria-labelledby="partner-storage-title">
       <h2 id="partner-storage-title">Storage per partner</h2>
       <p className="help">
-        Your partners share the storage your organization may use. Give one of them a limit so that it cannot take the room of the others. Unfinished uploads and
-        encrypted copies count too.
+        Your partners share the storage your organization may use. Give one of them a limit so that it cannot take the room of the others, or one rule to
+        every partner without a limit of its own. Unfinished uploads and encrypted copies count too.
       </p>
       {page && <p>{tenantWords(page)}</p>}
+      {page && (
+        <p>
+          Every partner without a limit of its own: {ruleWords(page.every_partner)}.{" "}
+          <button type="button" className="secondary" disabled={busy} onClick={() => edit({ id: "", name: "Every partner without a limit of its own", limit: page.every_partner })}>
+            Change the rule for every partner
+          </button>
+        </p>
+      )}
       {notice && <p role="status">{notice}</p>}
       {failure && <p role="alert">{failure}</p>}
       {page && (
@@ -106,9 +122,9 @@ export function PartnerStorage({ api, refresh }: { api: Api; refresh: number }) 
                 <tr key={p.partner_id}>
                   <td>{p.label || <code>{p.partner_id}</code>}</td>
                   <td>{useWords(p.use)}</td>
-                  <td>{limitWords(p.limit)}</td>
+                  <td>{partnerLimitWords(p.limit, page.every_partner)}</td>
                   <td>
-                    <button type="button" className="secondary" disabled={busy} aria-label={`Change limit of ${name(p)}`} onClick={() => edit(p)}>
+                    <button type="button" className="secondary" disabled={busy} aria-label={`Change limit of ${p.label || p.partner_id}`} onClick={() => edit({ id: p.partner_id, name: p.label || p.partner_id, limit: p.limit })}>
                       Change limit
                     </button>
                   </td>
@@ -129,9 +145,13 @@ export function PartnerStorage({ api, refresh }: { api: Api; refresh: number }) 
         </div>
       )}
       {editing && (
-        <form onSubmit={(e) => void save(e)} aria-label={`Storage limit of ${name(editing)}`}>
-          <h3>Storage limit of {name(editing)}</h3>
-          <p className="help">Leave a field empty for no such limit.</p>
+        <form onSubmit={(e) => void save(e)} aria-label={editing.id ? `Storage limit of ${editing.name}` : "Storage rule for every partner"}>
+          <h3>{editing.id ? `Storage limit of ${editing.name}` : "Storage rule for every partner"}</h3>
+          <p className="help">
+            {editing.id
+              ? "Leave a field empty for no such limit of its own. The rule for every partner then decides, if there is one."
+              : "This holds for each partner without a limit of its own, also for your own and for partners you add later. Leave a field empty for no such limit."}
+          </p>
           <label htmlFor="partner-storage-size">Most it may store</label>
           <input id="partner-storage-size" ref={field} inputMode="decimal" value={amount} disabled={busy} onChange={(e) => setAmount(e.target.value)} />
           <label htmlFor="partner-storage-unit">Unit</label>

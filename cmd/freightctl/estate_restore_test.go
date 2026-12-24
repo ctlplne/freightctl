@@ -369,6 +369,33 @@ func TestEstatePartnerStorageLimitBindsOnlyTheExpectedRevision(t *testing.T) {
 			t.Errorf("a binding with %s was accepted", name)
 		}
 	}
+	// The rule for every partner names no partner and is filed as a rule: a
+	// limit cannot pass for it, nor it for a limit.
+	rule, ruleMember := doc, member
+	rule.Profile, rule.Source.Partner = custody.PortablePartnerStorageRuleProfile, ""
+	ruleMember.Name, ruleMember.Kind, ruleMember.Source = "partner-storage-rules/"+tenant+"-v2.json", "partner_storage_rule", encode(rule.Source)
+	bound := &estateBindings{Members: map[string]map[string]json.RawMessage{ruleMember.Name: {"expected_revision": json.RawMessage(`3`)}}}
+	if got, err := decodeEstateMember(manifest, ruleMember, encode(rule), bound); err != nil || got.limit.Source.Partner != "" || !got.bound || got.limitCmd.ExpectedRevision != 3 {
+		t.Fatalf("decoded %+v %v", got, err)
+	}
+	named, disguised, stray := rule, doc, ruleMember
+	named.Source.Partner = limited
+	disguised.Source.Partner = ""
+	stray.Name = "partner-storage-rules/" + partner + "-v2.json"
+	asRule := func(d custody.PortablePartnerStorageLimit) portability.EstateMember {
+		m := ruleMember
+		m.Source = encode(d.Source)
+		return m
+	}
+	for name, c := range map[string]struct {
+		m    portability.EstateMember
+		body []byte
+	}{"a rule for one partner": {asRule(named), encode(named)}, "a limit filed as a rule": {asRule(doc), encode(doc)}, "a limit without a partner": {asRule(disguised), encode(disguised)},
+		"a rule filed under another ID": {stray, encode(rule)}} {
+		if _, err := decodeEstateMember(manifest, c.m, c.body, &estateBindings{}); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
 	nothing, zero, elsewhere := doc, doc, doc
 	nothing.Registration = store.PartnerStorageCommand{}
 	zero.Registration = store.PartnerStorageCommand{MaxBytes: &none}

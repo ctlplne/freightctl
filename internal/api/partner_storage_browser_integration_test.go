@@ -101,23 +101,28 @@ func TestPartnerStorageNativeBrowser(t *testing.T) {
 		Conflict bool   `json:"conflict"`
 		Warned   bool   `json:"warned"`
 		Removed  bool   `json:"removed"`
+		Ruled    bool   `json:"ruled"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Lost || !observed.Conflict || !observed.Warned || !observed.Removed ||
-		observed.Axe != 3 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Lost || !observed.Conflict || !observed.Warned || !observed.Removed || !observed.Ruled ||
+		observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native partner storage proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	// Four decisions and no fifth from the answer that was lost.
-	entries, _, err := service.DB.PartnerStorageLimits(ctx, scope, "", 100)
+	// Five decisions about Payroll and no sixth from the answer that was lost,
+	// and one about every partner.
+	rule, entries, _, err := service.DB.PartnerStorageLimits(ctx, scope, "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if rule == nil || rule.Revision != 1 || rule.MaxBytes == nil || *rule.MaxBytes != 210000 || rule.MaxObjects == nil || *rule.MaxObjects != 9 || rule.SetBy != identity.Actor {
+		t.Fatalf("%+v", rule)
+	}
 	for _, e := range entries {
-		if e.ID == c.Partner && (e.Limit == nil || e.Limit.Revision != 4 || e.Limit.MaxBytes != nil || e.Limit.MaxObjects != nil || e.Limit.SetBy != identity.Actor) {
+		if e.ID == c.Partner && (e.Limit == nil || e.Limit.Revision != 5 || e.Limit.MaxBytes == nil || *e.Limit.MaxBytes != 1<<20 || e.Limit.MaxObjects != nil || e.Limit.SetBy != identity.Actor) {
 			t.Fatalf("%+v", e.Limit)
 		}
 	}
-	t.Logf("sandboxed %s, Node %s: listed, limited over a lost answer, told of a conflict, warned in Attention, removed; %d axe checks", observed.Browser, observed.Node, observed.Axe)
+	t.Logf("sandboxed %s, Node %s: listed, limited over a lost answer, told of a conflict, warned in Attention, removed, one rule for every partner; %d axe checks", observed.Browser, observed.Node, observed.Axe)
 }

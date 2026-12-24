@@ -73,7 +73,7 @@ type estateRestoreOutcome struct {
 	// The destination's retention policy revision a restore saved.
 	RetentionRevision int64 `json:"retention_revision,omitempty"`
 	// The revision of the storage limit a restore gave the partner that
-	// partner_id names.
+	// partner_id names, or without one of the rule for every partner.
 	LimitRevision  int64    `json:"limit_revision,omitempty"`
 	MembersLeftOut []string `json:"members_left_out,omitempty"`
 	Detail         string   `json:"detail,omitempty"`
@@ -445,12 +445,19 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 				return nil, fmt.Errorf("%s: %w", m.Name, err)
 			}
 		}
-	case "partner_storage_limit":
+	case "partner_storage_limit", "partner_storage_rule":
 		// What a partner may store. It replaces the limit of the partner
-		// that takes its place, so it takes that one's current revision.
+		// that takes its place, so it takes that one's current revision. The
+		// rule for every partner without a limit names none, and replaces the
+		// destination's rule.
 		out.limit = &custody.PortablePartnerStorageLimit{}
-		if err := decodeStrict(body, out.limit); err != nil || out.limit.Profile != custody.PortablePartnerStorageLimitProfile || !store.ValidID(out.limit.Source.Partner) ||
-			m.Name != "partner-storage-limits/"+out.limit.Source.Partner+"-v"+strconv.FormatInt(out.limit.Source.Revision, 10)+".json" ||
+		err := decodeStrict(body, out.limit)
+		want, name := custody.PortablePartnerStorageLimitProfile, "partner-storage-limits/"+out.limit.Source.Partner
+		if m.Kind == "partner_storage_rule" {
+			want, name = custody.PortablePartnerStorageRuleProfile, "partner-storage-rules/"+manifest.SourceTenant
+		}
+		if err != nil || out.limit.Profile != want || (out.limit.Source.Partner == "") != (m.Kind == "partner_storage_rule") ||
+			m.Name != name+"-v"+strconv.FormatInt(out.limit.Source.Revision, 10)+".json" ||
 			!store.ValidPartnerStorageCommand(out.limit.Registration) || out.limit.Registration.MaxBytes == nil && out.limit.Registration.MaxObjects == nil {
 			return nil, portability.ErrEstate
 		}
@@ -461,7 +468,7 @@ func decodeEstateMember(manifest portability.EstateManifest, m portability.Estat
 				return nil, fmt.Errorf("%s: %w", m.Name, err)
 			}
 			if out.limitCmd.ExpectedRevision < 0 {
-				return nil, fmt.Errorf("%s: expected_revision must be the partner's current limit revision, 0 for none: %w", m.Name, workflow.ErrInput)
+				return nil, fmt.Errorf("%s: expected_revision must be the revision of the limit or rule it replaces, 0 for none: %w", m.Name, workflow.ErrInput)
 			}
 		}
 	case "exchange_endpoint":
@@ -562,7 +569,8 @@ func estateRestoreKey(archive, name string) string {
 // the ordinary commands, in dependency order: partner-create for each bound
 // partner registration (a tenant directory administrator's command, with
 // no permission the source registration lacked), partner-storage-limit for
-// each bound limit (on the partner that takes the source partner's place),
+// each bound limit (on the partner that takes the source partner's place) and
+// for the bound rule for every partner,
 // account-create for each
 // bound account, account-group-save for each bound group (with the members
 // whose accounts this run restored), exchange-endpoint-command for each
@@ -798,6 +806,18 @@ func runEstateRestore(args []string, stdout io.Writer) error {
 			if result.Policy != nil {
 				outcome.RetentionRevision = result.Policy.Revision
 			}
+		case member.limit != nil && member.limit.Source.Partner == "":
+			if !member.bound {
+				outcome.Outcome, outcome.Detail = "unbound", "bind "+strings.Join(member.limit.RequiredBindings, ", ")+" to limit what every partner without a limit of its own may store; without it the destination keeps its own rule"
+				break
+			}
+			result, err := c.SetPartnerStorageRule(ctx, scope, key, member.limitCmd)
+			if err != nil {
+				refuse(err)
+				break
+			}
+			made(result.Replayed)
+			outcome.LimitRevision = result.Revision
 		case member.limit != nil:
 			limited := member.limit.Source.Partner
 			if limited != manifest.SourcePartner && !names["partners/"+limited+".json"] {

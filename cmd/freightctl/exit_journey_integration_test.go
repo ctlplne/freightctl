@@ -586,7 +586,7 @@ func TestExitJourneyMovesAWorkspaceToACleanInstallation(t *testing.T) {
 		policy.ExpireAfterSeconds == nil || *policy.ExpireAfterSeconds != retentionExpiry {
 		t.Fatalf("the destination's retention policy %+v %v", policy, err)
 	}
-	if entries, _, err := destination.db.PartnerStorageLimits(ctx, destination.scope, "", 100); err != nil || !slices.ContainsFunc(entries, func(e store.PartnerStorageEntry) bool {
+	if _, entries, _, err := destination.db.PartnerStorageLimits(ctx, destination.scope, "", 100); err != nil || !slices.ContainsFunc(entries, func(e store.PartnerStorageEntry) bool {
 		return e.ID == newPartner && e.Limit != nil && e.Limit.MaxBytes != nil && *e.Limit.MaxBytes == payrollMost
 	}) {
 		t.Fatalf("the restored partner's storage limit %+v %v", entries, err)

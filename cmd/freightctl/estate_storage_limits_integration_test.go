@@ -31,7 +31,8 @@ import (
 // at once for whoever stores files there. A limit without a binding, one
 // whose partner was not restored yet, one for a partner that the archive
 // does not carry, and one that would replace a limit nobody reviewed leave
-// the destination as it was. Running it again replays it.
+// the destination as it was. Running it again replays it. The rule for every
+// partner without a limit moves the same way.
 func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -91,7 +92,7 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	}
 	limits := func(scope store.Scope) map[string]*store.PartnerStorageLimit {
 		t.Helper()
-		entries, _, err := db.PartnerStorageLimits(ctx, scope, "", 100)
+		_, entries, _, err := db.PartnerStorageLimits(ctx, scope, "", 100)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,6 +136,23 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	setLimit(source, "freed-2", freed, store.PartnerStorageCommand{ExpectedRevision: 1})
 	setLimit(source, "maintained-1", maintained, store.PartnerStorageCommand{MaxBytes: number(4000)})
 	setLimit(source, "own-1", source.Partner, store.PartnerStorageCommand{MaxBytes: number(2000)})
+	setRule := func(scope store.Scope, key string, c store.PartnerStorageCommand) {
+		t.Helper()
+		if _, err := db.SetPartnerStorageRule(ctx, scope, key, c); err != nil {
+			t.Fatal(key, err)
+		}
+	}
+	rule := func(scope store.Scope) *store.PartnerStorageLimit {
+		t.Helper()
+		rule, _, _, err := db.PartnerStorageLimits(ctx, scope, "", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rule
+	}
+	setRule(source, "rule-1", store.PartnerStorageCommand{MaxBytes: number(9999)})
+	setRule(source, "rule-2", store.PartnerStorageCommand{ExpectedRevision: 1, MaxBytes: number(5000), MaxObjects: number(2)})
+	ruleMember := "partner-storage-rules/" + source.Tenant + "-v2.json"
 	member := func(id string, revision string) string {
 		return "partner-storage-limits/" + id + "-v" + revision + ".json"
 	}
@@ -157,7 +175,8 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 		Policy: &store.AccountPolicy{Label: "clerk", Root: "/", Permissions: slices.Clone(store.DefaultPermissions)}}); err != nil {
 		t.Fatal(err)
 	}
-	if clerk := export(clerkToken, filepath.Join(dir, "clerk.tar")); clerk.Kinds["partner_storage_limit"] != 0 ||
+	if clerk := export(clerkToken, filepath.Join(dir, "clerk.tar")); clerk.Kinds["partner_storage_limit"] != 0 || clerk.Kinds["partner_storage_rule"] != 0 ||
+		!slices.Contains(clerk.Skipped, portability.EstateSkip{Kind: "partner_storage_rule", Reason: "forbidden"}) ||
 		!slices.Contains(clerk.Skipped, portability.EstateSkip{Kind: "partner_storage_limit", Reason: "forbidden"}) {
 		t.Fatalf("the estate of an account that is no tenant administrator: %+v", clerk)
 	}
@@ -169,7 +188,8 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 		partner  string
 		revision int64
 		want     error
-	}{{clerk, payroll, 2, store.ErrForbidden}, {source, payroll, 1, store.ErrRevision}, {source, secure.NewID(), 1, store.ErrNotFound}, {source, payroll, 0, store.ErrPartnerStorageInput}} {
+	}{{clerk, payroll, 2, store.ErrForbidden}, {source, payroll, 1, store.ErrRevision}, {source, secure.NewID(), 1, store.ErrNotFound}, {source, payroll, 0, store.ErrPartnerStorageInput},
+		{clerk, "", 2, store.ErrForbidden}, {source, "", 1, store.ErrRevision}} {
 		var out bytes.Buffer
 		if _, err := service.PreparePortablePartnerStorageLimit(ctx, c.scope, custody.PartnerStorageLimitExportReference{Partner: c.partner, Revision: c.revision}, &out); !errors.Is(err, c.want) || out.Len() != 0 {
 			t.Fatalf("revision %d of a limit: %v, want %v; %d bytes", c.revision, err, c.want, out.Len())
@@ -177,14 +197,14 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	}
 	archive := filepath.Join(dir, "estate.tar")
 	exported := export(sourceToken, archive)
-	if exported.Kinds["partner_storage_limit"] != 4 {
+	if exported.Kinds["partner_storage_limit"] != 4 || exported.Kinds["partner_storage_rule"] != 1 {
 		t.Fatalf("the estate holds %v", exported.Kinds)
 	}
 	listing, err := exec.Command("tar", "-tf", archive).Output()
 	if err != nil {
 		t.Fatal("stock tar", err)
 	}
-	for _, name := range []string{payrollLimit, claimsLimit, maintainedLimit, ownLimit} {
+	for _, name := range []string{payrollLimit, claimsLimit, maintainedLimit, ownLimit, ruleMember} {
 		if !slices.Contains(strings.Fields(string(listing)), name) {
 			t.Fatalf("no %s among\n%s", name, listing)
 		}
@@ -234,7 +254,8 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	// destination is limited.
 	got, err := restore(destinationToken, nil)
 	if err != nil || got[payrollLimit].Outcome != "unbound" || !strings.Contains(got[payrollLimit].Detail, "bind expected_revision") ||
-		got[ownLimit].Outcome != "unbound" || len(limits(destination)) != 0 {
+		got[ownLimit].Outcome != "unbound" || len(limits(destination)) != 0 ||
+		got[ruleMember].Outcome != "unbound" || !strings.Contains(got[ruleMember].Detail, "every partner") || rule(destination) != nil {
 		t.Fatalf("a restore without bindings: %v %+v", err, got)
 	}
 	// Bound, but the partner it is for was not restored; and one for a
@@ -251,6 +272,12 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	if !errors.Is(err, errEstateRestore) || got[ownLimit].Outcome != "refused" || *limits(destination)[destination.Partner].MaxBytes != 77 {
 		t.Fatalf("a limit that nobody reviewed was replaced: %v %+v", err, got)
 	}
+	// Nor does a rule replace one that nobody reviewed.
+	setRule(destination, "destination-rule", store.PartnerStorageCommand{MaxObjects: number(50)})
+	got, err = restore(destinationToken, map[string]map[string]json.RawMessage{ruleMember: revision(0)})
+	if now := rule(destination); !errors.Is(err, errEstateRestore) || got[ruleMember].Outcome != "refused" || now.Revision != 1 || now.MaxBytes != nil {
+		t.Fatalf("a rule that nobody reviewed was replaced: %v %+v", err, got)
+	}
 	// An account manager who is no tenant administrator cannot set any.
 	managerToken, managerHash := newToken("manager")
 	if _, err = db.ChangeAccount(ctx, destination, "estate-limits-manager", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: managerHash,
@@ -262,6 +289,19 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 		t.Fatalf("an account manager set a limit: %v %+v", err, got)
 	}
 
+	// The rule alone, bound to the one it replaces.
+	got, err = restore(destinationToken, map[string]map[string]json.RawMessage{ruleMember: revision(1)})
+	if err != nil || got[ruleMember].Outcome != "restored" || got[ruleMember].PartnerID != "" || got[ruleMember].LimitRevision != 2 {
+		t.Fatalf("the restored rule: %v %+v", err, got)
+	}
+	// The rule holds at once, for the files of a partner whose own limit
+	// speaks only of bytes: two, and no third.
+	for i, want := range []error{nil, nil, custody.ErrPartnerCapacity} {
+		data := []byte{byte(i)}
+		if _, _, err := service.Accept(ctx, destination, "under-the-rule-"+string(rune('a'+i)), 1, secure.Digest(data), bytes.NewReader(data)); !errors.Is(err, want) || want == nil && err != nil {
+			t.Fatal("file", i+1, "under the restored rule", err)
+		}
+	}
 	// Payroll and its limit move together, and the exporting partner's limit
 	// replaces the reviewed one of the partner that runs the restore.
 	newPayroll := secure.NewID()
@@ -269,11 +309,12 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	reviewed := map[string]map[string]json.RawMessage{
 		"partners/" + payroll + ".json": {"partner_id": value(newPayroll), "admin_id": value(secure.NewID()), "--new-token-file": value(newPayrollToken),
 			"permissions": value([]string{"accounts_manage", "admin", "list", "read", "write"}), "expected_authority_revision": value(page.Authority), "expected_tenant_revision": value(page.TenantRevision)},
-		payrollLimit: revision(0), ownLimit: revision(1),
+		payrollLimit: revision(0), ownLimit: revision(1), ruleMember: revision(1),
 	}
 	got, err = restore(destinationToken, reviewed)
 	if err != nil || got[payrollLimit].Outcome != "restored" || got[payrollLimit].PartnerID != newPayroll || got[payrollLimit].LimitRevision != 1 ||
-		got[ownLimit].Outcome != "restored" || got[ownLimit].PartnerID != destination.Partner || got[ownLimit].LimitRevision != 2 {
+		got[ownLimit].Outcome != "restored" || got[ownLimit].PartnerID != destination.Partner || got[ownLimit].LimitRevision != 2 ||
+		got[ruleMember].Outcome != "replayed" {
 		t.Fatalf("estate-restore: %v %+v", err, got)
 	}
 	exact := func() {
@@ -283,6 +324,9 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 		if len(now) != 2 || moved == nil || moved.Revision != 1 || *moved.MaxBytes != 1000 || *moved.MaxObjects != 7 ||
 			own.Revision != 2 || *own.MaxBytes != 2000 || own.MaxObjects != nil {
 			t.Fatalf("the destination's limits %+v %+v of %d", moved, own, len(now))
+		}
+		if all := rule(destination); all == nil || all.Revision != 2 || *all.MaxBytes != 5000 || *all.MaxObjects != 2 {
+			t.Fatalf("the destination's rule %+v", all)
 		}
 	}
 	exact()
@@ -300,7 +344,7 @@ func TestEstateCarriesWhatPartnersMayStore(t *testing.T) {
 	}
 	// Again: the same decisions, not new ones.
 	got, err = restore(destinationToken, reviewed)
-	if err != nil || got[payrollLimit].Outcome != "replayed" || got[ownLimit].Outcome != "replayed" || got[payrollLimit].PartnerID != newPayroll {
+	if err != nil || got[payrollLimit].Outcome != "replayed" || got[ownLimit].Outcome != "replayed" || got[ruleMember].Outcome != "replayed" || got[payrollLimit].PartnerID != newPayroll {
 		t.Fatalf("estate-restore again: %v %+v", err, got)
 	}
 	exact()

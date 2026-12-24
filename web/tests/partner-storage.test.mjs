@@ -17,6 +17,9 @@ test("storage per partner is decoded exactly (cmd/freightctl TestOnePartnerHasAS
   assert.deepEqual(m.asPartnerStoragePage(structuredClone(page)), page);
   assert.equal(m.asPartnerStoragePage({ tenant: {}, partners: [{ partner_id: id(1), label: "", use: {} }] }).partners.length, 1);
   assert.equal(m.asPartnerStorageLimit({ ...limit, replayed: true }).replayed, true);
+  const ruled = { ...page, every_partner: { ...limit, max_objects: 40 } };
+  assert.deepEqual(m.asPartnerStoragePage(structuredClone(ruled)), ruled);
+  assert.throws(() => m.asPartnerStoragePage({ ...page, every_partner: { ...limit, revision: 0 } }), /invalid_server_response/);
   const [first, second] = page.partners;
   for (const wrong of [
     { ...page, tenant: { stored_bytes: 5 } }, { ...page, tenant: { stored_bytes: -1, stored_objects: 1 } }, { ...page, tenant_max_bytes: 0 },
@@ -37,6 +40,18 @@ test("use and limits are put in plain words", () => {
   assert.equal(m.tenantWords({ tenant: { stored_bytes: 100, stored_objects: 2 }, partners: [], tenant_max_objects: 10 }),
     "Your organization stores 100 bytes in 2 files. At most 10 files, as the server’s operator decided.");
   assert.equal(m.tenantWords({ tenant: {}, partners: [] }), "The server has not counted yet what your organization stores. The server sets it no limit of its own.");
+});
+
+test("a partner's own number replaces the rule's, and the row says which is which", () => {
+  const rule = { ...limit, max_bytes: 1024, max_objects: 9 };
+  assert.equal(m.partnerLimitWords(undefined, undefined), "No limit of its own");
+  assert.equal(m.partnerLimitWords(limit, undefined), "At most 5.0 GiB (5,368,709,120 bytes)");
+  assert.equal(m.partnerLimitWords(undefined, rule), "At most 1.0 KiB (1,024 bytes) and 9 files, by the rule for every partner");
+  assert.equal(m.partnerLimitWords({ ...limit, max_bytes: undefined }, rule), "At most 1.0 KiB (1,024 bytes) and 9 files, by the rule for every partner");
+  assert.equal(m.partnerLimitWords(limit, rule), "At most 5.0 GiB (5,368,709,120 bytes), and by the rule for every partner at most 9 files");
+  assert.equal(m.partnerLimitWords({ ...limit, max_objects: 1 }, rule), "At most 5.0 GiB (5,368,709,120 bytes) and 1 file");
+  assert.equal(m.ruleWords(undefined), "No limit");
+  assert.equal(m.ruleWords(rule), "At most 1.0 KiB (1,024 bytes) and 9 files");
 });
 
 test("a limit is typed in the unit that keeps it exact, and an empty field takes it away", () => {

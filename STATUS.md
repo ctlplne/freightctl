@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1079](docs/qualification/evidence/F1079-storage-rule-for-every-partner.json)
+lets a tenant administrator limit all partners at once with one rule, which a
+partner's own limit replaces (migration 205). GitHub's hosts confirmed F1078
+below.
+
 [F1078](docs/qualification/evidence/F1078-estate-storage-limits.json)
 moves what each partner may store with the estate to another installation.
 GitHub's hosts confirmed F1077 below, except that a check there still expected

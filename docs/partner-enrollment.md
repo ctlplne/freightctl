@@ -53,7 +53,7 @@ The directory currently shows initial enrollment metadata. An earlier partner wi
 Use the controlling account’s authenticated scope:
 
 - `GET /v1/tenants/{tenant}/partners/{control}/partner-directory?limit=50&after=UUID` returns at most 100 entries and the current `authority_revision` and `tenant_administration_revision`.
-- `GET …/partner-directory/storage` and `PUT …/partner-directory/{target}/storage-limit` show and limit what each partner stores ([a limit for a single partner](storage-full.md#a-limit-for-a-single-partner)).
+- `GET …/partner-directory/storage` and `PUT …/partner-directory/{target}/storage-limit` show and limit what each partner stores, and `PUT …/partner-directory/storage-rule` limits every partner that has no limit of its own ([a limit for a single partner](storage-full.md#a-limit-for-a-single-partner)).
 - `POST` to that same path accepts a bounded strict `PartnerCommand` and `Idempotency-Key`. Cookie requests require the normal same-origin CSRF proof.
 - `partner-list --partner-limit 50 --partner-after UUID` returns the same directory.
 - `partner-create --request-file REF --new-token-file REF --idempotency-key KEY` uses the same typed service. With `--new-token-file`, omit `credential_sha256` from the JSON; the CLI reads the protected 64-character token and supplies only its digest. Otherwise provide its exact digest.

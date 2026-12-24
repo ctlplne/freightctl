@@ -2,6 +2,7 @@ package custody
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -71,14 +72,21 @@ func (d *Disk) NearLimit(tenant, partner string, maximum int64) (list []Near, er
 			if partner != "" {
 				name, percent = tenant+"_"+partner, 100
 			}
-			if part, files, near := l.share(own[name], name, percent, maximum).near(); near {
+			if part, files, near := l.share(own, name, percent, maximum).near(); near {
 				list = append(list, Near{Partner: partner, Part: part, Files: files})
 			}
 		}
 		if look(partner); partner == "" {
-			for _, limit := range own {
-				if limit.Tenant == tenant && limit.Partner != "" {
-					look(limit.Partner)
+			partners, err := l.partnersOf(tenant)
+			if errors.Is(err, errTenantLine) {
+				return ErrTenantsUncounted
+			}
+			if err != nil {
+				return err
+			}
+			for _, partner := range partners {
+				if limitFor(own, tenant+"_"+partner) != (TenantLimit{}) {
+					look(partner)
 				}
 			}
 		}

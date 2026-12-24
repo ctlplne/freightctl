@@ -3,7 +3,8 @@
 // on real PostgreSQL: a tenant administrator sees what the tenant and each
 // partner store, gives one a limit although the first answer gets lost, is
 // told when somebody else changed it meanwhile, finds the partner in Attention
-// once most of its limit is used, and takes the limit away again.
+// once most of its limit is used, takes the limit away again, and makes one
+// rule for every partner without a limit of its own.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -23,7 +24,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, lost_answer: false, conflict: false, warned: false, removed: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, lost_answer: false, conflict: false, warned: false, removed: false, ruled: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -81,7 +82,7 @@ try {
     window.sentLimits = [];
     window.fetch = async (url, init) => {
       const answer = await real(url, init);
-      if (!String(url).endsWith("/storage-limit")) return answer;
+      if (!/\/storage-(limit|rule)$/.test(String(url))) return answer;
       window.sentLimits.push([new Headers(init.headers).get("Idempotency-Key"), init.body, answer.status]);
       if (window.sentLimits.length === 1) throw new TypeError("connection reset");
       return answer;
@@ -165,6 +166,38 @@ try {
   await region.getByRole("status").getByText("Payroll: No limit of its own.", { exact: false }).waitFor();
   await payroll.getByText("No limit of its own", { exact: true }).waitFor();
   summary.removed = true;
+
+  // One rule for all of them: the partner without a limit of its own is under
+  // it, and near its end; a number of its own replaces the rule's.
+  summary.phase = "ruled";
+  await region.getByText("Every partner without a limit of its own: No limit.", { exact: false }).waitFor();
+  const everybody = region.getByRole("button", { name: "Change the rule for every partner", exact: true });
+  const rule = region.getByRole("form", { name: "Storage rule for every partner" });
+  await everybody.click();
+  const ruled = rule.getByLabel("Most it may store");
+  assert.equal(await ruled.evaluate((e) => e === document.activeElement), true);
+  assert.equal(await ruled.inputValue(), "");
+  await ruled.fill("210000");
+  await rule.getByLabel("Unit").selectOption("bytes");
+  await rule.getByLabel("Most files").fill("9");
+  await audit("storage rule form accessibility");
+  await rule.getByRole("button", { name: "Save limit" }).click();
+  await region.getByRole("status").getByText("Every partner without a limit of its own: At most 205.1 KiB (210,000 bytes) and 9 files. This holds from the next file on; files already stored are kept.", { exact: true }).waitFor();
+  assert.equal(await region.getByText("At most 205.1 KiB (210,000 bytes) and 9 files, by the rule for every partner", { exact: true }).count(), 2);
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await warning.getByText("near_limit: 95 percent of the bytes the partner may store", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Partners", exact: true }).click();
+  await change.click();
+  assert.equal(await size.inputValue(), "");
+  await size.fill("1");
+  await limit.getByLabel("Unit").selectOption("MiB");
+  await limit.getByRole("button", { name: "Save limit" }).click();
+  await payroll.getByText("At most 1.0 MiB (1,048,576 bytes), and by the rule for every partner at most 9 files", { exact: true }).waitFor();
+  await everybody.click();
+  assert.equal(await ruled.inputValue(), "210000");
+  assert.equal(await rule.getByLabel("Most files").inputValue(), "9");
+  await rule.getByRole("button", { name: "Cancel" }).click();
+  summary.ruled = true;
   if (config.screenshot) await page.screenshot({ path: config.screenshot, fullPage: true });
   summary.phase = "complete";
 } finally {

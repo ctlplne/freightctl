@@ -4,7 +4,7 @@ import { byteSize } from "./upload-limits";
 // What a tenant and its partners store and may store (docs/storage-full.md).
 // The partners share the tenant's part of the storage like people who share
 // one flat's cellar, so whoever administers the tenant can give one of them
-// a limit of its own.
+// a limit of its own, and make one rule for all that have none.
 export interface StorageUse {
   stored_bytes?: number;
   stored_objects?: number;
@@ -27,6 +27,7 @@ export interface PartnerStoragePage {
   tenant: StorageUse;
   tenant_max_bytes?: number;
   tenant_max_objects?: number;
+  every_partner?: PartnerStorageLimit;
   partners: PartnerStorage[];
   next?: string;
 }
@@ -65,7 +66,7 @@ function asUse(v: unknown): StorageUse {
 export function asPartnerStoragePage(v: unknown): PartnerStoragePage {
   const o = object(v);
   if (
-    !only(o, ["tenant", "tenant_max_bytes", "tenant_max_objects", "partners", "next"]) || !most(o, ["tenant_max_bytes", "tenant_max_objects"]) ||
+    !only(o, ["tenant", "tenant_max_bytes", "tenant_max_objects", "every_partner", "partners", "next"]) || !most(o, ["tenant_max_bytes", "tenant_max_objects"]) ||
     !Array.isArray(o.partners) || o.partners.length > 100 || ("next" in o && !uuid(o.next))
   )
     bad();
@@ -76,7 +77,7 @@ export function asPartnerStoragePage(v: unknown): PartnerStoragePage {
   });
   // By ID, each once, and the next page begins after the last of them.
   if (partners.slice(1).some((p, i) => p.partner_id <= (partners[i]?.partner_id ?? "")) || ("next" in o && o.next !== partners.at(-1)?.partner_id)) bad();
-  return { ...(o as unknown as PartnerStoragePage), tenant: asUse(o.tenant), partners };
+  return { ...(o as unknown as PartnerStoragePage), tenant: asUse(o.tenant), ...("every_partner" in o ? { every_partner: asPartnerStorageLimit(o.every_partner) } : {}), partners };
 }
 
 const files = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"}`;
@@ -87,6 +88,22 @@ export const useWords = (u: StorageUse): string =>
 export function limitWords(l?: { max_bytes?: number | undefined; max_objects?: number | undefined }): string {
   const parts = [l?.max_bytes !== undefined && byteSize(l.max_bytes), l?.max_objects !== undefined && files(l.max_objects)].filter(Boolean);
   return parts.length ? `At most ${parts.join(" and ")}` : "No limit of its own";
+}
+
+// What holds for a partner: its own numbers, and where it has none the rule's.
+export function partnerLimitWords(own?: PartnerStorageLimit, rule?: PartnerStorageLimit): string {
+  const rest = {
+    max_bytes: own?.max_bytes === undefined ? rule?.max_bytes : undefined,
+    max_objects: own?.max_objects === undefined ? rule?.max_objects : undefined,
+  };
+  if (rest.max_bytes === undefined && rest.max_objects === undefined) return limitWords(own);
+  const words = limitWords(rest);
+  if (own?.max_bytes === undefined && own?.max_objects === undefined) return `${words}, by the rule for every partner`;
+  return `${limitWords(own)}, and by the rule for every partner ${words.replace("At most", "at most")}`;
+}
+
+export function ruleWords(rule?: PartnerStorageLimit): string {
+  return rule?.max_bytes === undefined && rule?.max_objects === undefined ? "No limit" : limitWords(rule);
 }
 
 export function tenantWords(p: PartnerStoragePage): string {

@@ -193,8 +193,9 @@ func TestStockPrometheusLoadsRulesAndScrapesTheTokenProtectedEndpoint(t *testing
 		}
 		return body.Data.Result
 	}
-	// The administrator's credential sees every Attention section there is.
-	attention, err := service.DB.Attention(ctx, scope, 24*time.Hour)
+	// The administrator's credential sees every Attention section there is,
+	// also the one that comes from the storage and not from PostgreSQL.
+	attention, err := service.Attention(ctx, scope, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

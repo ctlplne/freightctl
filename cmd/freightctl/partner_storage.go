@@ -15,7 +15,7 @@ import (
 
 // partner-storage and partner-storage-limit (docs/storage-full.md): a tenant
 // administrator sees what the tenant and its partners store and may store,
-// and limits one partner.
+// and limits one partner, or every partner without a limit of its own.
 func runPartnerStorage(command string, args []string, stdout, stderr io.Writer) error {
 	f := flag.NewFlagSet(command, flag.ContinueOnError)
 	f.SetOutput(stderr)
@@ -26,11 +26,13 @@ func runPartnerStorage(command string, args []string, stdout, stderr io.Writer) 
 	var storage, after, target, key string
 	var page int
 	var maximum, bytes, objects, revision int64
+	var every bool
 	setting := command == "partner-storage-limit"
 	if setting {
 		f.StringVar(&target, "target-partner", "", "the partner to limit")
-		f.Int64Var(&bytes, "max-bytes", 0, "the most bytes this partner may store; without it the partner has no such limit")
-		f.Int64Var(&objects, "max-objects", 0, "the most objects this partner may store; without it the partner has no such limit")
+		f.BoolVar(&every, "every-partner", false, "instead of one partner: the rule for every partner that has no limit of its own, now and later")
+		f.Int64Var(&bytes, "max-bytes", 0, "the most bytes the partner may store; without it there is no such limit")
+		f.Int64Var(&objects, "max-objects", 0, "the most objects the partner may store; without it there is no such limit")
 		f.Int64Var(&revision, "expected-revision", 0, "the revision of the limit this one replaces, as partner-storage shows it; 0 if there is none")
 		f.StringVar(&key, "idempotency-key", "", "this decision's key; the same key is the same decision")
 	} else {
@@ -43,7 +45,7 @@ func runPartnerStorage(command string, args []string, stdout, stderr io.Writer) 
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if !store.ValidID(*tenant) || !store.ValidID(*partner) || f.NArg() != 0 || !setting && maximum < 1 {
+	if !store.ValidID(*tenant) || !store.ValidID(*partner) || f.NArg() != 0 || !setting && maximum < 1 || setting && every == (target != "") {
 		return store.ErrPartnerStorageInput
 	}
 	secret, err := secure.ReadSecret(*token, 64)
@@ -70,7 +72,12 @@ func runPartnerStorage(command string, args []string, stdout, stderr io.Writer) 
 				command.MaxObjects = &objects
 			}
 		})
-		if result, err = db.SetPartnerStorageLimit(ctx, scope, key, target, command); err == nil {
+		if every {
+			result, err = db.SetPartnerStorageRule(ctx, scope, key, command)
+		} else {
+			result, err = db.SetPartnerStorageLimit(ctx, scope, key, target, command)
+		}
+		if err == nil {
 			fmt.Fprintln(stderr, "freightctl: running servers put this into force within a minute")
 		}
 	} else {
