@@ -202,8 +202,8 @@ func (c *countingReader) Read(p []byte) (int, error) {
 
 // StageOFTPFile streams a virtual file's octets into its own sealed object.
 // finish runs after the last octet and before sealing (it checks the
-// partner's end-of-file counts). More than bound octets is ErrCapacity. If
-// an earlier attempt already sealed the object, this transmission must
+// partner's end-of-file counts). More than bound octets is ErrFileLimit, no
+// room left for them ErrCapacity. If an earlier attempt already sealed the object, this transmission must
 // carry exactly the same octets (ErrIntegrity otherwise).
 func (s *Service) StageOFTPFile(ctx context.Context, scope store.Scope, actor string, b store.OFTPInboundBinding, bound int64, data io.Reader, finish func() error) (*OFTPStaged, error) {
 	return s.StageOFTPEnvelopedFile(ctx, scope, actor, b, nil, bound, data, finish)
@@ -285,7 +285,7 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 				n, err = io.Copy(out, io.LimitReader(original, bound+1))
 			}
 			if err == nil && n > bound {
-				err = ErrCapacity
+				err = ErrFileLimit
 			}
 			if err == nil && shape != nil && !shape.complete() {
 				// The envelope verified; the records inside it do not fit
@@ -310,7 +310,7 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 				}
 			}
 			if err == nil && wire.n > bound {
-				err = ErrCapacity
+				err = ErrFileLimit
 			}
 			staged.TransmittedSize, staged.TransmittedSHA256 = wire.n, hex.EncodeToString(transmitted.Sum(nil))
 		} else {
@@ -324,7 +324,7 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 			}
 			n, err = io.Copy(io.MultiWriter(writers...), io.LimitReader(data, bound+1))
 			if err == nil && n > bound {
-				err = ErrCapacity
+				err = ErrFileLimit
 			}
 		}
 		if err != nil {
@@ -343,7 +343,7 @@ func (s *Service) StageOFTPEnvelopedFile(ctx context.Context, scope store.Scope,
 		return staged, nil
 	}
 	var staged *OFTPStaged
-	_, _, err := s.ReceiveObject(ctx, name, bound, func(output io.Writer) error {
+	_, _, err := s.receiveUnannounced(ctx, name, bound, func(output io.Writer) error {
 		var err error
 		staged, err = copyCounted(output)
 		return err

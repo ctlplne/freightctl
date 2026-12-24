@@ -3931,6 +3931,36 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1086-gateway-session-counts.json"
       ]
+    },
+    {
+      "id": "D246",
+      "severity": "Major: a partner with less free room than --max-file-bytes could deliver nothing over OFTP2, PeSIT or AS4, and OFTP2 told it never to try again",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "a7f40f98",
+      "journey": "TestOFTPReceiveTellsNoRoomFromTooLarge",
+      "title": "Receivers reserved room for the largest file before taking the smallest",
+      "first_failure": "room_integration_test.go: a file of 10,000 bytes with 2 MiB free was answered 'the file is larger than this station accepts'",
+      "cause": "The size of such a file is not known beforehand, so the receivers reserved the limit for one file at once. The refusal for lack of room and the one for a file over the limit were the same error, which OFTP2 answered as too large.",
+      "resolution": "Room is taken as the file grows, and the two refusals are told apart.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1087-room-and-full-storage-answers.json"
+      ]
+    },
+    {
+      "id": "D247",
+      "severity": "Minor: over SFTP and SCP a partner was not told that the storage, its quota or the file limit was the reason",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "a7f40f98",
+      "journey": "TestStockClientsOnAFullDisk",
+      "title": "SCP hung up on a full disk and SFTP kept a used-up quota to itself",
+      "first_failure": "full_disk_clients_integration_test.go: scp ended with 'lost connection'",
+      "cause": "Legacy SCP answered while scp was still sending and with one sentence for everything; SFTP named only a full disk.",
+      "resolution": "Fixed sentences name each reason, and SCP answers after the rest of the file has been read and thrown away.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1087-room-and-full-storage-answers.json"
+      ]
     }
   ]
 }

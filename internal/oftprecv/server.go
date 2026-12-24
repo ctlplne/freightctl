@@ -456,6 +456,19 @@ func (r *receiver) StartFile(ctx context.Context, f *oftp.SFID) (oftp.Transfer, 
 	case seen:
 		return nil, refuse(oftp.FileDuplicate, "already received")
 	}
+	// The partner announces the size in whole KiB, rounded up. If the storage
+	// has no room for that now, it hears so before it sends anything, with
+	// the retry indicator: once space is freed, the same file is welcome.
+	kib := f.FileSize
+	if b.Profile != store.OFTPReceiveProfile && f.OriginalSize > 0 {
+		kib = f.OriginalSize // what is kept is the unpacked original
+	}
+	if err = s.custody.OFTPRoom(s.scope, b, (kib-1)<<10+1); errors.Is(err, custody.ErrCapacity) {
+		log.Printf("OFTP2 receive put off virtual file %s of %d KiB from %s: %v", b.Dataset, kib, b.PartnerCode, err)
+		return nil, &oftp.Answer{Reason: oftp.FileUnspecified, Retry: true, Text: "this station's storage has no room for the file now; retry later"}
+	} else if err != nil {
+		return nil, retryLater()
+	}
 	return &transfer{r: r, b: b}, nil
 }
 
@@ -540,7 +553,7 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 	case errors.As(err, &answer):
 		log.Printf("OFTP2 receive refused virtual file %s from %s after its last octet: %d %s", t.b.Dataset, t.b.PartnerCode, answer.Reason, answer.Text)
 		return answer
-	case errors.Is(err, custody.ErrCapacity):
+	case errors.Is(err, custody.ErrFileLimit):
 		return refuse(oftp.FileTooBig, "the file is larger than this station accepts")
 	case errors.Is(err, custody.ErrInput):
 		return refuse(oftp.FileUnspecified, "empty files are not accepted")
@@ -555,8 +568,11 @@ func (t *transfer) Receive(ctx context.Context, data io.Reader, finish func() er
 	case errors.Is(err, custody.ErrIntegrity):
 		return refuse(oftp.FileDuplicate, "different octets arrived earlier under this dataset name, date and time")
 	case err != nil:
-		// The session ends without an answer; say why for the operator
-		// (error classes only, never contents or references).
+		// The session ends without an answer about the file, so the partner
+		// sends it again later. That is also right for a full disk or a
+		// used-up quota (ErrCapacity): an EFNA would refuse the file for
+		// good. Say why for the operator (error classes only, never contents
+		// or references).
 		log.Printf("OFTP2 receive of virtual file %s from %s stopped: %v", t.b.Dataset, t.b.PartnerCode, err)
 		return err
 	}

@@ -183,8 +183,11 @@ func scpHeader(line []byte, maximum int64) (uint32, int64, string, error) {
 		}
 	}
 	size, err := strconv.ParseInt(length, 10, 64)
+	if err == nil && size > maximum {
+		return 0, 0, "", errors.Join(errSCP, custody.ErrFileLimit)
+	}
 	canonical, pathErr := vpath.Canonical("/" + name)
-	if err != nil || size > maximum || pathErr != nil || canonical != "/"+name || path.Base(canonical) != name || vpath.ControlPath(canonical) {
+	if err != nil || pathErr != nil || canonical != "/"+name || path.Base(canonical) != name || vpath.ControlPath(canonical) {
 		return 0, 0, "", errSCP
 	}
 	return uint32(mode), size, name, nil
@@ -202,6 +205,25 @@ func scpAck(reader *bufio.Reader) error {
 		_, _ = scpLine(reader)
 	}
 	return errSCP
+}
+
+// scpFailed is the answer to a failure that says nothing about the partner's
+// next step.
+const scpFailed = "artifact transfer failed"
+
+// scpReason is what the partner's scp prints about a failed transfer: one of a
+// few fixed sentences, never an untrusted name, a credential, a storage path
+// or a raw error.
+func scpReason(err error) string {
+	switch public := protocolError(err); {
+	case errors.Is(err, errUploadShare):
+		return errUploadShare.Error()
+	case errors.Is(err, errUploadsFull):
+		return errUploadsFull.Error()
+	case public == errStorageFull, public == errStorageQuota, public == errFileLimit, public == errDatabaseFull, public == errDatabaseUnavailable:
+		return public.Error()
+	}
+	return scpFailed
 }
 
 func (s *Service) LegacySCP(raw string) (secure.SSHSubsystem, error) {
@@ -239,12 +261,7 @@ func (s *Service) LegacySCP(raw string) (secure.SSHSubsystem, error) {
 			}
 		}
 		if err != nil {
-			// Never echo an untrusted name,credential,storage path or raw error.
-			reason := "artifact transfer failed"
-			if errors.Is(err, errUploadShare) || errors.Is(err, errUploadsFull) {
-				reason = err.Error()
-			}
-			_, _ = io.WriteString(stream, "\x02"+reason+"\n")
+			_, _ = io.WriteString(stream, "\x02"+scpReason(err)+"\n")
 			// EOF is a normal SFTP subsystem shutdown,not a successful SCP
 			// transfer. Never let that transport convention hide a failed file.
 			return errSCP
@@ -292,6 +309,7 @@ func (s *Service) scpReceive(ctx context.Context, scope store.Scope, command scp
 		if err != nil {
 			return err
 		}
+		var unread int64 // of this file, once storing it has failed
 		err = func() (failure error) {
 			defer leave()
 			writer, err := s.Custody.OpenRevisionWriter(ctx, scope, target, custody.WriteOptions{Create: true, Truncate: true, Mode: &mode})
@@ -317,12 +335,22 @@ func (s *Service) scpReceive(ctx context.Context, scope store.Scope, command scp
 				}
 				n, err := writer.WriteAt(chunk, offset)
 				if err != nil || n != len(chunk) {
+					unread = size - offset - int64(len(chunk))
 					return errors.Join(errSCP, err)
 				}
 				offset += int64(n)
 			}
 			return scpAck(reader)
 		}()
+		if err != nil && scpReason(err) != scpFailed {
+			// scp listens for an answer only once it has sent the whole file:
+			// hanging up now would show "lost connection" instead of the
+			// reason. The rest is read and thrown away, when the file's room
+			// has already been given back.
+			if _, drained := io.CopyN(io.Discard, reader, unread); drained == nil && unread > 0 {
+				_ = scpAck(reader)
+			}
+		}
 		if err != nil {
 			return err
 		}

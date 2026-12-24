@@ -454,7 +454,9 @@ func (h *Handler) processOpened(ctx context.Context, request *secure.AS4Request,
 			reply, err = h.custody.AcceptAS4(ctx, h.scope, h.actor, b, size, sign)
 		}
 	}
-	if errors.Is(err, store.ErrConflict) {
+	if errors.Is(err, store.ErrConflict) || errors.Is(err, custody.ErrFileLimit) {
+		// Sending it again would not help: it is another message under a
+		// known identity, or larger than any file this receiver takes.
 		return refused(m.MessageID, "EBMS:0004", "Other")
 	}
 	if err != nil {
@@ -519,7 +521,7 @@ func drain(request *secure.AS4Request, want string, limit int64) error {
 		return err
 	}
 	if n > limit {
-		return custody.ErrCapacity
+		return custody.ErrFileLimit
 	}
 	if err = request.Finish(); err != nil {
 		return err

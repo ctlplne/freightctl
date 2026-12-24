@@ -597,6 +597,10 @@ func storeRefusal(err error) *refusal {
 		return refuse(550, "5.7.1", "credential no longer allows writing to this mail drop", "not_authorized")
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrState), errors.Is(err, custody.ErrNamespaceParent):
 		return refuse(451, "4.3.5", "mail drop folder is not ready, try again later", "route_folder_unavailable")
+	case errors.Is(err, custody.ErrFileLimit):
+		return refuse(552, "5.3.4", "an attachment exceeds the custody file limit", "attachment_too_big")
+	case errors.Is(err, custody.ErrStorageFull), store.IsDatabaseFull(err):
+		return refuse(452, "4.3.1", "storage is full, try again later", "storage_full")
 	case errors.Is(err, custody.ErrCapacity), errors.Is(err, store.ErrLimit):
 		return refuse(452, "4.3.1", "custody storage is full, try again later", "storage_quota_reached")
 	case errors.Is(err, custody.ErrInput):

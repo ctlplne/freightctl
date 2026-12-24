@@ -24,7 +24,6 @@ BESIDE = "passed on a development machine only; a workflow has its stock peer bu
 NOT_RUN = {
     "TestAS2CommandProcess": "not a test of its own: other tests start it as a second process",
     "TestAcceleratedDownloadWANBenchmarkLossLatencyAndCompetingTraffic": BESIDE,
-    "TestFullCustodyDiskRefusesHonestlyAndResumesAfterSpaceReturns": "needs a macOS disk image",
     "TestStockFTPSProducerToAgentAndSeparatelyApprovedStockSFTP": "runs: scripts/qualify-stock-ftps-producer.py puts its name together",
 }
 

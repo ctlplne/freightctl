@@ -235,7 +235,7 @@ func TestTheTallyFollowsEveryChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	w := &syncingWriter{d: d, name: partial, f: f}
+	w := &syncingWriter{s: &Service{Disk: d, MaxStored: unlimited}, name: partial, f: f}
 	if _, err = w.Write(make([]byte, oftpSyncEvery+10)); err != nil {
 		t.Fatal(err)
 	}

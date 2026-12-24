@@ -17,9 +17,10 @@ func TestStorageRefusalsAnswerTheRFC959Replies(t *testing.T) {
 		err  error
 		code int
 	}{
-		"full disk":         {fmt.Errorf("%w (write object: no space left on device)", custody.ErrStorageFull), 452},
-		"configured quota":  {custody.ErrCapacity, 552},
-		"wrapped full disk": {fmt.Errorf("stage: %w", fmt.Errorf("%w (x)", custody.ErrStorageFull)), 452},
+		"full disk":          {fmt.Errorf("%w (write object: no space left on device)", custody.ErrStorageFull), 452},
+		"configured quota":   {custody.ErrCapacity, 552},
+		"one file too large": {custody.ErrFileLimit, 552},
+		"wrapped full disk":  {fmt.Errorf("stage: %w", fmt.Errorf("%w (x)", custody.ErrStorageFull)), 452},
 	} {
 		var reply coded
 		if err := publicError(c.err); !errors.As(err, &reply) || reply.FTPReplyCode() != c.code {

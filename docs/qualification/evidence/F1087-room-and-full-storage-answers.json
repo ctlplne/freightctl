@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "F1087",
+  "observed_at": "2026-12-25",
+  "base_candidate": "a7f40f98",
+  "qualification_claim": false,
+  "scope": "A file whose size is only known at its end needs only its own room (D246); every way in tells a partner honestly that there is no room (D247); the full-disk journeys run on Linux too and with stock clients.",
+  "contract": [
+    "OFTP2, PeSIT and AS4 receiving reserve 1 MiB at first and more as the file grows, up to --max-file-bytes. A file is taken as long as it fits.",
+    "OFTP2 answers an announced size that does not fit with SFNA 99 and the retry indicator, and storage that fills on the way with ESID 08. SFNA/EFNA 06 (too large) means only --max-file-bytes. PeSIT answers 2 206 before the first byte when the announced size does not fit, and 2 201 for a full disk or a full or absent database.",
+    "Mail drop answers a full disk or database with 452 4.3.1; SFTP and legacy SCP name a full disk, a used-up quota and a file over the limit in fixed sentences without server paths; FTPS keeps 452 and 552.",
+    "Legacy SCP reads the rest of a refused file before it answers, because scp listens only then.",
+    "A restartable partial asks for room before it grows. Its bytes are counted when they are synced, so partials written at the same moment can pass the quota by up to 1 MiB each.",
+    "What arrived of an OFTP2 or PeSIT transfer with restart is kept when the connection breaks, but not when the transfer is refused for lack of room."
+  ],
+  "first_failures": [
+    "receive_room_test.go against the unchanged code: a file of 10,000 bytes was refused by an empty store of 3 MiB on all six ways in, because each reserved --max-file-bytes (64 MiB by default) beforehand.",
+    "Over a real OFTP2 session with 2 MiB free the same file was answered EFNA 99 'the file is larger than this station accepts'. The partner is told not to try again.",
+    "Stock scp on a full disk printed 'lost connection'.",
+    "Found in review of this change before it was committed: the part of a refused transfer with restart went on filling the storage, and the next small file was put off."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16 at schema 205; HFS+ image. Linux: Ubuntu 24.04 container with an ext4 loop image, OpenSSH 9.6p1 and curl 8.5.0, as an ordinary user with sudo. No inference.",
+    "tests": "The suites of custody and of the OFTP2, PeSIT, AS4, mail, FTPS and SFTP servers pass with the race detector, except two lftp tests that fail the same way on the unchanged code because this Mac has another lftp than the one they are pinned to. Both full-disk journeys pass on the Mac and twice on Linux. Stock mendelson OFTP2 and stock Holodeck B2B deliver to the changed receivers. The vendor runs came before the last change, which only concerns transfers with restart that are refused for lack of room.",
+    "breaks": "Eleven parts of the change put back one at a time: a test notices each.",
+    "logs": {
+      "room_red": {
+        "sha256": "aa0dc70a2178e24646b3adc9203e5f2d08eeda583b129482fd9c2ad34f2ae866",
+        "bytes": 1540
+      },
+      "servers_red": {
+        "sha256": "97bbe333f9a4e972d84dab87a1524ad91bac5112ccb67fff357f5f44f8db4d97",
+        "bytes": 1732
+      },
+      "suites": {
+        "sha256": "8b786d3f5ebf3abd781046b5755e3737e74fa944c5cb95d05f3d15c77a333d34",
+        "bytes": 1789
+      },
+      "answers": {
+        "sha256": "d2bc13f1ca9ef70203c5ed73c4485f7da56f3eef4b0f3e1af509f81cc7ef8a1a",
+        "bytes": 634
+      },
+      "breaks": {
+        "sha256": "837c1fe3b4f6e81f2f313af306e4af9c3a2e71ecd087467899c0288cde0a8c1b",
+        "bytes": 1765
+      },
+      "full_disk_mac": {
+        "sha256": "ebd7c5bc33f4d97cccdf08f9a3fc6bdf6504e754cab25aaf57c51e45887d85fc",
+        "bytes": 1094
+      },
+      "full_disk_linux": {
+        "sha256": "890ff8d6637c2f39d24fb74ad4db5f27b9b34c1cb530a3c6e8605e139c3ae5ae",
+        "bytes": 3091
+      },
+      "vendors": {
+        "sha256": "f9bdb503f70ca2c73d601fad9bf3d9f92095c77e0fca609395645c0d554c1cfb",
+        "bytes": 118645
+      },
+      "kept_part_red": {
+        "sha256": "69184f1a8d8a2bc764d83c8c05dd58b93518b9d128c35bb35ee46e63f807fb38",
+        "bytes": 3468
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "The five PeSIT journeys with stock Waarp were not repeated here: its programs are for Intel, which this Mac's Docker cannot run now. GitHub's x86_64 job runs them. OpenSSH's sftp prints only 'Failure' whatever the server says, and curl prints a send failure instead of the FTP reply if it is still sending when the disk fills. An OFTP2 or PeSIT transfer with restart needs its size twice for a moment, as before: the partial and its sealed copy."
+}

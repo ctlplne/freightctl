@@ -221,22 +221,7 @@ func (w *RevisionWriter) authority() error {
 
 // room makes sure the quota holds a place for the file up to end.
 func (w *RevisionWriter) room(end int64) error {
-	if end <= w.in.bound {
-		return nil
-	}
-	unlock, err := w.service.storageTurn(w.ctx)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	// Double it, so a long file asks only a few times; near a full quota
-	// take a little, and in the end only what this write needs.
-	for _, want := range []int64{2 * w.in.bound, end + 1<<20, end} {
-		if err = w.in.grow(min(w.service.MaxFile, max(end, want)), w.service.MaxStored); !errors.Is(err, ErrCapacity) {
-			break
-		}
-	}
-	return err
+	return w.service.makeRoom(w.ctx, w.in, end, w.service.MaxFile)
 }
 func (w *RevisionWriter) WriteAt(p []byte, offset int64) (int, error) {
 	w.mu.Lock()
@@ -253,8 +238,11 @@ func (w *RevisionWriter) WriteAt(p []byte, offset int64) (int, error) {
 	if w.appendOnly {
 		offset = w.end
 	}
-	if offset < 0 || len(p) > 256<<10 || int64(len(p)) > w.service.MaxFile || offset > w.service.MaxFile-int64(len(p)) {
+	if offset < 0 || len(p) > 256<<10 {
 		return 0, w.fail(ErrInput)
+	}
+	if offset > w.service.MaxFile-int64(len(p)) {
+		return 0, w.fail(ErrFileLimit)
 	}
 	if len(p) == 0 {
 		return 0, nil

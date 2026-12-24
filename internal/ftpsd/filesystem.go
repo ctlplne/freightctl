@@ -54,6 +54,8 @@ func publicError(err error) error {
 		return storageReply{code: 452, text: "insufficient storage space in system: the freightctl database is full and the file was not accepted; retry after space is freed"}
 	case store.IsDatabaseUnreachable(err):
 		return storageReply{code: 451, text: "requested action aborted: the freightctl database is unavailable, so nothing more was recorded; retry when it is back"}
+	case errors.Is(err, custody.ErrFileLimit):
+		return storageReply{code: 552, text: "the file is larger than the largest this server takes"}
 	case errors.Is(err, custody.ErrCapacity):
 		return storageReply{code: 552, text: "exceeded storage allocation"}
 	case errors.Is(err, store.ErrNotFound):

@@ -172,9 +172,10 @@ The first profile, `freightctl-oftp2-receive-tls-v1`:
 | Announced size above the file limit | SFNA 06 | Records a refused file |
 | Same dataset, date and time already received | SFNA 13 (duplicate, no retry) | Records a duplicate |
 | Database or storage unavailable before any octet | SFNA 99 with retry `Y` | Retries later |
+| Announced size does not fit into the storage now (full, or a quota reached) | SFNA 99 with retry `Y` | Retries later |
 | Octet or record count disagrees with what arrived | EFNA 11 or 10 | Records a failed file |
 | File grows past the limit while sending | ESID 99, session ends, nothing kept | Records a failure |
-| Storage or database failure after the octets arrived | ESID 08, session ends, nothing accepted | Retries later |
+| Storage or database failure while the octets arrive or after, the storage filling up included | ESID 08, session ends, nothing accepted | Retries later |
 | Accepted | EFPA (asking for the turn) after the file is durable | Marks the file sent |
 | Partner hands over the turn | One EERP per accepted file not yet acknowledged, each waiting for RTR, then CD | Marks each file delivered |
 | Nothing owed and the partner handed over the turn unasked | ESID 00 | Ends normally |
@@ -350,7 +351,10 @@ file accepted before EFPA, seven refusals before any octet, a SHA-256
 signed EERP verified against the pinned certificate, a duplicate, a count
 mismatch and a file past the limit leaving nothing behind, and a SHA-512
 EERP that the partner did not acknowledge sent again, identical, in the
-next session and recorded once. The codec and session rules have unit
+next session and recorded once. `TestOFTPReceiveTellsNoRoomFromTooLarge`
+fills the storage: a small file still arrives, one that does not fit is put
+off before it is sent or in the middle, both arrive once there is room, and
+only a file over the limit is refused as too large. The codec and session rules have unit
 tests in `internal/oftp`.
 
 Build the peer with

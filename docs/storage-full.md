@@ -10,12 +10,26 @@ keeps what it carries. Nothing is left half unloaded.
 | Interface | Answer |
 |---|---|
 | HTTPS API, browser, tus and WebDAV | `507 storage_full`. The browser says the disk is full and that nothing past the last confirmed position was kept. |
-| FTP and FTPS | `452` (RFC 959: insufficient storage space in system), a temporary reply that partners' clients retry. |
-| SFTP | A failure status with the message `custody storage is full; retry after space is freed`. SFTP version 3 has no "disk full" code, so clients that show server messages print the reason. The filesystem's own error text, which names internal storage paths, is never sent. |
+| FTP and FTPS | `452` (RFC 959: insufficient storage space in system), a temporary reply that partners' clients retry. `curl` reads replies only when it has finished sending; if the disk fills while it still sends, it prints a send failure instead. |
+| SFTP and SCP | A failure status with the message `custody storage is full; retry after space is freed`. SFTP version 3 has no "disk full" code, so clients that show server messages print the reason; OpenSSH's `scp` with `-O` does, its `sftp` prints only "Failure". The filesystem's own error text, which names internal storage paths, is never sent. |
+| Mail drop | `452 4.3.1`, a temporary reply: the partner's mail server keeps the message and tries again. |
+| AS2 and AS4 | HTTP `503`, nothing committed: the partner's system sends the message again. |
+| OFTP2 | The session ends with ESID 08 (resources) and nothing is said about the file, so the partner's station sends it again. |
+| PeSIT | Diagnostic 2 201 (resources temporarily short). |
 
 freightctl's own configured quota (`MaxStored`) is a different refusal, set
 by an administrator inside freightctl: `507 storage_quota_reached` over
-HTTPS, and `552` (exceeded storage allocation) over FTP.
+HTTPS, `552` (exceeded storage allocation) over FTP, a failure that names the
+quota over SFTP, and diagnostic 2 206 over PeSIT. Mail drop, AS2, AS4 and
+OFTP2 have no answer of their own for it; they put the file off, as above.
+
+A quota is about how much room is left, not about how large a file may be.
+Some protocols (OFTP2, PeSIT, AS4) only learn a file's exact size at its end.
+Such a file takes a little room at first and more as it grows, like a guest
+who asks for another shelf once the first is full. So a small file is taken
+as long as it fits, however large `--max-file-bytes` is. If the partner
+announces a size that does not fit now, it hears so before it sends anything.
+Only a file over `--max-file-bytes` itself is refused for good.
 
 ## One tenant may not take it all
 
@@ -209,6 +223,10 @@ crash one of them may be refused that long for room it no longer uses.
 - **A resumable upload** (HTTPS uploads, tus, the browser) keeps every chunk
   it confirmed before the disk filled. Its ticket stays open at that
   position, and the refused chunk is not kept.
+- **An OFTP2 or PeSIT transfer with restart** keeps what arrived when the
+  connection breaks, but not when it is refused for lack of room: that part
+  would go on taking the room everybody else is short of too. It starts again
+  from the beginning.
 - **A single-request upload** is refused whole. Nothing is accepted or
   published.
 - Files already accepted are unaffected.
@@ -255,9 +273,12 @@ reopened because the disk is full.
 ## Proof
 
 `TestFullCustodyDiskRefusesHonestlyAndResumesAfterSpaceReturns` (tags
-`integration`, macOS) puts custody storage on a real 24 MiB HFS+ filesystem,
-created and mounted with stock `hdiutil` and detached afterwards. A filler
-file leaves about 3 MiB free.
+`integration` on macOS, `integration smalldisk` on Linux) puts custody
+storage on a real 24 MiB filesystem that the test creates, mounts and removes:
+HFS+ through stock `hdiutil` on a Mac, ext4 through a loop device on Linux.
+Mounting needs root on Linux, so the test asks `sudo` for that one step. A
+filler file leaves about 3 MiB free.
+
 1. **A resumable upload.** A 6 MiB upload confirms 2 MiB, and its next chunk
    gets `507 storage_full`. The upload stays open at 2 MiB, and nothing is
    published.
@@ -266,13 +287,22 @@ file leaves about 3 MiB free.
    2 MiB and completes. The published file is the exact original bytes, with
    exactly six checkpoints.
 
-Without the classification, the same test sees the vague
+`TestStockClientsOnAFullDisk` (same tags) sends 4 MiB to the same kind of
+disk with OpenSSH's `sftp` and `scp` and with `curl` over FTPS. Each is
+refused with its protocol's answer from the table above, and none shows a
+folder of the server. Nothing is published, and the room is given back at
+once: a small file still arrives right after. Once there is space, the same
+commands succeed. It then does the same with the quota used up.
+
+`TestASmallFileNeedsOnlyItsOwnRoom` sends a small file, one that does not fit
+and one over `--max-file-bytes` through OFTP2, PeSIT and AS4 receiving, each
+into a store with less room than the largest file.
+
+Without the classification, the first test sees the vague
 `503 operation_unavailable`. Unit tests pin the FTP replies (452 and 552)
 and the SFTP message, and check that no storage path leaks.
 
 Not shown yet:
-- A Linux run, which needs a small mounted filesystem in CI.
-- An FTPS or SFTP client on a full disk.
 - Free-space gauges on Windows.
 
 ## When the database's storage is full

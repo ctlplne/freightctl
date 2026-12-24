@@ -506,6 +506,19 @@ jobs:
             sh scripts/go.sh test -tags=integration,wanbench -count=1 -p 1 -v -timeout 45m \
             -run '^TestAcceleratedUploadWANBenchmarkLossLatencyCPUAndCompetingTraffic$' ./internal/api
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); [print(v) for v in r["verdicts"]]' "$RUNNER_TEMP/freightctl-wan-report.json"
+      - name: A full custody disk on a small ext4 filesystem
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          # The tests make a 24 MiB ext4 image, mount it with sudo through a
+          # loop device, fill it, and unmount it. The second one sends files
+          # with stock OpenSSH and curl.
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -race -tags=integration,smalldisk -count=1 -p 1 -v -timeout 10m \
+            -run '^Test(FullCustodyDiskRefusesHonestlyAndResumesAfterSpaceReturns|StockClientsOnAFullDisk)$' ./internal/api
       - name: Custody on stock NFS-Ganesha with a server crash mid-upload, stale handles, foreign storage and a soft mount
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:

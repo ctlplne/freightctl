@@ -144,7 +144,7 @@ func (s *Service) StageAS4Attachment(ctx context.Context, scope store.Scope, act
 		} else {
 			n, err = io.Copy(io.MultiWriter(w, signed, stored), io.LimitReader(attachment, bound+1))
 			if err == nil && n > bound {
-				err = ErrCapacity
+				err = ErrFileLimit
 			}
 		}
 		if err != nil {
@@ -160,7 +160,7 @@ func (s *Service) StageAS4Attachment(ctx context.Context, scope store.Scope, act
 	}
 	var size int64
 	var digest string
-	_, _, err := s.ReceiveObject(ctx, name, bound, func(output io.Writer) error {
+	_, _, err := s.receiveUnannounced(ctx, name, bound, func(output io.Writer) error {
 		n, d, err := copyChecked(output)
 		size, digest = n, d
 		return err

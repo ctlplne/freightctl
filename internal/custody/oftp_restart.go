@@ -147,21 +147,27 @@ func (s *Service) OFTPRestartPoint(ctx context.Context, scope store.Scope, b sto
 // syncingWriter appends to the partial, and records the synced length and
 // counts the bytes toward the quota every MiB.
 type syncingWriter struct {
-	d       *Disk
+	s       *Service
 	name    string
 	f       *os.File
 	written int64
 	last    int64
 	counted int64
+	room    int64 // how far the quota has room for the partial
 }
 
-func (w *syncingWriter) Write(p []byte) (int, error) {
-	n, err := w.f.Write(p)
+func (w *syncingWriter) Write(p []byte) (n int, err error) {
+	if end := w.written + int64(len(p)); end > w.room {
+		if w.room, err = w.s.partialRoom(w.name, end, w.counted); err != nil {
+			return 0, err
+		}
+	}
+	n, err = w.f.Write(p)
 	w.written += int64(n)
-	if err == nil && w.written-w.last >= oftpSyncEvery {
-		if err = w.d.recordSynced(w.name, w.f, w.written); err == nil {
+	if err = storageFull(err); err == nil && w.written-w.last >= oftpSyncEvery {
+		if err = storageFull(w.s.Disk.recordSynced(w.name, w.f, w.written)); err == nil {
 			w.last = w.written
-			err = w.d.grew(w.f, &w.counted)
+			err = w.s.Disk.grew(w.f, &w.counted)
 		}
 	}
 	return n, err
@@ -178,9 +184,6 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 		return nil, ErrInput
 	}
 	name := Name(scope.Tenant, scope.Partner, store.OFTPInboundFileID(scope, b.Key()))
-	if err := s.Disk.Capacity(name, bound-offset, s.MaxStored); err != nil {
-		return nil, err
-	}
 	partial, err := s.Disk.openPrivate(name+oftpPartialSuffix, offset == 0)
 	if err != nil {
 		return nil, err
@@ -190,7 +193,7 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 	if err != nil {
 		return nil, err
 	}
-	w := &syncingWriter{d: s.Disk, name: name, f: partial, written: offset, last: offset, counted: st.Size()}
+	w := &syncingWriter{s: s, name: name, f: partial, written: offset, last: offset, counted: st.Size()}
 	if offset == 0 && st.Size() != 0 {
 		// A fresh start over an old partial: begin again.
 		if err = partial.Truncate(0); err != nil {
@@ -209,7 +212,12 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 	if err == nil && offset+n > bound {
 		partial.Close()
 		s.Disk.removePartial(name)
-		return nil, ErrCapacity
+		return nil, ErrFileLimit
+	}
+	if noRoom(err) {
+		partial.Close()
+		s.Disk.removePartial(name)
+		return nil, err
 	}
 	if err != nil {
 		// Keep what arrived for a restart; only synced octets will count.
@@ -230,11 +238,25 @@ func (s *Service) StageOFTPRestartableFile(ctx context.Context, scope store.Scop
 		return nil, err
 	}
 	staged, err := s.StageOFTPEnvelopedFile(ctx, scope, actor, b, nil, bound, partial, func() error { return nil })
-	if err == nil {
+	if err == nil || noRoom(err) {
 		partial.Close()
 		s.Disk.removePartial(name)
 	}
 	return staged, err
+}
+
+// OFTPRoom says whether a virtual file announced with about size octets
+// would fit now, beyond what an earlier attempt left here: ErrCapacity, or a
+// kind of it, if not. So a partner hears no before it has sent everything.
+func (s *Service) OFTPRoom(scope store.Scope, b store.OFTPInboundBinding, size int64) error {
+	if s.Disk == nil {
+		return ErrInput
+	}
+	name := Name(scope.Tenant, scope.Partner, store.OFTPInboundFileID(scope, b.Key()))
+	if oftpRestartable(b) {
+		size -= s.Disk.synced(name)
+	}
+	return s.Disk.Capacity(name, max(min(size, s.MaxFile), 1), s.MaxStored)
 }
 
 // SweepOFTPPartials removes this tenant and partner's restart partials

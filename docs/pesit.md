@@ -87,6 +87,8 @@ for checks instead, exactly like any other upload.
 | CRC (PI 1), read-only access (PI 22 = 1) | RCONNECT 3 305 |
 | A file that is not binary (PI 16 = 2), a name with characters other than letters, digits, `.` `_` `-` (at most 76), a non-sequential organisation | ACK(CREATE) 2 200 |
 | A name already published, or a different file under the same delivery note | ACK(CREATE) 2 204 (checked again at acceptance) |
+| A file whose announced size (PI 42) does not fit into the storage, or one that turns out not to | 2 206 at ACK(CREATE), or while it arrives; the same transfer is welcome once there is room |
+| The custody disk or the database is full, or the database is away | 2 201 (resources temporarily short) |
 | Compression (PI 21) | ACK(ORF) 2 210 |
 | Reading a file (SELECT), messages (MSG) | refused (2 226), the connection stays |
 | A record longer than announced (PI 32) | ABORT 2 220 |

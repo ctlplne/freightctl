@@ -260,12 +260,20 @@ func (r *receiver) Create(ctx context.Context, a pesit.Announcement) (pesit.Tran
 		}
 		return nil, refuse(pesit.DiagNoResources)
 	}
+	if a.ReservationUnit == 0 && a.Reservation > 0 && a.Reservation <= 1<<40 {
+		// The announced size, in whole KiB rounded up: a transfer that does
+		// not fit now is refused before it sends a byte.
+		if err := r.s.custody.PeSITRoom(r.s.scope, b, int64(a.Reservation-1)<<10+1); err != nil {
+			log.Printf("PeSIT receive has no room for %q of %d KiB from %s: %v", a.FileName, a.Reservation, a.Requester, err)
+			return nil, diagnostic(err)
+		}
+	}
 	if r.s.cfg.Restart {
 		p, err := r.s.custody.OpenPeSITPartial(ctx, r.s.scope, r.s.actor, b, a.Restarted)
 		if err != nil {
 			log.Printf("PeSIT receive could not open the partial for %q from %s: %v", a.FileName, a.Requester, err)
 			if errors.Is(err, custody.ErrCapacity) {
-				return nil, refuse(pesit.DiagQuota)
+				return nil, diagnostic(err)
 			}
 			return nil, refuse(pesit.DiagNoResources)
 		}
@@ -303,6 +311,9 @@ func diagnostic(err error) error {
 	switch {
 	case errors.Is(err, custody.ErrCapacity):
 		return refuse(pesit.DiagQuota)
+	case errors.Is(err, custody.ErrStorageFull), store.IsDatabaseFull(err), store.IsDatabaseUnreachable(err):
+		// Nothing is wrong with the file: it is welcome once there is space.
+		return refuse(pesit.DiagNoResources)
 	case errors.Is(err, custody.ErrIntegrity):
 		// A resend that differs from the file already sealed.
 		return refuse(pesit.DiagFileExists)
@@ -341,7 +352,7 @@ func (t *transfer) End(ctx context.Context, bytes, articles uint64) error {
 		if errors.Is(err, store.ErrConflict) {
 			return refuse(pesit.DiagFileExists)
 		}
-		return refuse(pesit.DiagSystem)
+		return diagnostic(err)
 	}
 	log.Printf("PeSIT receive accepted %q from %s as file %s (%d bytes, %d records, replayed %v)", b.FileName, b.RequesterID, id, res.st.Size, articles, replayed)
 	return nil
@@ -387,7 +398,7 @@ func (t *partialTransfer) Write(article []byte) error {
 func (t *partialTransfer) Sync(point uint32, articles uint64) error {
 	if err := t.p.Checkpoint(point, int64(articles)); err != nil {
 		log.Printf("PeSIT receive could not keep checkpoint %d of %q: %v", point, t.b.FileName, err)
-		return refuse(pesit.DiagSystem)
+		return diagnostic(err)
 	}
 	return nil
 }
@@ -411,7 +422,7 @@ func (t *partialTransfer) End(ctx context.Context, bytes, articles uint64) error
 		if errors.Is(err, store.ErrConflict) {
 			return refuse(pesit.DiagFileExists)
 		}
-		return refuse(pesit.DiagSystem)
+		return diagnostic(err)
 	}
 	log.Printf("PeSIT receive accepted %q from %s as file %s (%d bytes, %d records, replayed %v)", b.FileName, b.RequesterID, id, st.Size, articles, replayed)
 	return nil

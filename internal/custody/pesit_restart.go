@@ -41,6 +41,8 @@ type PeSITPartial struct {
 	bound   int64
 	written int64
 	counted int64 // of written, toward the storage quota
+	room    int64 // how far the quota has room for the partial
+	refused bool  // for lack of room: nothing of it is kept
 	// Point, Bytes and Articles are what the last checkpoint made durable.
 	Point    uint32
 	Bytes    int64
@@ -113,7 +115,7 @@ func (s *Service) OpenPeSITPartial(ctx context.Context, scope store.Scope, actor
 		s.Disk.removePeSITPartial(name)
 		p.Bytes, p.Articles = 0, 0
 	}
-	if err := s.Disk.Capacity(name, p.bound-p.Bytes, s.MaxStored); err != nil {
+	if err := s.Disk.Capacity(name, 1, s.MaxStored); err != nil {
 		return nil, err
 	}
 	f, err := s.Disk.openPrivate(name+pesitPartialSuffix, p.Point == 0)
@@ -148,24 +150,33 @@ func (s *Service) OpenPeSITPartial(ctx context.Context, scope store.Scope, actor
 	return p, nil
 }
 
-// Write appends one record's bytes; past the file limit is ErrCapacity.
-func (p *PeSITPartial) Write(b []byte) error {
-	if p.written+int64(len(b)) > p.bound {
-		return ErrCapacity
+// Write appends one record's bytes; past the limit for one file is
+// ErrFileLimit, no room left in the storage ErrCapacity.
+func (p *PeSITPartial) Write(b []byte) (err error) {
+	defer func() { p.refused = p.refused || noRoom(err) }()
+	end := p.written + int64(len(b))
+	if end > p.bound {
+		return ErrFileLimit
+	}
+	if end > p.room {
+		if p.room, err = p.s.partialRoom(p.name, end, p.counted); err != nil {
+			return err
+		}
 	}
 	n, err := p.f.Write(b)
 	p.written += int64(n)
-	return err
+	return storageFull(err)
 }
 
 // Checkpoint makes everything written so far durable and notes it as
 // checkpoint point covering articles records.
-func (p *PeSITPartial) Checkpoint(point uint32, articles int64) error {
+func (p *PeSITPartial) Checkpoint(point uint32, articles int64) (err error) {
+	defer func() { p.refused = p.refused || noRoom(err) }()
 	if point == 0 || articles < p.Articles || articles > p.written {
 		return ErrInput
 	}
 	if err := p.s.Disk.writePeSITNote(p.name, p.f, point, p.written, articles); err != nil {
-		return err
+		return storageFull(err)
 	}
 	if err := p.s.Disk.grew(p.f, &p.counted); err != nil {
 		return err
@@ -191,9 +202,10 @@ func (p *PeSITPartial) Rewind() error {
 
 // Seal stages the complete partial into the file's sealed object (exactly
 // as a file received in one go) and removes the partial.
-func (p *PeSITPartial) Seal(ctx context.Context, scope store.Scope, actor string, b store.PeSITInboundBinding) (*PeSITStaged, error) {
+func (p *PeSITPartial) Seal(ctx context.Context, scope store.Scope, actor string, b store.PeSITInboundBinding) (staged *PeSITStaged, err error) {
+	defer func() { p.refused = p.refused || noRoom(err) }()
 	if err := p.f.Sync(); err != nil {
-		return nil, err
+		return nil, storageFull(err)
 	}
 	if err := p.s.Disk.grew(p.f, &p.counted); err != nil {
 		return nil, err
@@ -201,7 +213,7 @@ func (p *PeSITPartial) Seal(ctx context.Context, scope store.Scope, actor string
 	if _, err := p.f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	staged, err := p.s.StagePeSITFile(ctx, scope, actor, b, p.s.MaxFile, p.f)
+	staged, err = p.s.StagePeSITFile(ctx, scope, actor, b, p.s.MaxFile, p.f)
 	if err == nil {
 		p.f.Close()
 		p.s.Disk.removePeSITPartial(p.name)
@@ -210,15 +222,30 @@ func (p *PeSITPartial) Seal(ctx context.Context, scope store.Scope, actor string
 }
 
 // Close leaves the partial for a restart (only what a checkpoint noted
-// counts); Discard removes it.
+// counts), unless there was no room for the transfer; Discard removes it.
 func (p *PeSITPartial) Close() {
 	_ = p.s.Disk.grew(p.f, &p.counted)
 	p.f.Close()
+	if p.refused {
+		p.s.Disk.removePeSITPartial(p.name)
+	}
 }
 
 func (p *PeSITPartial) Discard() {
 	p.Close()
 	p.s.Disk.removePeSITPartial(p.name)
+}
+
+// PeSITRoom says whether a transfer announced with about size bytes would fit
+// now, beyond what its last checkpoint holds: ErrCapacity, or a kind of it,
+// if not.
+func (s *Service) PeSITRoom(scope store.Scope, b store.PeSITInboundBinding, size int64) error {
+	if s.Disk == nil {
+		return ErrInput
+	}
+	name := Name(scope.Tenant, scope.Partner, store.PeSITInboundFileID(scope, b.RestartKey()))
+	_, held, _ := s.Disk.readPeSITNote(name)
+	return s.Disk.Capacity(name, max(min(size-held, s.MaxFile), 1), s.MaxStored)
 }
 
 // SweepPeSITPartials removes this tenant and partner's PeSIT partials

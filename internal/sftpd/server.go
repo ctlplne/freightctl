@@ -183,6 +183,14 @@ func (h *handler) transferError(err error) error {
 // the filesystem's own error names internal storage paths.
 var errStorageFull = errors.New("custody storage is full; retry after space is freed")
 
+// errStorageQuota is the reply when the server, the tenant or the partner may
+// not store more. Which of them it is stays with the operator.
+var errStorageQuota = errors.New("the storage quota is reached; retry after files are removed or the quota is raised")
+
+// errFileLimit is the reply when one file is larger than any this server
+// takes; sending it again would not help.
+var errFileLimit = errors.New("the file is larger than the largest this server takes")
+
 // errDatabaseFull is the reply when PostgreSQL's disk is full, so the file
 // could not be recorded and was not accepted.
 var errDatabaseFull = errors.New("the freightctl database's storage is full; retry after space is freed")
@@ -198,6 +206,10 @@ func protocolError(err error) error {
 	switch {
 	case errors.Is(err, custody.ErrStorageFull):
 		return errStorageFull
+	case errors.Is(err, custody.ErrFileLimit):
+		return errFileLimit
+	case errors.Is(err, custody.ErrCapacity):
+		return errStorageQuota
 	case store.IsDatabaseFull(err):
 		return errDatabaseFull
 	case store.IsDatabaseUnreachable(err):

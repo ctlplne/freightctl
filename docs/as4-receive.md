@@ -122,8 +122,8 @@ lock key travels in a small envelope only freightctl can open.
 | Compressed payload that does not unwrap into one whole gzip member within the file limit, or a part type that disagrees with `CompressionType` | HTTP 200, ebMS error `EBMS:0303` (category Communication) | Records a failure |
 | Seal does not verify, wrong signer, out-of-profile message, attachment digest differs | HTTP 200, ebMS error `EBMS:0101` without `RefToMessageId` | Records a failure |
 | Wrong parties, agreement, service or action | HTTP 200, ebMS error `EBMS:0010` | Records a failure |
-| A used message id with different content or a different agreement, or a different file already at the message's path | HTTP 200, ebMS error `EBMS:0004` | Records a failure |
-| Database, storage, signing key or authority temporarily unavailable, or as many messages on their way as allowed | HTTP 503 with `Retry-After`, nothing committed | Resends later (reception awareness) |
+| A used message id with different content or a different agreement, a different file already at the message's path, or a payload over the file limit | HTTP 200, ebMS error `EBMS:0004` | Records a failure |
+| Database, storage (no room left included), signing key or authority temporarily unavailable, or as many messages on their way as allowed | HTTP 503 with `Retry-After`, nothing committed | Resends later (reception awareness) |
 
 An error for a message whose seal failed does not name that message:
 freightctl never echoes an identifier it could not authenticate. Errors are

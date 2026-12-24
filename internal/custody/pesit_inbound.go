@@ -108,7 +108,7 @@ type PeSITStaged struct {
 }
 
 // StagePeSITFile streams a transfer's records (concatenated) into its own
-// sealed object. More than bound bytes is ErrCapacity. If an earlier
+// sealed object. More than bound bytes is ErrFileLimit. If an earlier
 // attempt already sealed the object, this one must carry exactly the same
 // bytes (ErrIntegrity otherwise).
 func (s *Service) StagePeSITFile(ctx context.Context, scope store.Scope, actor string, b store.PeSITInboundBinding, bound int64, data io.Reader) (*PeSITStaged, error) {
@@ -120,7 +120,7 @@ func (s *Service) StagePeSITFile(ctx context.Context, scope store.Scope, actor s
 		digest := secure.NewDigest()
 		n, err := io.Copy(io.MultiWriter(w, digest), io.LimitReader(data, bound+1))
 		if err == nil && n > bound {
-			err = ErrCapacity
+			err = ErrFileLimit
 		}
 		if err != nil {
 			return nil, err
@@ -131,7 +131,7 @@ func (s *Service) StagePeSITFile(ctx context.Context, scope store.Scope, actor s
 		return &PeSITStaged{Size: n, SHA256: hex.EncodeToString(digest.Sum(nil))}, nil
 	}
 	var staged *PeSITStaged
-	_, _, err := s.ReceiveObject(ctx, name, bound, func(output io.Writer) error {
+	_, _, err := s.receiveUnannounced(ctx, name, bound, func(output io.Writer) error {
 		var err error
 		staged, err = copyCounted(output)
 		return err
