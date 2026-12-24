@@ -47,7 +47,15 @@ func processingReviewDefinition(c *store.Configuration, a, r store.ProcessingRev
 	return store.ProcessingReviewDefinition{Profile: "independent-processing-workflow-review-v1", Author: a, Reviewer: r, Workflow: store.ProcessingReviewWorkflow{ID: c.ID, Version: c.Version, Hash: hash}, WorkflowRevision: c.Revision, Definition: raw, ExpiresAt: until.UTC()}, nil
 }
 func (s *Service) beginProcessingReview(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
-	t, err := s.Custody.DB.BeginApproval(ctx, scope)
+	return startProcessingReview(ctx, scope, s.Custody.DB.BeginApproval)
+}
+
+// readProcessingReview is beginProcessingReview for whoever only looks and so holds nobody up.
+func (s *Service) readProcessingReview(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
+	return startProcessingReview(ctx, scope, s.Custody.DB.BeginApprovalReading)
+}
+func startProcessingReview(ctx context.Context, scope store.Scope, begin func(context.Context, store.Scope) (*store.Transaction, error)) (*store.Transaction, error) {
+	t, err := begin(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +190,7 @@ func (s *Service) RequestProcessingReview(ctx context.Context, scope store.Scope
 	return result(t, ctx, key, meaning, review.ID, processingReviewSummary(review))
 }
 func (s *Service) ProcessingReview(ctx context.Context, scope store.Scope, id string) (*store.ProcessingReview, error) {
-	t, err := s.beginProcessingReview(ctx, scope)
+	t, err := s.readProcessingReview(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +211,7 @@ func (s *Service) ProcessingReviews(ctx context.Context, scope store.Scope, afte
 	if (after != "" && !store.ValidID(after)) || limit < 1 || limit > 100 {
 		return nil, ErrInput
 	}
-	t, err := s.beginProcessingReview(ctx, scope)
+	t, err := s.readProcessingReview(ctx, scope)
 	if err != nil {
 		return nil, err
 	}

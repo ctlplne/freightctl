@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "F1081",
+  "observed_at": "2026-12-24",
+  "base_candidate": "7c603a29",
+  "qualification_claim": false,
+  "scope": "Looking at policies, proposals and reviews holds nobody up, and a storage limit that was just saved shows at once.",
+  "contract": [
+    "The 11 reads of approval policies, delivery reviews, onboarding approvals, task proposals and task reviews share the partner's accounts with everybody else who only reads them. Before, each took them for itself: it waited for every message being received, and everybody else waited for it.",
+    "They still wait for somebody who changes accounts or decides an approval, so nobody sees half a change. Whoever decides still takes the accounts alone from the first question on.",
+    "The page Storage per partner shows a saved limit or rule at once and not only after the list was read again. A second change made in that moment starts from the first one; before, it was refused with 'Somebody else changed this limit'."
+  ],
+  "first_failures": [
+    "GitHub ran TestPartnerStorageNativeBrowser for 7c603a29 and it failed at the rule for every partner. Repeated here with the answer to the list held back: the table still showed no rule after the page had said that it was saved (0 rows instead of 2).",
+    "The first form of the held answer took its hold away while an answer was still on its way, and the browser script stopped (3 runs). The hold now stays and lets everything through once it is released."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16 at schema 205; Brave 159 (Chromium) with its sandbox. No inference.",
+    "tests": "TestLookingAtApprovalsHoldsNobodyUp (each of the 11 reads beside a message being received and beside an account change, and four decisions that must wait) fails for all 11 reads before and passes after. TestPartnerStorageNativeBrowser with the answer to the list held back fails before and passes 3 of 3 times after, with 4 axe checks each. The integration suites of store, workflow, checks and delivery and the approval, proposal, review and dispatch journeys of the API and the command line: 700 tests pass and 4 do not. Those are the known gaps of this Mac: one encrypted FTPS peer image, two command-line checks for GitHub's Linux, and TestScheduledDeliveryRestoredFromBackupDoesNotSendASecondCopy, which passes with PostgreSQL's native tools. All but the store suite ran with the race detector.",
+    "red": "All 20 breaks are noticed: each read taking the accounts alone, each decision only sharing them, the shared hold being exclusive or none, and the page showing nothing, only a partner's limit or only the rule at once.",
+    "logs": {
+      "reading": {
+        "sha256": "aa701020c4a0eb114a0f991ad93d342bac08eacb914b5f634e8ad5c8e6d1b7f0",
+        "bytes": 524
+      },
+      "suites": {
+        "sha256": "ffaaaf94b9050a25d40430cb007e9cc5a280d1de7d9bf778bba32f33f0c05195",
+        "bytes": 208752
+      },
+      "restore": {
+        "sha256": "6d65e7b382096859aa0517afbaf843cc39cf39d74add508d33a583df6067dbe6",
+        "bytes": 219
+      },
+      "reds": {
+        "sha256": "5159d61b2cff94b2b4f0c923b8b5ba48b5607190faa5ae386d3b94b3dc811388",
+        "bytes": 3053
+      },
+      "browser_before": {
+        "sha256": "1f857980612eda3bec6b1b77bed229df5cb23b8874e7f7661f0a00cec93384a6",
+        "bytes": 395
+      },
+      "browser_after": {
+        "sha256": "bebca70a4e68606938d1595f2f5f1700330e040e7216ce3c8388bbe05fa3f688",
+        "bytes": 998
+      },
+      "browser_reds": {
+        "sha256": "1753ee3f57b707ac5ebe85afa28667c78f50d21e68f644bd8c79801dbad0ab7b",
+        "bytes": 579
+      }
+    }
+  },
+  "native": "For 7c603a29 GitHub's hosts confirmed F1079 except this page, and F1080 with D241: TestAShortAccountChangeFailsNobodyElse passes on x86 and arm64, the calendar journey passes, and so does the stock Prometheus check. No security finding; the macOS vulnerability job was cancelled again without a runner. This change is not run there yet.",
+  "limits": "Previews of a delivery review, a collection, its routing or its handoff, and the status of a handoff, still take the accounts alone. For FINISH: upload-cut against stock pure-ftpd failed on x86 because the test stops waiting for the upload to begin after 4 seconds; the upload itself was complete and correct."
+}

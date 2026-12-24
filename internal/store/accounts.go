@@ -279,7 +279,7 @@ func (s *Store) ChangeAccount(ctx context.Context, scope Scope, key string, requ
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, true)
+	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, accountsAlone)
 	if err != nil {
 		return nil, err
 	}

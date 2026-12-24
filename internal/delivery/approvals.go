@@ -83,7 +83,15 @@ func BindDispatchPolicy(ctx context.Context, t *store.Transaction, d *Definition
 	return nil
 }
 func (s *Service) dispatchBegin(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
-	t, err := s.Custody.DB.BeginApproval(ctx, scope)
+	return dispatchStart(ctx, scope, s.Custody.DB.BeginApproval)
+}
+
+// dispatchRead is dispatchBegin for whoever only looks and so holds nobody up.
+func (s *Service) dispatchRead(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
+	return dispatchStart(ctx, scope, s.Custody.DB.BeginApprovalReading)
+}
+func dispatchStart(ctx context.Context, scope store.Scope, begin func(context.Context, store.Scope) (*store.Transaction, error)) (*store.Transaction, error) {
+	t, err := begin(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +127,7 @@ func dispatchReceipt(ctx context.Context, t *store.Transaction, key, meaning, id
 func (s *Service) DispatchPolicy(ctx context.Context, scope store.Scope) (*store.OutboundDispatchPolicy, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.dispatchBegin(ctx, scope)
+	t, err := s.dispatchRead(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +383,7 @@ func (s *Service) DispatchDelivery(ctx context.Context, scope store.Scope, id st
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.dispatchBegin(ctx, scope)
+	t, err := s.dispatchRead(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -550,7 +558,7 @@ func (s *Service) DispatchReview(ctx context.Context, scope store.Scope, id stri
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.dispatchBegin(ctx, scope)
+	t, err := s.dispatchRead(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -567,7 +575,7 @@ func (s *Service) DispatchReview(ctx context.Context, scope store.Scope, id stri
 func (s *Service) DispatchReviews(ctx context.Context, scope store.Scope, after string, limit int) (*store.OutboundDispatchPage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.dispatchBegin(ctx, scope)
+	t, err := s.dispatchRead(ctx, scope)
 	if err != nil {
 		return nil, err
 	}

@@ -124,7 +124,7 @@ func (s *Store) SaveOnboarding(ctx context.Context, scope Scope, key string, com
 	defer cancel()
 	// Use the account management lock before authentication/session locks. A
 	// concurrent credential change must not cross the frozen review or deadlock.
-	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, true)
+	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, accountsAlone)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func (s *Store) Onboarding(ctx context.Context, scope Scope, id string, version 
 // BeginOnboardingManagement preserves the account/session lock order while
 // composing a recorded onboarding decision with other scoped services.
 func (s *Store) BeginOnboardingManagement(ctx context.Context, scope Scope) (*Transaction, error) {
-	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, true)
+	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, accountsAlone)
 	if err != nil {
 		return nil, err
 	}

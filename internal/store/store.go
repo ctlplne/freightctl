@@ -1033,10 +1033,21 @@ func (s *Store) Begin(ctx context.Context, scope Scope) (*Transaction, error) {
 }
 
 func (s *Store) begin(ctx context.Context, scope Scope, options pgx.TxOptions) (*Transaction, error) {
-	return s.beginAuthenticated(ctx, scope, options, false)
+	return s.beginAuthenticated(ctx, scope, options, accountsOpen)
 }
 
-func (s *Store) beginAuthenticated(ctx context.Context, scope Scope, options pgx.TxOptions, accountLock bool) (*Transaction, error) {
+// accountsHold is how a transaction holds the partner's accounts from its
+// first question on: not at all, together with others who only read them, or
+// alone because it may change them or decide something that rests on them.
+type accountsHold string
+
+const (
+	accountsOpen   accountsHold = ""
+	accountsShared accountsHold = `SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`
+	accountsAlone  accountsHold = `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`
+)
+
+func (s *Store) beginAuthenticated(ctx context.Context, scope Scope, options pgx.TxOptions, accounts accountsHold) (*Transaction, error) {
 	// PostgreSQL forbids FOR SHARE in a read-only transaction. Authenticate the
 	// browser and acquire its ordinary row fence first,then enforce READ ONLY
 	// before exposing the transaction to the read service. No domain mutation
@@ -1054,8 +1065,8 @@ func (s *Store) beginAuthenticated(ctx context.Context, scope Scope, options pgx
 		// Management serialization must precede browser-session/credential locks.
 		// Otherwise two managers can each hold a session needed by the other's
 		// invalidation while waiting on the partner's account command lock.
-		if accountLock {
-			questions.Queue(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, scope.Tenant+":"+scope.Partner+":accounts")
+		if accounts != accountsOpen {
+			questions.Queue(string(accounts), scope.Tenant+":"+scope.Partner+":accounts")
 		}
 		questions.Queue(signIn.sql, signIn.arguments...).QueryRow(t.signedIn)
 	})

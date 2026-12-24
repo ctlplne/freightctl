@@ -3860,7 +3860,7 @@
     {
       "id": "D241",
       "severity": "Availability: unrelated requests, received partner messages included, could fail with a vague 503",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of 7c603a29",
       "observed_on": "2026-12-24",
       "candidate": "4dabba60",
       "journey": "TestProcessingCalendarNativeBrowserReviewRecoveryQueuesOwnedInputAndKeepsOutputHeld",
@@ -3870,6 +3870,21 @@
       "resolution": "The program asks again for up to 2 seconds before it needs the fence, and then refuses by name.",
       "regression_evidence": [
         "docs/qualification/evidence/F1080-account-change-fails-nobody.json"
+      ]
+    },
+    {
+      "id": "D242",
+      "severity": "Minor: a correct save looked like it had no effect, and a second change could be refused with a wrong reason",
+      "state": "fixed locally",
+      "observed_on": "2026-12-24",
+      "candidate": "7c603a29",
+      "journey": "TestPartnerStorageNativeBrowser",
+      "title": "The storage page showed the old limit for a moment after a new one was saved",
+      "first_failure": "GitHub: native partner storage proof failed at \"ruled\"",
+      "cause": "The page said that the limit was saved and then read the whole list again; until that answer came, table and form kept the old limit and its old revision.",
+      "resolution": "The page puts the limit that the server confirmed into the list at once and then reads the list again.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1081-looking-holds-nobody-up.json"
       ]
     }
   ]

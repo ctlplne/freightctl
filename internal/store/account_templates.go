@@ -322,7 +322,7 @@ func (s *Store) CreateAccountFromTemplate(ctx context.Context, scope Scope, key 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, true)
+	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, accountsAlone)
 	if err != nil {
 		return nil, err
 	}

@@ -588,7 +588,7 @@ func (s *Store) RevokeAgent(ctx context.Context, scope Scope, key, id string) (*
 func (s *Store) changeAgentAccount(ctx context.Context, scope Scope, key, id string, command func(*Transaction, *Agent) (AccountCommand, error)) (*AccountResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, true)
+	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, accountsAlone)
 	if err != nil {
 		return nil, err
 	}

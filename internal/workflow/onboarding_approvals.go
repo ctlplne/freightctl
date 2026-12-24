@@ -37,7 +37,15 @@ type OnboardingApprovalPolicyResult struct {
 }
 
 func (s *Service) approvalBegin(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
-	t, err := s.Custody.DB.BeginApproval(ctx, scope)
+	return approvalStart(ctx, scope, s.Custody.DB.BeginApproval)
+}
+
+// approvalRead is approvalBegin for whoever only looks and so holds nobody up.
+func (s *Service) approvalRead(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
+	return approvalStart(ctx, scope, s.Custody.DB.BeginApprovalReading)
+}
+func approvalStart(ctx context.Context, scope store.Scope, begin func(context.Context, store.Scope) (*store.Transaction, error)) (*store.Transaction, error) {
+	t, err := begin(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +58,7 @@ func (s *Service) approvalBegin(ctx context.Context, scope store.Scope) (*store.
 func (s *Service) OnboardingApprovalPolicy(ctx context.Context, scope store.Scope) (*store.OnboardingApprovalPolicy, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.approvalBegin(ctx, scope)
+	t, err := s.approvalRead(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +260,7 @@ func (s *Service) OnboardingApprovalStatus(ctx context.Context, scope store.Scop
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.approvalBegin(ctx, scope)
+	t, err := s.approvalRead(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +285,7 @@ func (s *Service) OnboardingApprovalStatus(ctx context.Context, scope store.Scop
 func (s *Service) ListOnboardingApprovals(ctx context.Context, scope store.Scope, after string, limit int) (*store.OnboardingApprovalPage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.approvalBegin(ctx, scope)
+	t, err := s.approvalRead(ctx, scope)
 	if err != nil {
 		return nil, err
 	}

@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1081](docs/qualification/evidence/F1081-looking-holds-nobody-up.json)
+lets everybody look at approval policies, proposals and reviews without
+holding up a delivery or a received message, and shows a saved storage limit
+at once (D242). GitHub's hosts confirmed F1080 below.
+
 [F1080](docs/qualification/evidence/F1080-account-change-fails-nobody.json)
 repairs D241: a request, or a message a partner sends, could fail with a vague
 503 because somebody changed an account or opened a list of reviews in the same

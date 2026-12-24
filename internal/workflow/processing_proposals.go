@@ -108,7 +108,15 @@ func processingProposalSummary(r *store.ProcessingProposal) store.ProcessingProp
 }
 
 func (s *Service) beginProcessingProposal(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
-	t, err := s.Custody.DB.BeginApproval(ctx, scope)
+	return startProcessingProposal(ctx, scope, s.Custody.DB.BeginApproval)
+}
+
+// readProcessingProposal is beginProcessingProposal for whoever only looks and so holds nobody up.
+func (s *Service) readProcessingProposal(ctx context.Context, scope store.Scope) (*store.Transaction, error) {
+	return startProcessingProposal(ctx, scope, s.Custody.DB.BeginApprovalReading)
+}
+func startProcessingProposal(ctx context.Context, scope store.Scope, begin func(context.Context, store.Scope) (*store.Transaction, error)) (*store.Transaction, error) {
+	t, err := begin(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +255,7 @@ func (s *Service) ProcessingProposal(ctx context.Context, scope store.Scope, id 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.beginProcessingProposal(ctx, scope)
+	t, err := s.readProcessingProposal(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +291,7 @@ func (s *Service) ProcessingProposals(ctx context.Context, scope store.Scope, af
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t, err := s.beginProcessingProposal(ctx, scope)
+	t, err := s.readProcessingProposal(ctx, scope)
 	if err != nil {
 		return nil, err
 	}

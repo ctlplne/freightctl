@@ -93,7 +93,7 @@ func (s *Store) RegisterExchangeEndpoint(ctx context.Context, scope Scope, key s
 	defer cancel()
 	// Reuse account-management lock order. Pin credentials after obtaining
 	// manager serialization, so rotation cannot interleave registration.
-	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, true)
+	t, err := s.beginAuthenticated(ctx, scope, pgx.TxOptions{}, accountsAlone)
 	if err != nil {
 		return nil, err
 	}
