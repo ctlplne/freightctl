@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "F1082",
+  "observed_at": "2026-12-24",
+  "base_candidate": "69a57c7b",
+  "qualification_claim": false,
+  "scope": "Browser, mail and partner journeys that no workflow ran now run on GitHub, and a check names any test that would be forgotten again.",
+  "contract": [
+    "21 browser journeys (accounts, groups, sign-up, branding, partner configuration, files, resumed transfers, runs, notifications and the audit record), 4 browser journeys with mail 7 mail journeys through a stock relay, 2 JetStream tests against a stock nats-server and one signed AS2 refusal are named in the workflows stock-peers.yml and native-linux.yml.",
+    "scripts/test-every-test-runs.py, which the core checks run, reads each go test call of the workflows and of the scripts they start: its build tags, packages and name pattern. It fails if a test behind a build tag of its own is reached by none of them and is not listed there with a reason, and also if such an entry is no longer needed."
+  ],
+  "first_failures": [
+    "The check's first run named 74 tests. 16 of them run on Windows, where the whole suite runs, and 35 are the tests above. The other 23 are listed with their reasons. For two of the 35, one JetStream test and the AS2 refusal, no record named an earlier pass."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16 at schema 205; Brave 159 (Chromium) with its sandbox; stock nginx and Python's smtpd stand-in as mail relay. No inference.",
+    "tests": "All 32 journeys pass on their first run here, 21 without mail, 7 through the relay and 4 in the browser with mail, each with the race detector, and so do the 2 JetStream tests and the AS2 refusal: nothing had broken unnoticed. TestGuestInvitationMailNativeBrowser, which GitHub runs already and now shares a step with four of them, passes as well.",
+    "red": "Seven ways to fool the check are all noticed: a name, a tag or a package dropped from a workflow, a new test that nothing runs, an entry that is no longer needed or names a test that is gone, and the scripts left unread.",
+    "logs": {
+      "browser": {
+        "sha256": "da1e3b385f68e037b80a93f029b392be30bb9eb9027cfdf77ca546c3bf737dcd",
+        "bytes": 10510
+      },
+      "mail": {
+        "sha256": "754ec43febfbae1c7e591cb029b3327a5d15636f9a5421f95429f2a82646d743",
+        "bytes": 2407
+      },
+      "mail_browser": {
+        "sha256": "30cfc783762ef23337316d7cdcb4b631908094cca86f8dccfc269bccd917cdd5",
+        "bytes": 523
+      },
+      "jetstream": {
+        "sha256": "d96e234350a1d12c60cca491b08b9e17b0fef2b437ec2cae5127f6353fc9dd51",
+        "bytes": 751
+      },
+      "as2": {
+        "sha256": "39d4e4875e93945de310dea09c6d4e7709d32373885e9cdf25705ec1a98a257e",
+        "bytes": 661
+      },
+      "guard_reds": {
+        "sha256": "acf7a893fa08fd9b080affc4e529695770f86f675775d92170b47366373ed3bb",
+        "bytes": 180
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "21 tests with stock peers still run on no machine of GitHub: 9 whose peer a workflow already has, and 12 whose peer none sets up, such as AS1, LDAP, OIDC and a full database disk. Two of the 23 listed entries are no gap: one is a second process of other tests, and one runs under a name that a script puts together. The check reads names and tags; it does not prove that a step was not skipped."
+}

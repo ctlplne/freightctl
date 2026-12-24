@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1082](docs/qualification/evidence/F1082-every-test-runs.json)
+runs 35 browser, mail and partner tests on GitHub that no workflow named, and adds
+a check that names every test that nothing runs. The 23 that
+remain stand there with their reasons.
+
 [F1081](docs/qualification/evidence/F1081-looking-holds-nobody-up.json)
 lets everybody look at approval policies, proposals and reviews without
 holding up a delivery or a received message, and shows a saved storage limit

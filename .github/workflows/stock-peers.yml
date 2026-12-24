@@ -196,7 +196,7 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
             -run '^TestGuestNativeBrowserDelegatesInvitesRedeemsAndRevokes$' -v ./internal/api
-      - name: Browser retries a pending guest after the stock mail relay loses its reply
+      - name: Browser retries a pending guest after the stock mail relay loses its reply, and mails shares, packages, forms and sign-ups
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
@@ -206,8 +206,8 @@ jobs:
           sudo apt-get update -q
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends nginx libnginx-mod-mail libnginx-mod-stream
           sudo systemctl stop nginx || true
-          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser,securemailpeer -timeout=180s -count=1 \
-            -run '^TestGuestInvitationMailNativeBrowser$' -v ./internal/api
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser,securemailpeer -timeout=15m -count=1 \
+            -run '^(TestGuestInvitationMailNativeBrowser|TestShareMailNativeBrowserEmailsTheLink|TestPackageMailNativeBrowser|TestFormMailNativeBrowser|TestSignUpMailNativeBrowser)$' -v ./internal/api
       - name: Journey J04 resumes after a cut connection, Chromium death or HTTPS server death, then shares and revokes
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:
@@ -235,6 +235,24 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=600s -count=1 \
             -run '^TestForm(NativeBrowserPublishesSubmitsStartsExportsAndCloses|ChecksNativeBrowser|UploadNativeBrowser)$' -v ./internal/api
+      - name: Browser manages accounts, groups, sign-up, branding and a partner configuration
+        if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          test "$(uname -m)" = x86_64
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=30m -count=1 \
+            -run '^(TestBulkRevokeNativeBrowserRevokesOnlyTheChosenAccounts|TestAccountGroupsNativeBrowserLimitAFolderToItsMembers|TestAccountImportNativeBrowserImportsAListOnce|TestAccountInactivityNativeBrowserShowsReactivatesAndChangesTheRule|TestStopNoticesNativeBrowserShowWhatBecameOfEach|TestAccountTemplateNativeBrowserMakesAPersonWithTheirOwnFolder|TestSFTPLoginNamesNativeBrowserSetsANameOnce|TestGuestRegistrationNativeBrowserPublishesAsksApprovesAndDeclines|TestPartnerBrandingNativeBrowserSetsShowsAndRemovesTheSign|TestPartnerConfigurationNativeBrowserPlansRefusesStaleAndApplies|TestMigrationWavesNativeBrowserList)$' -v ./internal/api
+      - name: Browser manages files, resumes cut transfers, and follows runs, notifications and the audit record
+        if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          test "$(uname -m)" = x86_64
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=30m -count=1 \
+            -run '^(TestFileManagerNativeBrowserMakesRenamesMovesAndDeletes|TestBatchUploadNativeBrowserDropsAndChoosesSeveralFiles|TestShareNativeBrowserResumesAfterCut|TestPackageNativeBrowserResumesAfterCut|TestFormFileRequestNativeBrowser|TestDeliveryCancelNativeBrowser|TestWorkflowRunsNativeBrowser|TestNotificationNativeBrowserListsDetailsAndRevokes|TestAttentionDigestNativeBrowserListsAndStops|TestAuditExportNativeBrowser)$' -v ./internal/api
       - name: Collected stock SFTP artifact through browser custody to stock SFTP
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:

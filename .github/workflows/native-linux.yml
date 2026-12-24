@@ -214,7 +214,17 @@ jobs:
           curl --version | head -1
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,cmspeer -count=1 -p 1 -race -v \
-            -run '^TestNativeAS(2(DurablePreparation|HTTPDelivery|InboundCustody|InboundCallback|MessageCertificateRollover|OutboundReceiptRollover|EnvelopedDataDelivery)|1MailDropReceive|3FTPSReceive)$' ./cmd/freightctl
+            -run '^TestNativeAS(2(DurablePreparation|HTTPDelivery|InboundCustody|InboundCallback|CanonicalNegativeCallback|MessageCertificateRollover|OutboundReceiptRollover|EnvelopedDataDelivery)|1MailDropReceive|3FTPSReceive)$' ./cmd/freightctl
+      - name: JetStream delivery to a stock nats-server with lost acknowledgements and read-only reconcile
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          umask 077
+          sh scripts/go.sh run ./cmd/freightctl init
+          sh scripts/go.sh test -tags=integration,jetstreampeer -count=1 -p 1 -race -v -timeout 10m \
+            -run '^TestJetStream(PublishAcknowledgesDeduplicatesAndReadsBack|DeliveryIndependentApprovalLostAcknowledgementAndReadOnlyReconcile)$' ./internal/jetstream ./internal/api
       - name: Stock pure-ftpd as an independent FTPS server (explicit and implicit builds)
         id: pureftpd
         if: ${{ !cancelled() && steps.stock_clients.outcome == 'success' }}
@@ -371,7 +381,7 @@ jobs:
           docker build --quiet --label "freightctl.workspace=$PWD" \
             --label freightctl.purpose=smb-interoperability \
             --tag freightctl-smb-peer:4.21.9-r1 scripts/peers/samba
-          docker run --rm --entrypoint smbd freightctl-smb-peer:4.21.9-r1 --version | grep -qx 'Version 4.21.9'
+          docker run --rm --entrypoint smbd freightctl-smb-peer:4.21.9-r1 --version | grep -x 'Version 4.21.9'
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,smbpeer -count=1 -p 1 -race -v \
             -run '^TestSMBDeliveryStockSambaEncryptedHiddenPartialNoReplaceRenameAndLostAnswer$' ./internal/api
@@ -452,7 +462,7 @@ jobs:
           sudo systemctl stop nginx || true
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,securemailpeer -count=1 -p 1 -race -v -timeout 30m \
-            -run '^(TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure|TestFileNotificationsByMailThroughAStockRelay)$' ./internal/api
+            -run '^(TestSecureMailStockClientsSendLinksThroughAStockRelayAndWithdrawThemOnFailure|Test(FileNotificationsByMail|AccountStopNoticesByMail|AttentionDigestsByMail|SecureFormsMailed|GuestInvitationsMailed|GuestSignUpApprovalsMailed|GuestPackagesMailed|ShareLinksMailed)ThroughAStockRelay)$' ./internal/api
       - name: PeSIT receive from and delivery to stock Waarp Gateway over TLS 1.3
         # Waarp publishes linux/amd64 binaries only: run where they are native.
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' && matrix.arch == 'x86_64' }}
