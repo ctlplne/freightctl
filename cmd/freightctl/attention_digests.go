@@ -32,6 +32,13 @@ func runAttentionDigests(command string, args []string, stdout, stderr io.Writer
 	digest := f.String("digest-id", "", "digest UUID (attention-digest-revoke)")
 	poll := f.Duration("poll", time.Minute, "attention-digest-worker: wait between passes (1s to 1h)")
 	once := f.Bool("once", false, "attention-digest-worker: queue due windows, work due runs, then exit")
+	var storage string
+	var maximum int64
+	if command == "attention-digest-worker" {
+		f.StringVar(&storage, "storage", "", "the servers' custody directory, to count who is near its storage limit; without it that is not checked")
+		f.Int64Var(&maximum, "max-stored-bytes", 1<<30, "total custody quota, as the servers have it")
+		storedObjects(f)
+	}
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -91,7 +98,15 @@ func runAttentionDigests(command string, args []string, stdout, stderr io.Writer
 		}
 		return print(map[string]string{"digest_id": *digest, "state": "revoked"})
 	case "attention-digest-worker":
-		w := &notify.DigestWorker{DB: db, Scope: scope}
+		read, done, err := attentionOf(db, storage, maximum)
+		if err != nil {
+			return err
+		}
+		defer done()
+		if storage == "" {
+			fmt.Fprintln(stderr, storageUnread)
+		}
+		w := &notify.DigestWorker{DB: db, Scope: scope, Attention: read}
 		report := func(r *notify.DigestResult) {
 			b, _ := json.Marshal(r)
 			fmt.Fprintf(stdout, "%s\n", b)

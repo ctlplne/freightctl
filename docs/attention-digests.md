@@ -98,9 +98,19 @@ only those sections. Names are the Attention section kinds
 (`credential_expiry`, `report_schedule_overdue`, `report_windows_missed`,
 `delivery_attention`, `held_files`, `collection_missing`, `arrival_missing`,
 `partner_certificate_expiry`, `guest_registration_requests`,
-`accounts_stopping`, `stop_notices_failed`), each once. They are kept in the list's order, and the
+`accounts_stopping`, `stop_notices_failed`, `storage_near_limit`), each once. They are kept in the list's order, and the
 database refuses any other choice. A digest's sections are part of its
 definition and never change; stop it and make another to choose again.
+
+`storage_near_limit` counts who has used 80 percent of what it may store
+([full storage](storage-full.md#a-warning-before-a-limit-is-reached)). That is
+written down beside the files, so the worker must run where it can read them:
+add the servers' `--storage` directory and `--max-stored-bytes` to
+`attention-digest-worker`. A worker without them says so when it starts. If a
+digest names that section and the worker cannot check it, a mail about other
+sections says "Not checked: Storage nearly full". With nothing else to mail,
+the run is tried again and ends as failed with `attention_unavailable`. It is
+never recorded as "nothing to report".
 
 Repeating a create with the same `digest_id` and definition answers the
 same digest (the same sections in another order count as the same). The

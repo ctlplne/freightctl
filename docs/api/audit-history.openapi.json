@@ -2006,7 +2006,8 @@
                     "partner_certificate_expiry",
                     "guest_registration_requests",
                     "accounts_stopping",
-                    "stop_notices_failed"
+                    "stop_notices_failed",
+                    "storage_near_limit"
                   ]
                 },
                 "visible": {

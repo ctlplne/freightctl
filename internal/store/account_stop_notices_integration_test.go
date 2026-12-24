@@ -203,7 +203,7 @@ func TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed(t *testing.T) {
 	section := func(scope Scope) AttentionSection {
 		t.Helper()
 		a, err := f.db.Attention(ctx, scope, 7*24*time.Hour)
-		if err != nil || len(a.Sections) != 11 || a.Sections[10].Kind != "stop_notices_failed" {
+		if err != nil || len(a.Sections) != 12 || a.Sections[10].Kind != "stop_notices_failed" {
 			t.Fatal("attention sections", err)
 		}
 		return a.Sections[10]

@@ -37,7 +37,7 @@ class MetadataSummaryContracts(unittest.TestCase):
     def test_exact_profile_has_one_safe_result_with_no_raw_records_or_paths(self):
         summary = self.summary(self.fixture())
         self.assertEqual(summary["schema"], CURRENT_PROFILE["schema"])
-        self.assertEqual(summary["schema"], 203)
+        self.assertEqual(summary["schema"], 204)
         self.assertEqual(summary["metadata_tables"], 159)
         self.assertEqual(summary["forced_rls_tables"], 158)
         self.assertEqual(summary["restored_rows"], 159)

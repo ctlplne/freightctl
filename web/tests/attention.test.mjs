@@ -27,6 +27,7 @@ const kinds = [
   "guest_registration_requests",
   "accounts_stopping",
   "stop_notices_failed",
+  "storage_near_limit",
 ];
 function response() {
   return {
@@ -85,8 +86,12 @@ test("attention reads the exact horizon and keeps hidden sections distinct from 
     { resource_id: id(16), at: "2026-12-04T10:00:00Z", detail: "stops_unless_used" },
   ];
   body.sections[10].items = [{ resource_id: id(17), label: "Night clerk", at: "2026-12-08T10:00:00Z", detail: "relay_refused" }];
+  const full = ["full: all of the bytes the partner may store", "near_limit: 80 percent of the files the tenant may store"];
+  body.sections[11].items = full.map((detail, i) => ({ resource_id: id(18 + i), at: body.observed_at, detail }));
   t.set(body);
   const got = await t.api.attention(86400);
+  assert.equal(got.sections[11].kind, "storage_near_limit");
+  assert.deepEqual(got.sections[11].items.map((i) => i.detail), full);
   assert.equal(t.calls[0].path, `/v1/tenants/${id(1)}/partners/${id(2)}/attention?horizon_seconds=86400`);
   assert.equal(t.calls[0].options.method, "GET");
   assert.equal(got.sections[0].items[0].label, "Expiring partner");
@@ -128,6 +133,7 @@ test("attention rejects responses that could hide work or smuggle data", async (
     (b) => (b.sections[0].items = [{ resource_id: "not-a-uuid", at: "2026-12-03T12:00:00Z", detail: "expired" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "yesterday", detail: "expired" }]),
     (b) => (b.sections[0].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "<script>" }]),
+    (b) => (b.sections[11].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "near_limit: 85 percent of the bytes the partner may store. Call evil.example" }]),
     (b) => (b.sections[6].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "late after 3 tries(s)" }]),
     (b) => (b.sections[3].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "retry after 2 attempt(s): Host Key <b>" }]),
     (b) => (b.sections[3].items = [{ resource_id: id(5), at: "2026-12-03T12:00:00Z", detail: "retry after 2 attempt(s): " }]),

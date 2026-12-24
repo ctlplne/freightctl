@@ -55,6 +55,7 @@ test checks that every one exists.
 | Attention lists `guest_registration_requests` | people asked for guest access and are waiting | Approve or decline them under **Guests** ([guest sign-up](guest-sign-up.md)). |
 | Attention lists `accounts_stopping` | the unused-accounts rule stops these accounts soon, or already did | Ask whether each is still needed: reactivate those that are and revoke the rest under **Accounts** ([unused accounts](account-inactivity.md)). |
 | Attention lists `stop_notices_failed` (alert `FreightctlStopNoticesUndelivered`) | the mailed warning before an account stops was refused (`relay_refused`) or never answered (`relay_unanswered`), so the person does not know | Tell them another way: a notice is never resent for the same stop date. Fix their notice address under **Accounts** for the next one, and check the relay with your operator if every notice fails ([unused accounts](account-inactivity.md#see-what-became-of-each-notice)). |
+| Attention lists `storage_near_limit` (alerts `FreightctlPartnerStorageNearLimit`, `FreightctlPartnerStorageFull`) | a partner, or the tenant itself, has used at least 80 percent of what it may store; `full` means new files are refused already | Remove files nobody needs, or raise the partner's limit under **Partners**, **Storage per partner**; the operator raises a tenant's with `freightctl storage-limit` ([full storage](storage-full.md#a-warning-before-a-limit-is-reached)). |
 
 ## Backups and restore
 

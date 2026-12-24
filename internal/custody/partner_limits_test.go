@@ -155,6 +155,9 @@ func TestATallyFromBeforeThePartners(t *testing.T) {
 	if _, _, counted, err = d.Shares(tenant, []string{greedy}, 1000); err != nil || counted {
 		t.Fatal("partners nobody counted", counted, err)
 	}
+	if list, err := d.NearLimit(tenant, "", 1000); !errors.Is(err, ErrTenantsUncounted) || list != nil {
+		t.Fatal("nobody near a limit before the count", list, err)
+	}
 	if list, err := d.Tenants(); err != nil || len(list) != 1 || list[0].Bytes != 400 {
 		t.Fatal("the tenants it did count", list, err)
 	}
@@ -170,6 +173,9 @@ func TestATallyFromBeforeThePartners(t *testing.T) {
 	}
 	if _, each, counted, err := d.Shares(tenant, []string{greedy}, 1000); err != nil || !counted || each[0] != (Share{Bytes: 501, Objects: 2, MaxBytes: 500}) {
 		t.Fatal(each, counted, err)
+	}
+	if list, err := d.NearLimit(tenant, greedy, 1000); err != nil || len(list) != 1 || list[0].Part < 1 {
+		t.Fatal(list, err)
 	}
 }
 

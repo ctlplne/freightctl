@@ -46,7 +46,7 @@ type AttentionDigestInput struct {
 // AttentionSectionKinds are the Attention list's sections in the order it
 // lists them; a digest's chosen sections are kept in this order.
 var AttentionSectionKinds = []string{"credential_expiry", "report_schedule_overdue", "report_windows_missed", "delivery_attention", "held_files",
-	"collection_missing", "arrival_missing", "partner_certificate_expiry", "guest_registration_requests", "accounts_stopping", "stop_notices_failed"}
+	"collection_missing", "arrival_missing", "partner_certificate_expiry", "guest_registration_requests", "accounts_stopping", "stop_notices_failed", StorageNearLimit}
 
 // digestSections checks a digest's chosen sections (known, not repeated)
 // and puts them in the Attention list's order; none stays none.

@@ -95,6 +95,14 @@
         {
           "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\"}",
           "values": "0x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\"}",
+          "values": "0x180"
         }
       ],
       "alert_rule_test": [
@@ -181,6 +189,16 @@
         {
           "eval_time": "180m",
           "alertname": "FreightctlStopNoticesUndelivered",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlPartnerStorageFull",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlPartnerStorageNearLimit",
           "exp_alerts": []
         }
       ]
@@ -372,6 +390,22 @@
         {
           "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\",state=\"relay_unanswered\"}",
           "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\"}",
+          "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_section_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\"}",
+          "values": "0x9 3x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\",state=\"full\"}",
+          "values": "0x9 1x170"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\",state=\"near_limit\"}",
+          "values": "0x9 2x170"
         }
       ],
       "alert_rule_test": [
@@ -731,6 +765,50 @@
               }
             }
           ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "FreightctlPartnerStorageFull",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlPartnerStorageFull",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "critical",
+                "instance": "files-1:8443",
+                "job": "freightctl-attention"
+              },
+              "exp_annotations": {
+                "summary": "1 storage limit(s) of this tenant or its partners are used up",
+                "description": "New files of whoever is listed are refused with 507; stored files are kept. Open Needs attention, section Storage nearly full, then remove files nobody needs or raise the partner's limit under Partners, Storage per partner."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "14m",
+          "alertname": "FreightctlPartnerStorageNearLimit",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "16m",
+          "alertname": "FreightctlPartnerStorageNearLimit",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "instance": "files-1:8443",
+                "job": "freightctl-attention"
+              },
+              "exp_annotations": {
+                "summary": "2 storage limit(s) of this tenant or its partners are at least 80 percent used",
+                "description": "Nothing is refused yet. Open Needs attention, section Storage nearly full, then make room or raise the partner's limit before its next large file."
+              }
+            }
+          ]
         }
       ]
     },
@@ -781,6 +859,10 @@
         {
           "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\"}",
           "values": "1x180"
+        },
+        {
+          "series": "freightctl_attention_visible{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\"}",
+          "values": "1x180"
         }
       ],
       "alert_rule_test": [
@@ -828,6 +910,10 @@
         {
           "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"stop_notices_failed\",state=\"relay_refused\"}",
           "values": "0x9 1x30 0x140"
+        },
+        {
+          "series": "freightctl_attention_items{instance=\"files-1:8443\",job=\"freightctl-attention\",kind=\"storage_near_limit\",state=\"near_limit\"}",
+          "values": "0x9 1x3 0x167"
         }
       ],
       "alert_rule_test": [
@@ -889,6 +975,21 @@
         {
           "eval_time": "180m",
           "alertname": "FreightctlStopNoticesUndelivered",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "12m",
+          "alertname": "FreightctlPartnerStorageNearLimit",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "30m",
+          "alertname": "FreightctlPartnerStorageNearLimit",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "180m",
+          "alertname": "FreightctlPartnerStorageNearLimit",
           "exp_alerts": []
         }
       ]

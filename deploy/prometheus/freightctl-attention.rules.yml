@@ -172,6 +172,26 @@
             "summary": "{{ $value }} account(s) stop inside the look-ahead window unless used",
             "description": "The unused-accounts rule will refuse their sign-ins at the listed time. Ask the people concerned to sign in, or let the rule stop accounts nobody needs."
           }
+        },
+        {
+          "alert": "FreightctlPartnerStorageFull",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"storage_near_limit\",state=\"full\"}) > 0",
+          "for": "1m",
+          "labels": {"severity": "critical"},
+          "annotations": {
+            "summary": "{{ $value }} storage limit(s) of this tenant or its partners are used up",
+            "description": "New files of whoever is listed are refused with 507; stored files are kept. Open Needs attention, section Storage nearly full, then remove files nobody needs or raise the partner's limit under Partners, Storage per partner."
+          }
+        },
+        {
+          "alert": "FreightctlPartnerStorageNearLimit",
+          "expr": "sum by (job, instance) (freightctl_attention_items{kind=\"storage_near_limit\",state=\"near_limit\"}) > 0",
+          "for": "5m",
+          "labels": {"severity": "warning"},
+          "annotations": {
+            "summary": "{{ $value }} storage limit(s) of this tenant or its partners are at least 80 percent used",
+            "description": "Nothing is refused yet. Open Needs attention, section Storage nearly full, then make room or raise the partner's limit before its next large file."
+          }
         }
       ]
     }

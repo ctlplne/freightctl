@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,7 +15,23 @@ type Attention struct {
 	ObservedAt time.Time          `json:"observed_at"`
 	Horizon    int64              `json:"horizon_seconds"`
 	Sections   []AttentionSection `json:"sections"`
+	// Storage says whose storage the caller may read about. The numbers
+	// stand beside the files, so custody.Service.Attention fills in that
+	// section; without it the section stays hidden.
+	Storage StorageReach `json:"-"`
 }
+
+// StorageNearLimit is the section on who is about to fill its storage.
+const StorageNearLimit = "storage_near_limit"
+
+// StorageReach is whose storage an account may read about.
+type StorageReach int
+
+const (
+	NoStorage StorageReach = iota
+	PartnerStorage
+	TenantStorage
+)
 
 // A section the caller may not read is listed with Visible=false and no
 // items, so a missing permission is never mistaken for "nothing to do".
@@ -32,7 +49,8 @@ type AttentionItem struct {
 	Detail     string    `json:"detail"`
 }
 
-const attentionItems = 20
+// AttentionItems is how many items a section lists at most.
+const AttentionItems = 20
 
 func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duration) (*Attention, error) {
 	if horizon < time.Hour || horizon > 90*24*time.Hour || horizon%time.Second != 0 {
@@ -53,7 +71,7 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 	read := func(kind string, visible bool, query string, args ...any) error {
 		section := AttentionSection{Kind: kind, Visible: visible, Items: []AttentionItem{}}
 		if visible {
-			rows, err := t.Tx.Query(ctx, query, append(args, attentionItems+1)...)
+			rows, err := t.Tx.Query(ctx, query, append(args, AttentionItems+1)...)
 			if err != nil {
 				return err
 			}
@@ -64,7 +82,7 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 					return err
 				}
 				item.At = item.At.UTC()
-				if len(section.Items) == attentionItems {
+				if len(section.Items) == AttentionItems {
 					section.Truncated = true
 					continue
 				}
@@ -254,6 +272,20 @@ func (s *Store) Attention(ctx context.Context, scope Scope, horizon time.Duratio
 		 ORDER BY n.stops_at,n.actor_id LIMIT $3`, now, int64(horizon/time.Second)); err != nil {
 		return nil, err
 	}
+	// Who has used most of what it may store: the warning before a
+	// partner's files are refused. A tenant administrator, who sets the
+	// partners' limits, may read about the tenant and all of them, and an
+	// administrator of a partner about that partner. Listed last, so earlier
+	// sections keep their positions.
+	if t.Root == "/" && t.Has("admin") {
+		out.Storage = PartnerStorage
+		if _, err = t.tenantAdministrator(ctx); err == nil {
+			out.Storage = TenantStorage
+		} else if !errors.Is(err, ErrForbidden) {
+			return nil, err
+		}
+	}
+	out.Sections = append(out.Sections, AttentionSection{Kind: StorageNearLimit, Items: []AttentionItem{}})
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
 	}

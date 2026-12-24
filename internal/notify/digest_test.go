@@ -107,3 +107,41 @@ func TestDigestNamingSectionsCountsOnlyThose(t *testing.T) {
 		t.Fatalf("message:\n%s", raw)
 	}
 }
+
+// TestDigestSaysWhenStorageWasNotChecked: a worker that cannot read the
+// storage says so in the mail of a digest that asked for it, and only there.
+// Where it can, the section is counted without a date, because nobody knows
+// when the storage will be full.
+func TestDigestSaysWhenStorageWasNotChecked(t *testing.T) {
+	at := time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
+	list := func(visible bool) *store.Attention {
+		a := &store.Attention{ObservedAt: at, Horizon: 86400, Sections: []store.AttentionSection{
+			{Kind: "held_files", Visible: true, Items: []store.AttentionItem{{ResourceID: "22222222-2222-4222-8222-222222222222", At: at, Detail: "held"}}},
+			{Kind: store.StorageNearLimit, Visible: visible, Items: []store.AttentionItem{}},
+		}}
+		if visible {
+			a.Sections[1].Items = []store.AttentionItem{{ResourceID: "33333333-3333-4333-8333-333333333333", Label: "Payroll", At: at, Detail: "full: all of the bytes the partner may store"}}
+		}
+		return a
+	}
+	m := &store.NotificationMail{From: "freightctl@corp.example", To: "ops@partner.example"}
+	for _, c := range []struct {
+		say      string
+		sections []string
+		visible  bool
+		want     string
+	}{
+		{"chosen, not readable", []string{"held_files", store.StorageNearLimit}, false, "Not checked: Storage nearly full."},
+		{"not chosen", []string{"held_files"}, false, ""},
+		{"every section", nil, false, ""},
+		{"chosen and readable", []string{"held_files", store.StorageNearLimit}, true, "  Storage nearly full: 1\r\n"},
+	} {
+		a := chosenSections(list(c.visible), c.sections)
+		j := &store.AttentionDigestJob{RunID: "44444444-4444-4444-8444-444444444444", DigestID: "55555555-5555-4555-8555-555555555555", WindowAt: at, Sections: c.sections}
+		_, encoded, _ := strings.Cut(string(digestMessage(m, j, a, at)), "\r\n\r\n")
+		decoded, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(encoded)))
+		if body := string(decoded); err != nil || !strings.Contains(body, c.want) || strings.Contains(body, "Not checked") != (c.want != "" && !c.visible) || strings.Contains(body, "Payroll") {
+			t.Fatalf("%s: %v\n%s", c.say, err, body)
+		}
+	}
+}

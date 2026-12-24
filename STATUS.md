@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1077](docs/qualification/evidence/F1077-storage-warning.json)
+warns in Attention, by mail and by alert once a tenant or one of its partners
+has used 80 percent of what it may store (migration 204). GitHub's hosts
+confirmed F1076 below.
+
 [F1076](docs/qualification/evidence/F1076-storage-limit-of-one-partner.json)
 lets a tenant administrator see what each partner stores and limit a single
 one, in the browser, over HTTPS and on the command line (migration 203).

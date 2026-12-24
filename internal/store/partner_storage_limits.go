@@ -171,3 +171,29 @@ func (s *Store) PartnerStorageLimits(ctx context.Context, scope Scope, after str
 	}
 	return entries, next, t.Tx.Commit(ctx)
 }
+
+// PartnerLabels gives the names of these partners of the caller's tenant, as
+// far as they have one. Only a tenant administrator may ask.
+func (s *Store) PartnerLabels(ctx context.Context, scope Scope, partners []string) (map[string]string, error) {
+	t, err := s.Begin(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if _, err = t.tenantAdministrator(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT target_partner_id::text,coalesce(result->>'label','') FROM partner_registrations WHERE target_partner_id=ANY($1::uuid[])`, partners)
+	if err != nil {
+		return nil, err
+	}
+	labels := map[string]string{}
+	var id, label string
+	if _, err = pgx.ForEachRow(rows, []any{&id, &label}, func() error {
+		labels[id] = label
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return labels, t.Tx.Commit(ctx)
+}

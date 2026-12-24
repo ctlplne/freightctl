@@ -59,7 +59,7 @@ func (s *Server) readAttention(w http.ResponseWriter, r *http.Request) (*store.A
 	if !s.auditTurn(w, r) {
 		return nil, false
 	}
-	out, err := s.Service.DB.Attention(r.Context(), identity, time.Duration(seconds)*time.Second)
+	out, err := s.Service.Attention(r.Context(), identity, time.Duration(seconds)*time.Second)
 	if err != nil {
 		failure(w, err)
 		return nil, false

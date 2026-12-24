@@ -38,6 +38,7 @@ var digestTitles = map[string]string{
 	"guest_registration_requests": "Sign-up requests waiting for you",
 	"accounts_stopping":           "Accounts stopping unless used",
 	"stop_notices_failed":         "Stop notices that did not arrive",
+	store.StorageNearLimit:        "Storage nearly full",
 }
 
 // chosenSections keeps only the sections a digest names, in the list's
@@ -79,9 +80,23 @@ func digestLines(a *store.Attention) (lines []string, total int, more bool) {
 			more = true
 		}
 		total += len(s.Items)
+		if s.Kind == store.StorageNearLimit {
+			// Nobody knows when it will be full, only that it may be soon.
+			lines = append(lines, fmt.Sprintf("  %s: %s", title, count))
+			continue
+		}
 		lines = append(lines, fmt.Sprintf("  %s: %s (soonest %s)", title, count, soonest.UTC().Format(time.RFC3339)))
 	}
 	return lines, total, more
+}
+
+// storageUnchecked says the digest names the section on full storage, but
+// this worker could not read it. Unlike a permission the account lacks, that
+// comes from how the worker was started, so it must not look like good news.
+func storageUnchecked(j *store.AttentionDigestJob, a *store.Attention) bool {
+	return slices.Contains(j.Sections, store.StorageNearLimit) && slices.ContainsFunc(a.Sections, func(s store.AttentionSection) bool {
+		return s.Kind == store.StorageNearLimit && !s.Visible
+	})
 }
 
 // digestMessage is one digest as plain text. Its Message-ID is the run, the
@@ -104,6 +119,9 @@ func digestMessage(m *store.NotificationMail, j *store.AttentionDigestJob, a *st
 	}
 	for _, l := range lines {
 		fmt.Fprintf(qp, "%s\r\n", l)
+	}
+	if storageUnchecked(j, a) {
+		fmt.Fprintf(qp, "\r\nNot checked: %s. The digest worker could not read the storage, or this account may not.\r\n", digestTitles[store.StorageNearLimit])
 	}
 	fmt.Fprintf(qp, "\r\nOpen Attention in freightctl to see and act on them. This message carries counts only: never names, labels, paths or file contents.\r\n")
 	fmt.Fprintf(qp, "Digest %s, window %s, run %s (attempt %d).\r\n", j.DigestID, j.WindowAt.UTC().Format(time.RFC3339), j.RunID, j.Attempts+1)
@@ -139,6 +157,9 @@ func digestMessage(m *store.NotificationMail, j *store.AttentionDigestJob, a *st
 type DigestWorker struct {
 	DB    *store.Store
 	Scope store.Scope
+	// Attention reads the list; nil means DB.Attention, which cannot say
+	// who is near its storage limit (custody.Service.Attention can).
+	Attention func(context.Context, store.Scope, time.Duration) (*store.Attention, error)
 	// Send delivers a message; nil means SendMessage through the digest's
 	// relay. Tests may observe it.
 	Send func(context.Context, *store.NotificationMail, func(time.Time) []byte) (int, error)
@@ -160,6 +181,10 @@ func (w *DigestWorker) Once(ctx context.Context) (*DigestResult, error) {
 	if send == nil {
 		send = SendMessage
 	}
+	attention := w.Attention
+	if attention == nil {
+		attention = w.DB.Attention
+	}
 	for {
 		j, err := w.DB.ClaimAttentionDigest(ctx, w.Scope, 5*time.Minute)
 		if errors.Is(err, store.ErrNotFound) {
@@ -176,13 +201,15 @@ func (w *DigestWorker) Once(ctx context.Context) (*DigestResult, error) {
 			continue
 		}
 		o := store.AttentionDigestOutcome{}
-		a, err := w.DB.Attention(ctx, w.Scope, time.Duration(j.HorizonSeconds)*time.Second)
+		a, err := attention(ctx, w.Scope, time.Duration(j.HorizonSeconds)*time.Second)
 		if err == nil {
 			a = chosenSections(a, j.Sections)
 		}
 		if err != nil {
 			o = w.retry(j, "attention_unavailable")
-		} else if _, total, _ := digestLines(a); total == 0 {
+		} else if _, total, _ := digestLines(a); total == 0 && storageUnchecked(j, a) {
+			o = w.retry(j, "attention_unavailable")
+		} else if total == 0 {
 			zero := 0
 			o = store.AttentionDigestOutcome{State: "nothing_to_report", Items: &zero}
 		} else {

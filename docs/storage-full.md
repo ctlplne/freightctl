@@ -112,6 +112,46 @@ A limit set in the browser or over HTTPS is in force at once for every
 server on the same storage. One set on the command line, which may run on
 another machine, takes up to a minute, as for a tenant's limit.
 
+### A warning before a limit is reached
+
+A fuel gauge is of little use if it only speaks when the tank is empty. So
+from 80 percent of a limit on, **Attention** lists who is running out of
+room, in the section **Storage nearly full**:
+
+| Who looks | What they see |
+| --- | --- |
+| a tenant administrator | the tenant itself and every partner that has used 80 percent of its limit, the fullest first |
+| an administrator of a partner | that partner alone, and nothing about the others or the tenant |
+| any other account | that the section is hidden from them |
+
+An entry reads `near_limit: 85 percent of the bytes the partner may store`,
+or `full: all of the files the partner may store` once nothing more fits.
+Bytes and files are both compared, and the one closer to its end is named.
+A large file can be refused before the limit is quite reached, because it
+must fit as a whole.
+
+What to do: remove files nobody needs, or raise the partner's limit under
+**Partners**. Only the server's operator can raise the tenant's.
+
+The same warning comes in three more ways:
+- **By mail.** An [attention digest](attention-digests.md) counts it like
+  any other section, or alone with `"sections": ["storage_near_limit"]`.
+- **As an alarm.** `GET …/attention/metrics` counts it, and the shipped
+  alerts `FreightctlPartnerStorageNearLimit` and
+  `FreightctlPartnerStorageFull` watch those counts.
+- **On the command line**, with `freightctl attention`.
+
+How much is stored is written down beside the files, not in the database. So
+the digest worker and the command line must be told where that is, with the
+servers' `--storage`, `--max-stored-bytes`, `--max-stored-objects` and
+`--tenant-storage-percent`. Without `--storage` they say that storage was not
+checked. The section then counts as hidden, never as "nothing to do". The
+same holds on a server that has not finished its first count.
+
+A partner without a limit of its own is never listed, because only the
+tenant's limit or the whole storage can stop it. How full the whole storage
+is concerns all tenants, so it is shown to the operator alone.
+
 ### Who holds what
 
 `freightctl storage-tenants --storage DIR` on the server lists what each

@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "id": "F1077",
+  "observed_at": "2026-12-24",
+  "base_candidate": "3bf7c201",
+  "qualification_claim": false,
+  "scope": "A warning in Attention, its mailed digests, metrics and alerts before a tenant or one of its partners has used up what it may store.",
+  "contract": [
+    "From 80 percent of a limit on, in bytes or in files, Attention lists the holder in the new section storage_near_limit, the fullest first, and as full once nothing more fits. At most 20 are listed, and the list says when there are more.",
+    "A tenant administrator sees the tenant and all its partners. A root administrator of a partner sees that partner alone. For other accounts the section is hidden and says so.",
+    "The numbers come from the storage's own tally at the moment of the question; nothing is copied into PostgreSQL. A server that has not counted yet, or cannot read the storage, shows the section as hidden and the rest of the list as usual.",
+    "The command line and the digest worker check the storage only when told where it is (--storage). Otherwise they say that it was not checked. A digest that names the section then says so in its mail, or is tried again and ends as failed with attention_unavailable; it is never recorded as nothing to report.",
+    "Migration 204 lets a digest name the section. Two alerts ship with it: FreightctlPartnerStorageNearLimit (warning) and FreightctlPartnerStorageFull (critical)."
+  ],
+  "first_failures": [
+    "The new migration was at first not registered, so a fresh database stopped at schema 203. Registered, it was applied as an upgrade from 203.",
+    "Four older tests pinned the number of Attention sections at 11 and were raised to 12; one of them was found only by running it.",
+    "Neither of two full runs of the store package's integration tests was clean, at a load near 100 from other work. The first failed in TestNamespaceMigrationAndAtomicDirectoryCommands, TestNamespacePublicationBindsRevisionAndActorReceipts and TestAdministratorGivesAnEntryToAnotherAccount, whose fresh databases were still being migrated when their 60 seconds ended. The second failed only in TestAccountStopNoticesQueueOncePerStopAndSupersedeWhenUsed, which ran out of its 60 seconds while reading Attention. All four pass alone, three times each, and each passed in the other full run. The query this change adds took 17 of the 289 milliseconds of a list.",
+    "One of 20 breaks did not compile and proved nothing. It was repaired, and tests for a list longer than 20 and for storage that cannot be read were added with a break each."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 80 to 100; Go 1.27.5; PostgreSQL 16.15 at schema 204; Brave with Chromium 159 in its sandbox; stock promtool. No inference.",
+    "tests": "TestAttentionWarnsBeforeStorageIsFull (HTTPS, metrics, command line, digest worker, three kinds of account; with the race detector), TestNearLimitListsWhoRunsOutOfRoom, TestATallyFromBeforeThePartners, TestDigestSaysWhenStorageWasNotChecked, TestPartnerStorageNativeBrowser (now also finds the partner in Attention, 3 accessibility checks), stock promtool on the 19 rules and their unit test, the store package's Attention and account tests (three times), the Attention journeys of the command line, workflow and checks packages, 463 web tests, 51 contracts.",
+    "red": "25 breaks in the program are noticed.",
+    "logs": {
+      "journeys": {
+        "sha256": "faa6546f58363bbcb90964092201651d0100c4a79064a403970e8dd1d33a66c0",
+        "bytes": 2022
+      },
+      "units": {
+        "sha256": "aab9a2dde6c30b53331ff9b819cea2e7df9800e4413003fdc419bcef0ad2d3f5",
+        "bytes": 403
+      },
+      "store_attention": {
+        "sha256": "76fef516c0c32f69888428fc55efc0e7a359e1e925070f6e3ef394dff2c682cc",
+        "bytes": 2674
+      },
+      "store_alone": {
+        "sha256": "61c60a3a0b02d1df6aca5e527308d213c492106abdb22e05c9fdbe3f787c377b",
+        "bytes": 1216
+      },
+      "store_first_full_run_failed": {
+        "sha256": "bc939c20d72b734a2fffb384115ffdbe3ab789a48d5269dfc001d0ce0775c6c6",
+        "bytes": 546
+      },
+      "store_second_full_run_failed": {
+        "sha256": "88f9272a4d063087f7e08453734699e91d9c67ac3443c108a84b0aff80d57af3",
+        "bytes": 252
+      },
+      "browser": {
+        "sha256": "7e9a44be29caba226afbdb38741c7a2f333de7f2920237628b06249a735d4643",
+        "bytes": 1559
+      },
+      "web": {
+        "sha256": "99562390c763e279b4fa53404f0af6eae91a0b96dee2585c9c0094e83b6de072",
+        "bytes": 46925
+      },
+      "reds": {
+        "sha256": "f571e398d560fb5069a08b0574a45d47e0cfdbac34e3e3353987c47c99585127",
+        "bytes": 4043
+      }
+    }
+  },
+  "native": "GitHub's x86_64 and arm64 hosts ran F1076 for 3bf7c201: TestOnePartnerHasAStorageLimit and TestATenantAdministratorLimitsAPartner pass on both, and TestPartnerStorageNativeBrowser passes in the stock-peer run 51459366351. Two failures there were new and are left for FINISH under S003: on arm64 TestClientsBehindTheGatewayAreSeparateMachines, whose server found the port that the test had picked and released taken (HTTPS listener failed), and on x86_64 the stock mendelson OFTP2 receiver, which never began to listen. This record's own change has not run there yet.",
+  "limits": "The 80 percent are fixed. A partner without a limit of its own is not listed when the tenant's limit is what will stop it. There is no general rule for all partners, and an estate export does not carry the limits. A digest worker that cannot reach the storage directory cannot check it. Mail through a stock relay was not repeated for this section. A clean full run of the store package is owed; GitHub runs it after the push. Not run on GitHub yet."
+}

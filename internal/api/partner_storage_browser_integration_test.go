@@ -99,24 +99,25 @@ func TestPartnerStorageNativeBrowser(t *testing.T) {
 		Listed   bool   `json:"listed"`
 		Lost     bool   `json:"lost_answer"`
 		Conflict bool   `json:"conflict"`
+		Warned   bool   `json:"warned"`
 		Removed  bool   `json:"removed"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Lost || !observed.Conflict || !observed.Removed ||
-		observed.Axe != 2 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Lost || !observed.Conflict || !observed.Warned || !observed.Removed ||
+		observed.Axe != 3 || observed.External != 0 {
 		t.Fatalf("native partner storage proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
-	// Three decisions and no fourth from the answer that was lost.
+	// Four decisions and no fifth from the answer that was lost.
 	entries, _, err := service.DB.PartnerStorageLimits(ctx, scope, "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.ID == c.Partner && (e.Limit == nil || e.Limit.Revision != 3 || e.Limit.MaxBytes != nil || e.Limit.MaxObjects != nil || e.Limit.SetBy != identity.Actor) {
+		if e.ID == c.Partner && (e.Limit == nil || e.Limit.Revision != 4 || e.Limit.MaxBytes != nil || e.Limit.MaxObjects != nil || e.Limit.SetBy != identity.Actor) {
 			t.Fatalf("%+v", e.Limit)
 		}
 	}
-	t.Logf("sandboxed %s, Node %s: listed, limited over a lost answer, told of a conflict, removed; %d axe checks", observed.Browser, observed.Node, observed.Axe)
+	t.Logf("sandboxed %s, Node %s: listed, limited over a lost answer, told of a conflict, warned in Attention, removed; %d axe checks", observed.Browser, observed.Node, observed.Axe)
 }

@@ -2,7 +2,8 @@
 // Chromium-family browser drives the embedded UI served by the real HTTPS API
 // on real PostgreSQL: a tenant administrator sees what the tenant and each
 // partner store, gives one a limit although the first answer gets lost, is
-// told when somebody else changed it meanwhile, and takes it away again.
+// told when somebody else changed it meanwhile, finds the partner in Attention
+// once most of its limit is used, and takes the limit away again.
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { lstat, readFile, writeFile } from "node:fs/promises";
@@ -22,7 +23,7 @@ assert.ok(info.isFile() && !info.isSymbolicLink() && (info.mode & 0o077) === 0 &
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { phase: "launch", browser: "", node: process.version, listed: false, lost_answer: false, conflict: false, removed: false, accessibility: 0, external_requests: 0 };
+const summary = { phase: "launch", browser: "", node: process.version, listed: false, lost_answer: false, conflict: false, warned: false, removed: false, accessibility: 0, external_requests: 0 };
 
 let browser;
 try {
@@ -132,11 +133,33 @@ try {
   await payroll.getByText("At most 1.0 MiB (1,048,576 bytes)", { exact: true }).waitFor();
   summary.conflict = true;
 
-  // Empty fields take the limit away.
-  summary.phase = "removed";
+  // Attention warns once most of the limit is used, and not before.
+  summary.phase = "warned";
+  const attention = page.getByRole("region", { name: "Storage nearly full" });
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await attention.getByText("Nothing needs attention here.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Partners", exact: true }).click();
   await change.click();
   assert.equal(await size.inputValue(), "1");
   assert.equal(await limit.getByLabel("Unit").inputValue(), "MiB");
+  await size.fill("240000");
+  await limit.getByLabel("Unit").selectOption("bytes");
+  await limit.getByRole("button", { name: "Save limit" }).click();
+  await payroll.getByText("At most 234.4 KiB (240,000 bytes)", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  const warning = attention.locator("tbody tr");
+  await warning.getByText("near_limit: 83 percent of the bytes the partner may store", { exact: true }).waitFor();
+  assert.deepEqual((await warning.locator("td").allTextContents()).slice(0, 2), [config.target, "Payroll"]);
+  assert.equal(await warning.count(), 1);
+  await audit("storage warning accessibility");
+  if (config.screenshot) await attention.screenshot({ path: config.screenshot.replace(/\.png$/, "-warning.png") });
+  await page.getByRole("button", { name: "Partners", exact: true }).click();
+  summary.warned = true;
+
+  // Empty fields take the limit away.
+  summary.phase = "removed";
+  await change.click();
+  assert.equal(await size.inputValue(), "240000");
   await size.fill("");
   await limit.getByRole("button", { name: "Save limit" }).click();
   await region.getByRole("status").getByText("Payroll: No limit of its own.", { exact: false }).waitFor();

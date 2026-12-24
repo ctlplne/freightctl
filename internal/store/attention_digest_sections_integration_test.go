@@ -45,12 +45,20 @@ func TestAttentionDigestNamesTheSectionsItMails(t *testing.T) {
 	if _, err = f.db.CreateAttentionDigest(ctx, f.scope, other); !errors.Is(err, ErrConflict) {
 		t.Fatal("the same digest ID with another choice was not refused", err)
 	}
+	// The database knows every section the program does.
+	each, err := f.db.CreateAttentionDigest(ctx, f.scope, AttentionDigestInput{ID: secure.NewID(), Mail: mail, HorizonSeconds: 86400, EverySeconds: 3600, Sections: AttentionSectionKinds})
+	if err != nil || !slices.Equal(each.Sections, AttentionSectionKinds) {
+		t.Fatalf("a digest naming every section: %+v %v", each, err)
+	}
+	if err = f.db.RevokeAttentionDigest(ctx, f.scope, each.ID); err != nil {
+		t.Fatal(err)
+	}
 	all, err := f.db.CreateAttentionDigest(ctx, f.scope, AttentionDigestInput{ID: secure.NewID(), Mail: mail, HorizonSeconds: 86400, EverySeconds: 3600})
 	if err != nil || all.Sections != nil {
 		t.Fatalf("a digest naming no sections: %+v %v", all, err)
 	}
 	listed, err := f.db.AttentionDigests(ctx, f.scope)
-	if err != nil || len(listed) != 2 {
+	if err != nil || len(listed) != 3 {
 		t.Fatal(listed, err)
 	}
 	for _, l := range listed {

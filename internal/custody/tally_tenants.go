@@ -534,6 +534,21 @@ type Share struct {
 	Bytes, Objects, MaxBytes, MaxObjects int64
 }
 
+// share is what the line of this name holds, and the most it may.
+func (l *ledger) share(own TenantLimit, name string, percent, maximum int64) (s Share) {
+	if u := l.holder(name); u != nil {
+		s.Bytes, s.Objects = u.bytes, u.objects
+	}
+	bytes, objects, _ := shareOf(own, percent, maximum, l.limit)
+	if bytes < maximum {
+		s.MaxBytes = bytes
+	}
+	if objects < l.limit {
+		s.MaxObjects = objects
+	}
+	return s
+}
+
 // Shares says what one tenant holds of a store of maximum bytes, and what
 // each of these partners of it does, in their order. Until a recount has
 // added them up, counted is false and only the limits mean anything.
@@ -547,22 +562,10 @@ func (d *Disk) Shares(tenant string, partners []string, maximum int64) (whole Sh
 		if err != nil {
 			return err
 		}
-		share := func(name string, percent int64) (s Share) {
-			if u := l.holder(name); u != nil {
-				s.Bytes, s.Objects = u.bytes, u.objects
-			}
-			bytes, objects, _ := shareOf(own[name], percent, maximum, l.limit)
-			if bytes < maximum {
-				s.MaxBytes = bytes
-			}
-			if objects < l.limit {
-				s.MaxObjects = objects
-			}
-			return s
-		}
-		whole, each = share(tenant, l.percent), make([]Share, len(partners))
+		whole, each = l.share(own[tenant], tenant, l.percent, maximum), make([]Share, len(partners))
 		for i, partner := range partners {
-			each[i] = share(tenant+"_"+partner, 100)
+			name := tenant + "_" + partner
+			each[i] = l.share(own[name], name, 100, maximum)
 		}
 		counted = l.known && l.partners
 		return l.failed

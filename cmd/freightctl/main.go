@@ -886,7 +886,15 @@ func run(args []string) error {
 		return runRetention(ctx, args[0], retentionCLI{DSN: *dsn, Token: *token, Tenant: *tenant, Partner: *partner, Storage: *storage, Input: *requestFile, Key: *idempotencyKey,
 			FileID: *checkFileID, HoldID: *holdID, CaseReference: *caseReference, Limit: *retentionLimit, MaxFile: *maxFile, MaxStored: *maxStored, Output: *output}, os.Stdout)
 	case "attention":
-		return runAttention(ctx, auditHistoryOptions{DSN: *dsn, Token: *token, Tenant: *tenant, Partner: *partner}, *attentionHorizon, os.Stdout)
+		// Who is near its storage limit is read only from the storage the
+		// operator names; without --storage that section stays hidden.
+		named := ""
+		f.Visit(func(set *flag.Flag) {
+			if set.Name == "storage" {
+				named = *storage
+			}
+		})
+		return runAttention(ctx, auditHistoryOptions{DSN: *dsn, Token: *token, Tenant: *tenant, Partner: *partner}, *attentionHorizon, named, *maxStored, os.Stdout, os.Stderr)
 	case "audit-export-segments":
 		return runAuditExportSegments(ctx, *dsn, *token, *tenant, *partner, *auditKey, *auditOutputDir, *auditMaxEvents, *auditMaxBytes, os.Stdout)
 	case "audit-export":
