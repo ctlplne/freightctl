@@ -28,6 +28,6 @@
       }
     }
   },
-  "native": "Not run on GitHub yet. The native CI run of c1b434c7 confirmed the earlier slices F1082 and F1083: every test that got a place there passes on x86_64 and arm64, among them Dex, LDAP and RADIUS sign-in, JetStream, AS4 and OFTP2 in both directions. The one exception is AS1 receiving, which is D243 and is fixed after that commit.",
+  "native": "Not run on GitHub yet. The native CI run of c1b434c7 confirmed the earlier slices F1082 and F1083: every test that got a place there passes. JetStream, mail, and AS4 and OFTP2 in both directions pass on x86_64 and arm64; the 25 new browser journeys and the sign-in journeys through Dex and OpenLDAP pass on x86_64, the only machine that runs them. The one exception is AS1 receiving, which is D243 and is fixed after that commit.",
   "limits": "No test forces a scrape to fall exactly between the two reads of one answer; that half rests on the order of the reads. Seen once on c1b434c7 and not explained: the captured-routing browser journey waited 15 seconds for an answer that it did not see. It passed on the 11 commits before; the next run is compared."
 }
