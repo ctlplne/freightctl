@@ -183,6 +183,7 @@ shared layers, so any route may give them:
 | `commit_outcome_unknown_retry_same_key` | 503 | The database lost the commit's outcome | Retry with the same `Idempotency-Key`: a finished command replays |
 | `database_isolation_unavailable` | 503 | PostgreSQL's per-tenant row security could not be confirmed; nothing was done | Operator: check the database |
 | `capacity_busy` | 503 | The server is full, or one address or tenant holds its whole share; nothing was done ([how many at once](#how-many-requests-at-once)) | Wait the seconds in `Retry-After`, then repeat the same request |
+| `accounts_busy` | 503 | Somebody was changing this partner's accounts or approvals for longer than the 2 seconds a request waits for that; nothing was done | Repeat the same request |
 | `operation_unavailable` | 503 | An unexpected failure; nothing is reported as done | Retry later and check readiness |
 | `browser_session_configuration_invalid` | 503 | The server's browser session settings are invalid | Operator: fix the configuration |
 | `metrics_configuration_invalid` | 503 | The server's metrics token setting is invalid | Operator: fix the configuration |

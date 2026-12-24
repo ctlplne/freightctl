@@ -43,6 +43,8 @@ export const sharedRefusalMessages: Record<string, string> = {
     "This server’s database was restored from a backup, so no delivery may start until an administrator runs the restore hold. Ask them to run it, then try again.",
   capacity_busy:
     "The server is busy with other requests, so it did nothing yet. Wait a moment, then try the same action again.",
+  accounts_busy:
+    "Somebody is changing this partner’s accounts or approvals right now, so the server did nothing yet. Wait a moment, then try the same action again.",
   operation_unavailable:
     "Something unexpected stopped this action, and nothing is reported as done. Try again later; if it persists, ask an administrator to check the server’s readiness.",
   browser_session_configuration_invalid:

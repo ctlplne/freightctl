@@ -3856,6 +3856,21 @@
         "docs/qualification/evidence/F1075-storage-limit-of-one-tenant.json",
         "docs/qualification/evidence/F1076-storage-limit-of-one-partner.json"
       ]
+    },
+    {
+      "id": "D241",
+      "severity": "Availability: unrelated requests, received partner messages included, could fail with a vague 503",
+      "state": "fixed locally",
+      "observed_on": "2026-12-24",
+      "candidate": "4dabba60",
+      "journey": "TestProcessingCalendarNativeBrowserReviewRecoveryQueuesOwnedInputAndKeepsOutputHeld",
+      "title": "Opening a list of reviews made another request of the same partner fail",
+      "first_failure": "GET /workflow-runs/{run}: 503 operation_unavailable, beside GET /processing-reviews",
+      "cause": "The fence around a partner's accounts was asked for once, late in the transaction, and failed if anybody held it alone at that moment (migration 60).",
+      "resolution": "The program asks again for up to 2 seconds before it needs the fence, and then refuses by name.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1080-account-change-fails-nobody.json"
+      ]
     }
   ]
 }

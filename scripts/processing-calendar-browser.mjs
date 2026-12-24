@@ -23,6 +23,8 @@ const require = createRequire(import.meta.url),
 await writeFile(ca, cert.toString());
 let browser,
   state = "failed",
+  // Which step it was at, in words of its own, so a failure says where.
+  step = "open",
   failure = "",
   schedule = "",
   run = "",
@@ -175,6 +177,7 @@ try {
     .setInputFiles(c.token);
   await button("Connect").click();
   await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+  step = "edit";
   await button("Schedules").click();
   const region = page.getByRole("region", {
       name: "Workflow schedules",
@@ -224,6 +227,7 @@ try {
       r.url() === c.url + prefix + "/workflow-schedules/preview" &&
       r.request().method() === "POST",
   );
+  step = "preview";
   await button("Preview schedule", region).click();
   const previewWire = await previewResponse;
   assert.equal(previewWire.status(), 200);
@@ -241,6 +245,7 @@ try {
     .getByRole("heading", { name: "Review schedule preview", exact: true })
     .waitFor();
   await audit("calendar-processing-preview");
+  step = "draft";
   await button("Review saving schedule draft", region).click();
   await dialog().waitFor();
   await audit("calendar-processing-draft-review");
@@ -259,6 +264,7 @@ try {
   await region
     .getByRole("heading", { name: "Schedule: draft", exact: true })
     .waitFor();
+  step = "activate";
   await button("Review schedule activate", region).click();
   await dialog().waitFor();
   assert.match(await dialog().innerText(), /owned released inputs/);
@@ -268,6 +274,7 @@ try {
   await region
     .getByRole("heading", { name: "Schedule: active", exact: true })
     .waitFor();
+  step = "wait";
   while (Date.now() < Date.parse(c.due_at) + 100)
     await new Promise((resolve) =>
       setTimeout(
@@ -275,6 +282,7 @@ try {
         Math.min(1000, Date.parse(c.due_at) + 100 - Date.now()),
       ),
     );
+  step = "queue";
   await button("Review queuing due work", region).click();
   await dialog().waitFor();
   const tick = await loseFirst(
@@ -292,6 +300,7 @@ try {
     "Inspect occurrence " + tick.occurrences[0].id.slice(0, 8),
     region,
   ).click();
+  step = "occurrence";
   const occurrence = page.getByRole("region", {
     name: "Selected occurrence",
     exact: true,
@@ -305,6 +314,7 @@ try {
     exact: true,
   });
   await outcome.waitFor();
+  step = "work";
   await button("Review working this run", outcome).click();
   const workResponse = page.waitForResponse(
     (r) =>
@@ -321,6 +331,7 @@ try {
   assert.deepEqual(work.status.steps, []);
   file = work.status.processing.output_file_id;
   await dialog().waitFor({ state: "hidden" });
+  step = "held";
   assert.equal((await actualGet("/files/" + file)).status, 409);
   const checked = await actualGet("/checks/" + file);
   assert.equal(checked.status, 200);
@@ -340,6 +351,7 @@ try {
     c.result,
     JSON.stringify({
       state,
+      step,
       schedule,
       run,
       file,

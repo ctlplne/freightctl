@@ -12,8 +12,7 @@ const eligibleConnectionRecipient = `namespace_root='/' AND permissions @> ARRAY
 	AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp())`
 
 func (t *Transaction) ConnectionAuthorityFence(ctx context.Context) error {
-	_, err := t.Tx.Exec(ctx, `SELECT freightctl_authority_read_lock($1,$2)`, t.Scope.Tenant, t.Scope.Partner)
-	return err
+	return t.fenceAccounts(ctx)
 }
 
 func (t *Transaction) CheckConnectionProvisionRecipient(ctx context.Context, id string, authority int64) error {

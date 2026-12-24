@@ -767,6 +767,8 @@ func errorStatus(err error) (int, string) {
 		return 410, "upload_expired"
 	case errors.Is(err, errBusy):
 		return 503, "capacity_busy"
+	case errors.Is(err, store.ErrAccountsBusy):
+		return 503, "accounts_busy"
 	case errors.Is(err, custody.ErrInput):
 		return 400, "invalid_upload_contract"
 	case errors.Is(err, custody.ErrIntegrity):

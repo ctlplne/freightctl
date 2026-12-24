@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "id": "F1080",
+  "observed_at": "2026-12-24",
+  "base_candidate": "4dabba60",
+  "qualification_claim": false,
+  "scope": "A request no longer fails because somebody changes the partner's accounts or looks at its approvals at the same moment.",
+  "contract": [
+    "Whoever processes an approved task, offers or takes over an artifact, or receives a message over AS2, AS4, OFTP2 or PeSIT keeps the partner's accounts as they are until it is done, so that nobody loses a permission half way. If an account change or an approval holds them at that moment, the request now asks again for up to 2 seconds. Before, it failed at once.",
+    "It asks again from the program and never waits inside PostgreSQL, so two requests that wait for one another both get on: the first gives up after 2 seconds at the latest. Nothing else about the fence changed: many readers share it, and an account change waits for them.",
+    "After 2 seconds the refusal has a name, 503 accounts_busy: nothing was done, repeat the same request. Before, it was 503 operation_unavailable, which says only that something unexpected happened."
+  ],
+  "first_failures": [
+    "GitHub ran TestProcessingCalendarNativeBrowserReviewRecoveryQueuesOwnedInputAndKeepsOutputHeld without a pass for 12dab59e and 4dabba60, and the test did not say where it stood. Repeated here in a copy without its limitation to GitHub's machines it failed 5 of 12 times: the page opens a run and, in the same moment, the list of reviews, which takes the accounts for itself. PostgreSQL's log names the refusal: authority changed or account command in progress; retry exact operation.",
+    "The test now says at which step the browser stood. Its first form of that did not work, because the result was not read when the browser had failed.",
+    "Two of nine breaks did not compile and were repeated in another form."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16 at schema 205; Brave 159 (Chromium) with its sandbox. No inference.",
+    "browser": "The same copy of the journey: 7 of 12 runs pass without the fix, 12 of 12 with it. The copy skips the check for GitHub's machine, uses the browser of this Mac and lets the schedule fall due after 25 instead of 90 seconds.",
+    "tests": "TestAShortAccountChangeFailsNobodyElse (each of the three kinds of request, during a short and during a long account change, and beside other readers) and TestAuthorityReadFence...; the integration suites of workflow, checks and custody with the race detector: 580 tests pass and 6 do not. Five of those need a tool or machine that this Mac is not (stock lftp of another build, the native command-line checks for GitHub's Linux, one encrypted FTPS peer), as before. The sixth, TestScheduledDeliveryRestoredFromBackupDoesNotSendASecondCopy, takes its backup inside the project's PostgreSQL container, while the database under test was the native one; with PostgreSQL's native tools instead it passes. 19 journeys of received and sent partner messages and artifact exchanges over HTTPS pass as well.",
+    "red": "All 9 breaks are noticed.",
+    "logs": {
+      "services": {
+        "sha256": "79b64afcc690097e8866e951b2058047082eafff3d437b50ce8c3c8f2249e403",
+        "bytes": 165280
+      },
+      "restore": {
+        "sha256": "19d50dd84690079e0b805aee9284f035573047441cf64f3b477590f47995bb52",
+        "bytes": 219
+      },
+      "messages": {
+        "sha256": "4027f0e0cf8308f860f564821479b31286b76fa674db3d410687288216d44d44",
+        "bytes": 3143
+      },
+      "reds": {
+        "sha256": "1461cb6fe73287c1655ae6f3d3f07e62d14a339eed52d9ccbcbb3a31e71d454c",
+        "bytes": 2549
+      },
+      "browser_before": {
+        "sha256": "3d1670d18610b66e31b06c35b8af8bd49c88be60a486af0181bad6ba8e8eb829",
+        "bytes": 3529
+      },
+      "browser_after": {
+        "sha256": "725984aa6e3064f114dfe1232e6d1ef935550a6ac1b2397178bb6eb18c8ce136",
+        "bytes": 2424
+      }
+    }
+  },
+  "native": "Not run on GitHub yet; the journey itself runs only there.",
+  "limits": "A list of reviews still takes the accounts for itself although it only reads; it is short, and others now wait for it. Triggers of a few tables ask once, as before, but only after the program holds the fence. An account change that takes longer than 2 seconds still refuses others, by name."
+}

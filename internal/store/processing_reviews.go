@@ -140,6 +140,10 @@ func (t *Transaction) ProcessingReviews(ctx context.Context, after string, limit
 	return page, rows.Err()
 }
 func (t *Transaction) CheckProcessingReview(ctx context.Context, id string, version int, hash string) error {
+	// The function asks for this fence too, but only once.
+	if err := t.fenceAccounts(ctx); err != nil {
+		return err
+	}
 	var current bool
 	err := t.Tx.QueryRow(ctx, `SELECT freightctl_processing_review_current($1,$2,$3,$4,$5,$6)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, id, version, hash).Scan(&current)
 	if err == nil && !current {

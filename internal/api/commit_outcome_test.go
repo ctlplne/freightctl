@@ -34,3 +34,11 @@ func TestLostDatabaseConnectionIsNamedButALostCommitKeepsItsAnswer(t *testing.T)
 		t.Fatalf("PostgreSQL's own answer: %d %s", code, message)
 	}
 }
+
+// A request that waited in vain for somebody else's account change is told so
+// by name, and not that something unexpected happened.
+func TestAccountsBusyIsNamed(t *testing.T) {
+	if code, message := errorStatus(fmt.Errorf("read run: %w", store.ErrAccountsBusy)); code != 503 || message != "accounts_busy" {
+		t.Fatal(code, message)
+	}
+}

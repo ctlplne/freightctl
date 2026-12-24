@@ -135,6 +135,7 @@ func TestProcessingCalendarNativeBrowserReviewRecoveryQueuesOwnedInputAndKeepsOu
 	}
 	var summary struct {
 		State         string `json:"state"`
+		Step          string `json:"step"`
 		Schedule      string `json:"schedule"`
 		Run           string `json:"run"`
 		File          string `json:"file"`
@@ -148,8 +149,8 @@ func TestProcessingCalendarNativeBrowserReviewRecoveryQueuesOwnedInputAndKeepsOu
 		Inference     bool   `json:"inference_performed"`
 		Failure       string `json:"failure_sha256"`
 	}
-	if runErr != nil || workflow.Decode(raw, &summary) != nil || summary.State != "passed" || !store.ValidID(summary.Schedule) || !store.ValidID(summary.Run) || !store.ValidID(summary.File) || summary.Hash != cfg.Hash || summary.DraftRequests != 2 || summary.TickRequests != 2 || summary.Accessibility != 6 || summary.Egress != 0 || summary.Errors != 0 || !summary.Sandbox || summary.Inference || summary.Failure != "" {
-		t.Fatalf("calendar browser failed;safe result SHA256=%s", secure.Digest(raw))
+	if decodeErr := workflow.Decode(raw, &summary); decodeErr != nil || runErr != nil || summary.State != "passed" || !store.ValidID(summary.Schedule) || !store.ValidID(summary.Run) || !store.ValidID(summary.File) || summary.Hash != cfg.Hash || summary.DraftRequests != 2 || summary.TickRequests != 2 || summary.Accessibility != 6 || summary.Egress != 0 || summary.Errors != 0 || !summary.Sandbox || summary.Inference || summary.Failure != "" {
+		t.Fatalf("calendar browser failed at step %.16q after %d draft and %d queue requests;safe result SHA256=%s", summary.Step, summary.DraftRequests, summary.TickRequests, secure.Digest(raw))
 	}
 	observed, err := wf.Status(t.Context(), actor, summary.Run)
 	if err != nil || observed.Processing == nil || observed.Processing.FileID != summary.File || observed.Processing.Released || observed.ObservedReason != "output_held" {

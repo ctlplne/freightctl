@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1080](docs/qualification/evidence/F1080-account-change-fails-nobody.json)
+repairs D241: a request, or a message a partner sends, could fail with a vague
+503 because somebody changed an account or opened a list of reviews in the same
+moment. It now waits up to 2 seconds.
+
 [F1079](docs/qualification/evidence/F1079-storage-rule-for-every-partner.json)
 lets a tenant administrator limit all partners at once with one rule, which a
 partner's own limit replaces (migration 205). GitHub's hosts confirmed F1078
