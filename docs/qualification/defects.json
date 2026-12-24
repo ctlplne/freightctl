@@ -3916,6 +3916,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1085-docker-tests-and-sealed-script-umask.json"
       ]
+    },
+    {
+      "id": "D245",
+      "severity": "Minor: a monitoring scrape could briefly count a finished gateway session as still crossing",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "c1b434c7",
+      "journey": "TestGatewayHealthSaysWhetherAPartnerWouldBeCarried",
+      "title": "The gateway counted a session as ended before it stopped counting it as active",
+      "first_failure": "health_test.go: metrics lack freightctl_gateway_active_sessions{route=\"echo\"} 0 (native x86_64)",
+      "cause": "The session's place was given back only after the ended count and the log line, and the metrics page read the active count first.",
+      "resolution": "The place is given back first, and the metrics page reads the ended count first.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1086-gateway-session-counts.json"
+      ]
     }
   ]
 }

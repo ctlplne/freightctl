@@ -5,6 +5,10 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1086](docs/qualification/evidence/F1086-gateway-session-counts.json) makes the
+edge gateway's own numbers agree: a finished session is no longer counted as
+still crossing for a moment (D245).
+
 [F1085](docs/qualification/evidence/F1085-docker-tests-and-sealed-script-umask.json)
 runs approved scripts on Linux under umask 077 (D244) and gives six more tests
 a place on GitHub: sealed scripts, a full database disk, a stock SFTPGo

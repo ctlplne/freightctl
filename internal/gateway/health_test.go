@@ -56,6 +56,16 @@ func TestGatewayHealthSaysWhetherAPartnerWouldBeCarried(t *testing.T) {
 	if code, body := get("GET", "/readyz"); code != http.StatusOK || !strings.Contains(body, `"ready":true`) {
 		t.Fatalf("readiness with a link: %d %s", code, body)
 	}
+	// The log is held shut while the session ends, so the edge stops at the
+	// line it writes about it. The counts must already agree by then: a
+	// session counted as ended is never also counted as crossing.
+	p.edgeLog.mu.Lock()
+	held := true
+	defer func() {
+		if held {
+			p.edgeLog.mu.Unlock()
+		}
+	}()
 	data := []byte("carried and counted")
 	if got, err := roundTrip(t, p.routes["echo"], data); err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("a session with a link: %q %v", got, err)
@@ -74,6 +84,8 @@ func TestGatewayHealthSaysWhetherAPartnerWouldBeCarried(t *testing.T) {
 			t.Fatalf("metrics lack %s: %s", want, metrics)
 		}
 	}
+	p.edgeLog.mu.Unlock()
+	held = false
 	if strings.Contains(metrics, "127.0.0.1") || strings.Contains(metrics, target) {
 		t.Fatal("the metrics name an address")
 	}

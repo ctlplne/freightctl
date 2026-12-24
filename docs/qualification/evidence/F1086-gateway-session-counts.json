@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "F1086",
+  "observed_at": "2026-12-25",
+  "base_candidate": "dd0c5b37",
+  "qualification_claim": false,
+  "scope": "The edge gateway's health view never counts one session as both ended and crossing (D245).",
+  "contract": [
+    "A session gives back its place on the route and the gateway before it is counted as ended, in both directions (client to server, and active-mode connections back to the client).",
+    "GET /metrics reads the ended sessions before the crossing ones, so one answer never holds a session in both.",
+    "A slow or stopped log no longer keeps a finished session's place occupied."
+  ],
+  "first_failures": [
+    "Native Linux x86_64 on c1b434c7: TestGatewayHealthSaysWhetherAPartnerWouldBeCarried read sessions_total 1 and active_sessions 1 for the same single session.",
+    "With the edge's log held shut while the session ends, the same test fails every time against the unchanged code."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5. No inference.",
+    "tests": "The gateway package passes with the race detector; the health test passes 20 times in a row with it.",
+    "logs": {
+      "red": {
+        "sha256": "19846e99bc18615f38ee98cf19586f79b838fda7ab5cc1cc77c33978586e9ad3",
+        "bytes": 1078
+      },
+      "race": {
+        "sha256": "36e647adfaccefa7b4fefe9b3541d9bb22d2c692ab956a52eaf5975c5429817e",
+        "bytes": 1605
+      }
+    }
+  },
+  "native": "Not run on GitHub yet. The native CI run of c1b434c7 confirmed the earlier slices F1082 and F1083: every test that got a place there passes on x86_64 and arm64, among them Dex, LDAP and RADIUS sign-in, JetStream, AS4 and OFTP2 in both directions. The one exception is AS1 receiving, which is D243 and is fixed after that commit.",
+  "limits": "No test forces a scrape to fall exactly between the two reads of one answer; that half rests on the order of the reads. Seen once on c1b434c7 and not explained: the captured-routing browser journey waited 15 seconds for an answer that it did not see. It passed on the 11 commits before; the next run is compared."
+}

@@ -72,6 +72,10 @@ func (e *Edge) serveHealth(ctx context.Context, l net.Listener) {
 		json.NewEncoder(w).Encode(body)
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+		// The ended sessions are read before the crossing ones: a session
+		// leaves the second count before it enters the first, so read in this
+		// order no session is ever in both.
+		ended := e.stats.snapshot(false)
 		var b strings.Builder
 		fmt.Fprintf(&b, "# HELP freightctl_gateway_idle_links Authenticated link connections waiting at the edge.\n# TYPE freightctl_gateway_idle_links gauge\nfreightctl_gateway_idle_links %d\n", e.IdleLinks())
 		b.WriteString("# HELP freightctl_gateway_active_sessions Client sessions crossing the edge now, by route.\n# TYPE freightctl_gateway_active_sessions gauge\n")
@@ -79,7 +83,7 @@ func (e *Edge) serveHealth(ctx context.Context, l net.Listener) {
 			fmt.Fprintf(&b, "freightctl_gateway_active_sessions{route=%q} %d\n", r.Name, len(e.routes[r.Name]))
 		}
 		b.WriteString("# HELP freightctl_gateway_sessions_total Client sessions that ended, by route and outcome.\n# TYPE freightctl_gateway_sessions_total counter\n")
-		for _, x := range e.stats.snapshot(false) {
+		for _, x := range ended {
 			fmt.Fprintf(&b, "freightctl_gateway_sessions_total{route=%q,outcome=%q} %s\n", x[0], x[1], x[2])
 		}
 		b.WriteString("# HELP freightctl_gateway_refusals_total Client sessions refused, by route and reason.\n# TYPE freightctl_gateway_refusals_total counter\n")

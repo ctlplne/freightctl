@@ -268,7 +268,12 @@ faces the network the edge guards, and changing it needs a restart.
   `freightctl_gateway_sessions_total{route,outcome}` (`closed`,
   `interrupted`, `shutdown`) and `freightctl_gateway_refusals_total{route,reason}`
   (`no_link`, `capacity_gateway`, `capacity_route`, `link_refused_route`,
-  `proxy_header`).
+  `proxy_header`). Connections the edge opens back to a client for active-mode
+  FTP have their own words: `active_closed`, `active_interrupted` and
+  `active_shutdown`, or refused as `active_disabled`, `active_port`,
+  `active_destination` or `client_unreachable`.
+  A session leaves `active_sessions` before it enters `sessions_total`, so one
+  answer never counts it in both.
   Route names and these closed words are the only labels: no client
   address, internal address or payload appears.
 

@@ -196,10 +196,19 @@ func (e *Edge) acceptClients(ctx context.Context, r EdgeRoute, l net.Listener) {
 			continue
 		}
 		go func() {
-			defer func() { <-e.routes[r.Name]; <-e.sessions }()
-			e.serve(ctx, r, client)
+			release := e.slot(r.Name)
+			defer release()
+			e.serve(ctx, r, client, release)
 		}()
 	}
+}
+
+// slot returns the function that gives back one session's place on its route
+// and on the gateway. Only its first call counts. A session gives its place
+// back before it is counted as ended, so the health view never shows one
+// session as both ended and crossing, and a slow log never holds a place.
+func (e *Edge) slot(route string) func() {
+	return sync.OnceFunc(func() { <-e.routes[route]; <-e.sessions })
 }
 
 func take(s chan struct{}) bool {
@@ -250,7 +259,7 @@ func (e *Edge) pair(ctx context.Context, route string) (net.Conn, string) {
 	}
 }
 
-func (e *Edge) serve(ctx context.Context, r EdgeRoute, client net.Conn) {
+func (e *Edge) serve(ctx context.Context, r EdgeRoute, client net.Conn, release func()) {
 	route := r.Name
 	began := time.Now()
 	if r.ActiveData {
@@ -286,6 +295,7 @@ func (e *Edge) serve(ctx context.Context, r EdgeRoute, client net.Conn) {
 			outcome = "shutdown"
 		}
 	}
+	release()
 	e.stats.count(false, route, outcome)
 	e.log.Info("gateway session ended", "event", "session_ended", "route", route, "client", client.RemoteAddr().String(),
 		"bytes_from_client", in, "bytes_to_client", out, "duration_ms", time.Since(began).Milliseconds(), "outcome", outcome)
@@ -345,13 +355,14 @@ func (e *Edge) dialRequest(ctx context.Context, link net.Conn) {
 		return
 	}
 	go func() {
-		defer func() { <-e.routes[route]; <-e.sessions }()
-		e.dialOut(ctx, link, route, ip, port)
+		release := e.slot(route)
+		defer release()
+		e.dialOut(ctx, link, route, ip, port, release)
 	}()
 }
 
 // dialOut opens the connection to the client and splices it to the link.
-func (e *Edge) dialOut(ctx context.Context, link net.Conn, route string, ip net.IP, port int) {
+func (e *Edge) dialOut(ctx context.Context, link net.Conn, route string, ip net.IP, port int, release func()) {
 	began := time.Now()
 	d := net.Dialer{Timeout: 5 * time.Second}
 	client, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), strconv.Itoa(port)))
@@ -374,6 +385,7 @@ func (e *Edge) dialOut(ctx context.Context, link net.Conn, route string, ip net.
 			outcome = "active_shutdown"
 		}
 	}
+	release()
 	e.stats.count(false, route, outcome)
 	e.log.Info("gateway active session ended", "event", "active_session_ended", "route", route, "client", client.RemoteAddr().String(),
 		"bytes_from_client", fromClient, "bytes_to_client", toClient, "duration_ms", time.Since(began).Milliseconds(), "outcome", outcome)
