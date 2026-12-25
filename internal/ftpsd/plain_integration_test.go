@@ -18,6 +18,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/ftpsclient"
 	"github.com/ctlplne/freightctl/internal/ftpsd"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -310,7 +311,7 @@ func TestPlainFTPCompatibilityIsOptInConfinedAndRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := ftpsclient.New(f.ctx, secure.FTPSDestination{Address: addr, ServerName: "localhost", Mode: "explicit", User: f.root.Tenant + "/" + f.root.Partner,
+	client, err := ftpsclient.New(egresstest.Here(f.ctx), secure.FTPSDestination{Address: addr, ServerName: "localhost", Mode: "explicit", User: f.root.Tenant + "/" + f.root.Partner,
 		CAFile: f.cert, CASHA256: secure.Digest(ca), PasswordFile: filepath.Join(f.dir, "root.token"), PasswordSHA256: f.root.TokenHash}, func() error { return nil })
 	if err != nil {
 		t.Fatal("encrypted login on the compatibility listener:", err)

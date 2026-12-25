@@ -20,6 +20,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -216,12 +217,12 @@ func TestDAVDeliveryNativeStockReceiverCLIIndependentApprovalAndExactBytes(t *te
 				t.Fatal(err)
 			}
 		}
-		transport, err := secure.NewDAVDeliveryClient(t.Context(), destination, "/dav/stage/"+stageName, "/dav/inbox/"+finalName, int64(len(data)), secure.Digest(data), func() error { return t.Context().Err() })
+		transport, err := secure.NewDAVDeliveryClient(egresstest.Here(t.Context()), destination, "/dav/stage/"+stageName, "/dav/inbox/"+finalName, int64(len(data)), secure.Digest(data), func() error { return t.Context().Err() })
 		if err != nil {
 			t.Fatal(err)
 		}
 		if kind == "existing-stage" {
-			if err = transport.PutStage(t.Context(), probeSource); err == nil {
+			if err = transport.PutStage(egresstest.Here(t.Context()), probeSource); err == nil {
 				transport.Close()
 				t.Fatal("stock peer overwrote an existing exclusive stage")
 			}
@@ -230,11 +231,11 @@ func TestDAVDeliveryNativeStockReceiverCLIIndependentApprovalAndExactBytes(t *te
 				t.Fatal("stock peer changed old stage bytes")
 			}
 		} else {
-			if err = transport.PutStage(t.Context(), probeSource); err != nil {
+			if err = transport.PutStage(egresstest.Here(t.Context()), probeSource); err != nil {
 				transport.Close()
 				t.Fatal("stock condition probe stage upload failed")
 			}
-			if err = transport.VerifyStage(t.Context()); err != nil {
+			if err = transport.VerifyStage(egresstest.Here(t.Context())); err != nil {
 				transport.Close()
 				t.Fatal("stock condition probe exact stage verification failed")
 			}
@@ -247,7 +248,7 @@ func TestDAVDeliveryNativeStockReceiverCLIIndependentApprovalAndExactBytes(t *te
 				transport.Close()
 				t.Fatal(err)
 			}
-			if err = transport.Publish(t.Context()); err == nil {
+			if err = transport.Publish(egresstest.Here(t.Context())); err == nil {
 				transport.Close()
 				t.Fatal("stock peer ignored stale source ETag or final non-overwrite")
 			}

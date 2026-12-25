@@ -21,6 +21,7 @@ import (
 
 	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/sftpd"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/pkg/sftp"
@@ -166,7 +167,7 @@ func TestLegacySCPOpenSSHNativeBytesAbortRevocationAndSFTPDefault(t *testing.T) 
 	}
 	destination := secure.SSHDestination{Address: net.JoinHostPort("127.0.0.1", port), User: identity.SSHUsername, Host: host, KeyFile: clientKey, KeyFingerprint: public.Fingerprint}
 	func() {
-		stream, err := secure.DialSFTP(t.Context(), destination)
+		stream, err := secure.DialSFTP(egresstest.Here(t.Context()), destination)
 		if err != nil {
 			t.Fatal("product client cannot authenticate its own enrolled participant", err)
 		}
@@ -201,7 +202,7 @@ func TestLegacySCPOpenSSHNativeBytesAbortRevocationAndSFTPDefault(t *testing.T) 
 	beforeDenied := countFiles()
 	wrongActor := destination
 	wrongActor.User = scope.Tenant + "." + scope.Partner + "." + secure.NewID()
-	if stream, err := secure.DialSFTP(t.Context(), wrongActor); err == nil {
+	if stream, err := secure.DialSFTP(egresstest.Here(t.Context()), wrongActor); err == nil {
 		stream.Close()
 		t.Fatal("canonical participant syntax granted an unregistered actor authority")
 	}

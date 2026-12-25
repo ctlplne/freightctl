@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 // This profile is intentionally separate from unit stand-ins. Its supervisor
@@ -50,7 +51,7 @@ func TestNativeStockReceiver(t *testing.T) {
 			if entry.destination.Mode != entry.mode {
 				t.Fatal("mode differs")
 			}
-			client, err := New(context.Background(), entry.destination, func() error { return nil })
+			client, err := New(egresstest.Here(context.Background()), entry.destination, func() error { return nil })
 			if err != nil {
 				t.Fatal("stock receiver connection", err)
 			}
@@ -98,7 +99,7 @@ func TestNativeStockReceiver(t *testing.T) {
 			}
 			wrong := entry.destination
 			wrong.ServerName = "unapproved.invalid"
-			if c, e := New(context.Background(), wrong, func() error { return nil }); e == nil {
+			if c, e := New(egresstest.Here(context.Background()), wrong, func() error { return nil }); e == nil {
 				c.Close()
 				t.Fatal("stock wrong identity accepted")
 			}
@@ -107,7 +108,7 @@ func TestNativeStockReceiver(t *testing.T) {
 			wrong = entry.destination
 			wrong.PasswordFile = bad
 			wrong.PasswordSHA256 = secure.Digest([]byte("not-the-enrolled-password"))
-			if c, e := New(context.Background(), wrong, func() error { return nil }); e == nil {
+			if c, e := New(egresstest.Here(context.Background()), wrong, func() error { return nil }); e == nil {
 				c.Close()
 				t.Fatal("stock invalid password accepted")
 			}

@@ -763,7 +763,7 @@ func TestSMBDeliveryStockSambaEncryptedHiddenPartialNoReplaceRenameAndLostAnswer
 		`jsonb_set(definition,'{smb,receiver_contract,overwrite}','"replace"')`,
 		`jsonb_set(definition,'{smb,folder}','"acme/../payroll"')`,
 		`jsonb_set(definition,'{smb,folder}','"/acme"')`,
-		`jsonb_set(definition,'{smb,destination,address}','"files.partner.test:445"')`,
+		`jsonb_set(definition,'{smb,destination,address}','"files:445"')`,
 		`jsonb_set(definition,'{smb,destination,server_name}','"127.0.0.1"')`,
 		`jsonb_set(definition,'{smb,destination,share}','"IPC$"')`,
 		`jsonb_set(definition,'{smb,destination,password_reference}','"relative/password"')`,

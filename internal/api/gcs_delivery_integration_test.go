@@ -226,7 +226,7 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 		Visibility: "resumable-finalize", Overwrite: "if-generation-match-0", Duplicates: "object-names-delivery-id", Receipt: "generation-and-full-readback"}
 	type option func(*delivery.GCSDefinition)
 	definition := func(address string, options ...option) *delivery.GCSDefinition {
-		d := &delivery.GCSDefinition{Destination: secure.GCSDestination{Address: address, ServerName: gcsServer, CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
+		d := &delivery.GCSDefinition{Destination: secure.GCSDestination{Address: named(t, "storage", address), ServerName: gcsServer, CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
 			Bucket: "partner-inbound", ServiceAccount: gcsAccount, KeyFile: goodRef, KeySHA256: secure.Digest(goodKey)},
 			Prefix: "acme/invoices", ReceiverContract: contract}
 		for _, o := range options {
@@ -348,7 +348,7 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 	if want := certificateNotAfter(t, filepath.Join(peer.dir, "tls", "server.pem")); r["receiver_certificate_not_after"] != want {
 		t.Fatalf("endpoint certificate expiry %v, want %s", r["receiver_certificate_not_after"], want)
 	}
-	if !attentionWarnsOfCertificate(t, consumer.DB, scope, peer.address) {
+	if !attentionWarnsOfCertificate(t, consumer.DB, scope, named(t, "storage", peer.address)) {
 		t.Fatal("Attention did not warn about the endpoint's certificate")
 	}
 	data, stat := peer.object(t, name1)
@@ -561,7 +561,7 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 		`jsonb_set(definition,'{gcs,receiver_contract,overwrite}','"replace"')`,
 		`jsonb_set(definition,'{gcs,prefix}','"acme/../payroll"')`,
 		`jsonb_set(definition,'{gcs,prefix}','"/acme"')`,
-		`jsonb_set(definition,'{gcs,destination,address}','"storage.googleapis.com:443"')`,
+		`jsonb_set(definition,'{gcs,destination,address}','"storage:443"')`,
 		`jsonb_set(definition,'{gcs,destination,server_name}','"127.0.0.1"')`,
 		`jsonb_set(definition,'{gcs,destination,bucket}','"Partner"')`,
 		`jsonb_set(definition,'{gcs,destination,bucket}','"goog-inbound"')`,

@@ -46,7 +46,7 @@ export function asMigrationWave(v: unknown): MigrationWave {
   if (required.some((k) => !keys.includes(k)) || keys.some((k) => !required.includes(k) && !optional.includes(k))) bad();
   const cut = "cut_over_at" in o, back = "rolled_back_at" in o;
   if (
-    !uuid(o.wave_id) || !text(o.source_address, 64) || !text(o.source_user, 64) || !/^SHA256:[A-Za-z0-9+/]{43}$/.test(String(o.source_host_fingerprint)) ||
+    !uuid(o.wave_id) || !text(o.source_address, 262) || !text(o.source_user, 64) || !/^SHA256:[A-Za-z0-9+/]{43}$/.test(String(o.source_host_fingerprint)) ||
     !text(o.source_root, 1024) || !text(o.target, 768) || !hex64(o.manifest_sha256) || !count(o.copied, 1e9) || !count(o.refused, 1e9) ||
     !count(o.bytes, Number.MAX_SAFE_INTEGER) || !time(o.recorded_at) ||
     !["copied", "cut_over", "rolled_back"].includes(o.state as string) ||

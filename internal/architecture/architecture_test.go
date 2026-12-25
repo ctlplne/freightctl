@@ -1,11 +1,13 @@
 package architecture
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -92,6 +94,40 @@ func TestNoOtherProcessCreation(t *testing.T) {
 				if strings.Contains(string(src), call) {
 					t.Errorf("%s creates a process with %s", path, call)
 				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A test that opens such a connection itself has to say under which rules, or
+// it fails wherever it runs. Those with stock servers run on GitHub only, where
+// nobody sees it before the push.
+func TestTestsSayUnderWhichNetworkRulesTheyConnect(t *testing.T) {
+	opener := regexp.MustCompile(`\b(secure\.(Dial(SFTP|ICAPS|PeSIT|OFTP)|New(S3|AzureBlob|GCS|GraphDrive|SMB|DAV)DeliveryClient|NewHTTPSReadClient)|ftpsclient\.New|jetstream\.Dial|mailsend\.Dial)\(`)
+	const none = `(t\.Context\(\)|context\.Background\(\))`
+	within := map[string]*regexp.Regexp{"ftpsclient": regexp.MustCompile(`[^.\w]New\(`), "jetstream": regexp.MustCompile(`[^.\w]Dial\(`)}
+	root := filepath.Join("..", "..")
+	for _, directory := range []string{"internal", "cmd"} {
+		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			opener := opener
+			if own := within[filepath.Base(filepath.Dir(path))]; own != nil {
+				opener = own
+			}
+			if call := regexp.MustCompile(opener.String() + none).Find(src); call != nil {
+				t.Errorf("%s: %s has no network rules (egresstest.Here)", path, call)
+			} else if call = opener.Find(src); call != nil && !bytes.Contains(src, []byte("egress")) && !bytes.Contains(src, []byte("Connecting(")) {
+				t.Errorf("%s: %s…) and no network rules in sight (egresstest.Here)", path, call)
 			}
 			return nil
 		})

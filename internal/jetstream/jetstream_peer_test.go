@@ -16,6 +16,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 // The independent receiver is the stock nats-server image pinned by digest,
@@ -88,7 +89,7 @@ authorization {
 		t.Fatal(err)
 	}
 	for i := 0; ; i++ {
-		c, err := Dial(context.Background(), p.destination("operator", p.admin))
+		c, err := Dial(egresstest.Here(context.Background()), p.destination("operator", p.admin))
 		if err == nil {
 			// The receiver's operator owns the stream; freightctl never
 			// creates or changes streams.
@@ -112,7 +113,7 @@ func (p *natsPeer) destination(user string, password []byte) Destination {
 }
 
 func TestJetStreamPublishAcknowledgesDeduplicatesAndReadsBack(t *testing.T) {
-	ctx := context.Background()
+	ctx := egresstest.Here(context.Background())
 	p := startNATS(t)
 
 	if _, err := Dial(ctx, p.destination("freightctl", []byte("wrong"))); !errors.Is(err, ErrAuth) {

@@ -18,6 +18,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -156,7 +157,7 @@ func startNativeDAVBasicPeer(t *testing.T, peer nativeDAVStockPeer, data, manife
 	t.Cleanup(stop)
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		ctx, cancel := context.WithTimeout(egresstest.Here(t.Context()), time.Second)
 		client, err := secure.NewHTTPSReadClient(ctx, destination, func() error { return nil })
 		if err == nil {
 			response, readErr := client.Get(ctx, "/dav/batch.ready.json")

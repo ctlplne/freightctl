@@ -19,6 +19,9 @@ test("migration waves are decoded exactly: each state carries its own steps (int
   assert.equal(page.waves.length, 3);
   assert.equal(page.next, id(1));
   assert.equal(m.asMigrationWavePage({ waves: [] }).next, undefined);
+  // The old server may have a name, and that may be long.
+  const named = "a".repeat(63) + "." + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(57) + ".io:65535";
+  assert.equal(m.asMigrationWavePage({ waves: [{ ...copied, source_address: named }] }).waves[0].source_address, named);
   for (const bad of [
     { waves: [{ ...copied, extra: 1 }] },
     { waves: [{ ...copied, state: "paused" }] },

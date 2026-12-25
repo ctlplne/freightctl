@@ -379,7 +379,7 @@
     },
     {
       "path": "web/src/migration-wave-types.ts",
-      "sha256": "70bff7cf43845cb7203149a9a17fa766453692bcfd28ceee80dd31f466421263"
+      "sha256": "e63c787bb63ba1726dba90a5cd299a84863fe2f09bd96d4bdd6af5a5eb45a091"
     },
     {
       "path": "web/src/migration-waves.tsx",
@@ -686,8 +686,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "bfd7a16855fd61803986146d39c8ed9950f27a82d8bc6dc24ffdfb337c629147",
-      "size": 1491462
+      "sha256": "e1ba8ebf0a957e2c956c0798e9b68f3e2d576d7863f8a53e8ffead2de000088a",
+      "size": 1491463
     },
     {
       "name": "app.js.LEGAL.txt",

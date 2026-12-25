@@ -20,6 +20,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/jetstream"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -102,7 +103,7 @@ authorization {
 		t.Fatal(err)
 	}
 	for i := 0; ; i++ {
-		c, err := jetstream.Dial(context.Background(), p.operatorDestination())
+		c, err := jetstream.Dial(egresstest.Here(context.Background()), p.operatorDestination())
 		if err == nil {
 			cfg, _ := json.Marshal(map[string]any{"name": "FILES", "subjects": []string{"files.>"}, "storage": "file", "duplicate_window": int64(2 * time.Minute), "max_msg_size": 120000})
 			raw, err := c.Request(context.Background(), "$JS.API.STREAM.CREATE.FILES", cfg)
@@ -127,7 +128,7 @@ func (p *jetstreamPeer) operatorDestination() jetstream.Destination {
 // last stored message on a subject.
 func (p *jetstreamPeer) streamMessages(t *testing.T) int64 {
 	t.Helper()
-	c, err := jetstream.Dial(t.Context(), p.operatorDestination())
+	c, err := jetstream.Dial(egresstest.Here(t.Context()), p.operatorDestination())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func (p *jetstreamPeer) streamMessages(t *testing.T) int64 {
 
 func (p *jetstreamPeer) stored(t *testing.T, subject string) (*jetstream.Stored, error) {
 	t.Helper()
-	c, err := jetstream.Dial(t.Context(), p.operatorDestination())
+	c, err := jetstream.Dial(egresstest.Here(t.Context()), p.operatorDestination())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +412,7 @@ func TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyRecon
 	}
 	d3 := created.Delivery
 	approve(d3)
-	op, err := jetstream.Dial(t.Context(), peer.operatorDestination())
+	op, err := jetstream.Dial(egresstest.Here(t.Context()), peer.operatorDestination())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,7 +565,7 @@ func TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyRecon
 	}
 	// A different message now last on the subject is not this delivery's
 	// receipt: reconciliation keeps the delivery ambiguous.
-	op, err = jetstream.Dial(t.Context(), peer.operatorDestination())
+	op, err = jetstream.Dial(egresstest.Here(t.Context()), peer.operatorDestination())
 	if err != nil {
 		t.Fatal(err)
 	}

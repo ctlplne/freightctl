@@ -16,6 +16,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/pesit"
 )
 
@@ -137,7 +138,7 @@ func TestPeSITSendToStockWaarp(t *testing.T) {
 	rand.NewChaCha8([32]byte{9}).Read(data)
 	cfg := pesit.InitiatorConfig{RequesterID: login, ServerID: "WAARP", Password: []byte(password), SyncIntervalKB: 64, SyncWindow: 2, Timeout: time.Minute}
 	send := func(name string, transfer uint32, restarted bool) (*pesit.SendResult, error) {
-		conn, err := secure.DialPeSIT(ctx, dest)
+		conn, err := secure.DialPeSIT(egresstest.Here(ctx), dest)
 		if err != nil {
 			t.Fatal(err)
 		}

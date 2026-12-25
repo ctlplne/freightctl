@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -26,8 +27,9 @@ func TestMigrationWavesOverHTTPS(t *testing.T) {
 	prefix := "/v1/tenants/" + scope.Tenant + "/partners/" + scope.Partner
 	host := "SHA256:" + strings.Repeat("Q", 43)
 	var ids []string
+	servers := []string{"127.0.0.1:2022", "[2001:db8::7]:22", "old-sftp.partner.example:22"}
 	for i, user := range []string{"acme", "globex", "initech"} {
-		w, err := service.DB.RecordMigrationWave(ctx, scope, store.MigrationWave{ID: secure.NewID(), SourceAddress: "127.0.0.1:2022", SourceUser: user, SourceHost: host,
+		w, err := service.DB.RecordMigrationWave(ctx, scope, store.MigrationWave{ID: secure.NewID(), SourceAddress: servers[i], SourceUser: user, SourceHost: host,
 			SourceRoot: "/", Target: "/migrated/" + user, ManifestSHA256: strings.Repeat(strconv.Itoa(i+1), 64), Copied: i + 2, Refused: i, Bytes: int64(100 * (i + 1))})
 		if err != nil {
 			t.Fatal(err)
@@ -59,6 +61,9 @@ func TestMigrationWavesOverHTTPS(t *testing.T) {
 		t.Fatal("own waves", string(raw))
 	}
 	newest, middle, oldest := page.Waves[0], page.Waves[1], page.Waves[2]
+	if got := []string{oldest.SourceAddress, middle.SourceAddress, newest.SourceAddress}; !slices.Equal(got, servers) {
+		t.Fatal("the old servers are", got)
+	}
 	if newest.ID != ids[2] || newest.State != "rolled_back" || newest.Returned == nil || *newest.Returned != 1 || newest.RollbackSHA256 != strings.Repeat("e", 64) ||
 		newest.RolledBackAt == nil || newest.CutOverAt == nil || newest.SourceUser != "initech" || newest.Target != "/migrated/initech" {
 		t.Fatalf("newest wave %+v", newest)

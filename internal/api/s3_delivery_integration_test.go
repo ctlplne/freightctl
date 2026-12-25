@@ -20,6 +20,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -245,7 +246,7 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 		Visibility: "complete-multipart-upload", Overwrite: "if-none-match", Duplicates: "key-names-delivery-id", Receipt: "metadata-and-full-readback"}
 	type option func(*delivery.S3Definition)
 	definition := func(address string, options ...option) *delivery.S3Definition {
-		d := &delivery.S3Definition{Destination: secure.S3Destination{Address: address, ServerName: "s3.freightctl.test", CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
+		d := &delivery.S3Definition{Destination: secure.S3Destination{Address: named(t, "s3", address), ServerName: "s3.freightctl.test", CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
 			Region: "us-east-1", Bucket: "partner-inbound", AccessKeyID: "freightctl-sender", SecretFile: goodSecret, SecretSHA256: secure.Digest([]byte(senderSecret))},
 			Prefix: "acme/invoices", ReceiverContract: contract}
 		for _, o := range options {
@@ -357,7 +358,7 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 	if want := certificateNotAfter(t, filepath.Join(peer.dir, "tls", "server.pem")); r["receiver_certificate_not_after"] != want {
 		t.Fatalf("endpoint certificate expiry %v, want %s", r["receiver_certificate_not_after"], want)
 	}
-	if !attentionWarnsOfCertificate(t, consumer.DB, scope, peer.address) {
+	if !attentionWarnsOfCertificate(t, consumer.DB, scope, named(t, "s3", peer.address)) {
 		t.Fatal("Attention did not warn about the endpoint's certificate")
 	}
 	data, metadata, ok := peer.object(t, key1)
@@ -409,7 +410,7 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 	d2b, key2b := create(accepted, definition(peer.address))
 	approve(d2b, key2b)
 	rootRef := secretRef("root.secret", peer.rootSecret)
-	squatter, err := secure.NewS3DeliveryClient(t.Context(), secure.S3Destination{Address: peer.address, ServerName: "s3.freightctl.test", CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
+	squatter, err := secure.NewS3DeliveryClient(egresstest.Here(t.Context()), secure.S3Destination{Address: peer.address, ServerName: "s3.freightctl.test", CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
 		Region: "us-east-1", Bucket: "partner-inbound", AccessKeyID: "freightctl-root", SecretFile: rootRef, SecretSHA256: secure.Digest([]byte(peer.rootSecret))}, key2b, "squatter", int64(len(other)), secure.Digest(other), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -422,7 +423,7 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = squatter.UploadParts(t.Context(), f); err != nil {
+	if _, err = squatter.UploadParts(egresstest.Here(t.Context()), f); err != nil {
 		t.Fatal("squatter upload:", err)
 	}
 	f.Close()
@@ -607,7 +608,7 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 		`jsonb_set(definition,'{s3,prefix}','"acme/../payroll"')`,
 		`jsonb_set(definition,'{s3,prefix}','"/acme"')`,
 		`jsonb_set(definition,'{s3,prefix}','"acme/*"')`,
-		`jsonb_set(definition,'{s3,destination,address}','"s3.example.com:443"')`,
+		`jsonb_set(definition,'{s3,destination,address}','"s3:443"')`,
 		`jsonb_set(definition,'{s3,destination,bucket}','"Partner"')`,
 		`jsonb_set(definition,'{directory}','"/inbox"')`,
 		`jsonb_set(definition,'{s3,destination,secret_key_reference}','"relative/secret"')`,

@@ -707,7 +707,7 @@ func TestAS4DeliveryStockHolodeckSignedReceiptDuplicateEliminationAndLostAnswer(
 		`jsonb_set(definition,'{schema_version}','11')`,
 		`jsonb_set(definition,'{as4,receiver_contract,duplicates}','"none"')`,
 		`jsonb_set(definition,'{as4,receiver_contract,payload}','"text-canonicalised"')`,
-		`jsonb_set(definition,'{as4,destination,address}','"as4.partner.test:8443"')`,
+		`jsonb_set(definition,'{as4,destination,address}','"as4:8443"')`,
 		`jsonb_set(definition,'{as4,destination,path}','"/a/../as4"')`,
 		`jsonb_set(definition,'{as4,keys,signer_key_reference}','"relative/key"')`,
 		`jsonb_set(definition,'{as4,keys,signer_key}','"-----BEGIN PRIVATE KEY-----"')`,

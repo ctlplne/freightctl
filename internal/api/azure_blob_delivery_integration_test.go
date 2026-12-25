@@ -234,7 +234,7 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 		}
 	}
 	definition := func(address string, options ...option) *delivery.AzureBlobDefinition {
-		d := &delivery.AzureBlobDefinition{Destination: secure.AzureBlobDestination{Address: address, ServerName: azureAccount + ".blob.freightctl.test", CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
+		d := &delivery.AzureBlobDefinition{Destination: secure.AzureBlobDestination{Address: named(t, "blob", address), ServerName: azureAccount + ".blob.freightctl.test", CAFile: caRef, CASHA256: secure.Digest(peer.caPEM),
 			Account: azureAccount, Container: "partner-inbound", SASFile: goodRef, SASSHA256: secure.Digest(goodSAS)},
 			Prefix: "acme/invoices", ReceiverContract: contract}
 		for _, o := range options {
@@ -355,7 +355,7 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 	if want := certificateNotAfter(t, filepath.Join(peer.dir, "tls", "server.pem")); r["receiver_certificate_not_after"] != want {
 		t.Fatalf("endpoint certificate expiry %v, want %s", r["receiver_certificate_not_after"], want)
 	}
-	if !attentionWarnsOfCertificate(t, consumer.DB, scope, peer.address) {
+	if !attentionWarnsOfCertificate(t, consumer.DB, scope, named(t, "blob", peer.address)) {
 		t.Fatal("Attention did not warn about the endpoint's certificate")
 	}
 	data, stat := peer.blob(t, name1)
@@ -606,7 +606,7 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 		`jsonb_set(definition,'{azure_blob,receiver_contract,overwrite}','"replace"')`,
 		`jsonb_set(definition,'{azure_blob,prefix}','"acme/../payroll"')`,
 		`jsonb_set(definition,'{azure_blob,prefix}','"/acme"')`,
-		`jsonb_set(definition,'{azure_blob,destination,address}','"freightctlrecv.blob.core.windows.net:443"')`,
+		`jsonb_set(definition,'{azure_blob,destination,address}','"blob:443"')`,
 		`jsonb_set(definition,'{azure_blob,destination,server_name}','"other.blob.freightctl.test"')`,
 		`jsonb_set(definition,'{azure_blob,destination,server_name}','"freightctlrecv.blob."')`,
 		`jsonb_set(definition,'{azure_blob,destination,container}','"Partner"')`,

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "F1097",
+  "observed_at": "2026-12-25",
+  "base_candidate": "a3113940",
+  "qualification_claim": false,
+  "scope": "Every kind of delivery reaches its server by DNS name, object storage and the message protocols included (D254, docs/networks.md).",
+  "contract": [
+    "Migration 210: the definitions of S3, Azure Blob Storage, Google Cloud Storage, SharePoint (sending and collecting), SMB, AS1, AS4, OFTP2, PeSIT and JetStream ask freightctl_peer_address, the one rule that schema 207 brought. No other function judges an address.",
+    "The old server of a migration may have a name as well, in PostgreSQL and in the console.",
+    "Go and PostgreSQL judge one list of addresses (web/tests/fixtures/server-addresses.json) for every kind of delivery, good ones and bad ones.",
+    "A test that opens a connection itself says under which network rules. An architecture test refuses one that does not."
+  ],
+  "first_failures": [
+    "Found while planning workflows over S3: F1092 said that every kind of connection takes a name, and so did docs/s3-delivery.md and docs/msgraph-delivery.md in their examples. PostgreSQL still wanted a number for nine definitions (F1097-red.log): s3.eu-central-1.amazonaws.com:443 was refused as 'invalid exact S3 delivery definition'. Amazon, Microsoft and Google publish names only, so nobody could send there.",
+    "Six journeys and three database tests held the old rule: each forged a row with a name that PostgreSQL had to refuse. They forge a name of one label now.",
+    "The journey with stock MinIO then failed for another reason that no local suite had shown: since F1092 eleven test files with their own connections to stock servers named no network rules. They would have failed on GitHub after the push."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 70 to 260; Go 1.27.5; private native PostgreSQL 16.16 at schema 210; stock MinIO, Azurite, Google's storage test bench at commit 356ffe68, stock nats-server 2.11 in a container, stock pure-ftpd 1.0.54. No inference.",
+    "journeys": "The whole journeys of S3, Azure Blob Storage and Google Cloud Storage, with their broken parts and lost answers, against servers known only as s3, blob and storage.partner.example; a DNS server of the test leads there (F1097-peers.log). A delivery of each of thirteen kinds is created, approved and tried for a server with a name.",
+    "tests": "The delivery, store, migration, FTPS server, API, command and check suites (F1097-suites.log): eight tests failed: the three that held the old rule, three that need the stopped Docker database or a GitHub runner, and two about signatures whose test keys had expired during the long run. The three and the two pass now (F1097-focus.log). Four hundred and sixty-eight console tests pass. scripts/pureftpd-stock-receiver.py passes with both builds.",
+    "breaks": "Four of four noticed (F1097-breaks.log): S3, SharePoint and SMB with the old rule, and the old server of a migration.",
+    "logs": {
+      "red": {
+        "sha256": "cdbd7a13e3ed4ea2f2f17ca47454305388723122dca447942b3b13f1a7db899c",
+        "bytes": 28193
+      },
+      "suites": {
+        "sha256": "3cfdc4edeef49af5d58456faa6ed6e552dba5afe5da9e5ff37fb0d454f7c69d5",
+        "bytes": 6355
+      },
+      "focus": {
+        "sha256": "c335c5d558fdb947b2e84393b8aa3caa4128c41ef3f7ba4bc93711d6a3ad7e3b",
+        "bytes": 2244
+      },
+      "peers": {
+        "sha256": "3e97638ca69503766a055d77cff52488532bc70341619a68597e9b6eb416a381",
+        "bytes": 6542
+      },
+      "breaks": {
+        "sha256": "31aaf2c4e632900779bc2dd8ad435b154221c1d8b96b717501165d11e12b0562",
+        "bytes": 628
+      }
+    }
+  },
+  "native": "Not run on GitHub yet. Repaired but not run here: the helpers of the journeys with stock scp, c-icap, Waarp and rclone, which need GitHub's Linux or an amd64 image.",
+  "limits": "SMB, AS4, OFTP2, PeSIT and SharePoint were tried by name up to the look-up only; their journeys with stock peers use numbers."
+}

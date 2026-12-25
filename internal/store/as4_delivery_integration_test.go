@@ -56,7 +56,7 @@ func TestAS4DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 		"trailing dot":       func(d, _, _, _, _ map[string]any) { d["filename"] = "invoices." },
 		"extra key":          func(d, _, _, _, _ map[string]any) { d["smb"] = map[string]any{} },
 		"ssh destination":    func(d, _, _, _, _ map[string]any) { d["destination"].(map[string]any)["address"] = "127.0.0.1:22" },
-		"host name address":  func(_, dest, _, _, _ map[string]any) { dest["address"] = "as4.partner.test:8443" },
+		"name of one label":  func(_, dest, _, _, _ map[string]any) { dest["address"] = "as4:8443" },
 		"port zero":          func(_, dest, _, _, _ map[string]any) { dest["address"] = "127.0.0.1:0" },
 		"leading zero port":  func(_, dest, _, _, _ map[string]any) { dest["address"] = "127.0.0.1:08443" },
 		"upper server name":  func(_, dest, _, _, _ map[string]any) { dest["server_name"] = "AS4.partner.test" },

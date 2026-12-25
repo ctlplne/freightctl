@@ -61,7 +61,7 @@ func TestSMBDefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 		"long component":    func(_, s, _, _ map[string]any) { s["folder"] = strings.Repeat("x", 256) },
 		"wide component":    func(_, s, _, _ map[string]any) { s["folder"] = strings.Repeat("😀", 128) },
 		"folder number":     func(_, s, _, _ map[string]any) { s["folder"] = 1 },
-		"host name address": func(_, _, dest, _ map[string]any) { dest["address"] = "files.partner.test:445" },
+		"name of one label": func(_, _, dest, _ map[string]any) { dest["address"] = "files:445" },
 		"port zero":         func(_, _, dest, _ map[string]any) { dest["address"] = "127.0.0.1:0" },
 		"leading zero port": func(_, _, dest, _ map[string]any) { dest["address"] = "127.0.0.1:0445" },
 		"IP server name":    func(_, _, dest, _ map[string]any) { dest["server_name"] = "127.0.0.1" },

@@ -168,3 +168,11 @@ standard rules without a contact, delivered with its exact bytes once allowed,
 refused again where the same name leads to another machine, and stopped by the host key where
 that machine's network is allowed too. A stock SFTPGo as `ftps.partner.example`
 shows FTPS with its second connection.
+
+Stock MinIO, Azurite and Google's storage test bench get their files as
+`s3.partner.example`, `blob.partner.example` and `storage.partner.example`; a
+DNS server of the tests knows these names. Two tests in `internal/delivery` hold
+the rule for every protocol. `TestPostgreSQLTakesTheServersThatGoTakes` asks the
+program and PostgreSQL about the same list of addresses, good and bad.
+`TestEveryKindOfDeliveryMayNameItsServer` creates, approves and tries one
+delivery of each kind for a server with a name.

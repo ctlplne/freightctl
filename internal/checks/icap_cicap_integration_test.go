@@ -20,6 +20,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/scanner"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -145,7 +146,7 @@ func (p *icapPeer) options(t *testing.T) (string, error) {
 	// The same TLS 1.3-only, pinned-CA dial the adapter uses.
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	c, err := secure.DialICAPS(ctx, p.address, "icap.freightctl.test", pem)
+	c, err := secure.DialICAPS(egresstest.Here(ctx), p.address, "icap.freightctl.test", pem)
 	if err != nil {
 		return "", err
 	}

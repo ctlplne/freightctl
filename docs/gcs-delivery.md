@@ -27,7 +27,7 @@ promise. It never contains the key itself.
   "filename": "invoices.csv",
   "gcs": {
     "destination": {
-      "address": "142.250.0.128:443",
+      "address": "storage.googleapis.com:443",
       "server_name": "storage.googleapis.com",
       "ca_reference": "/etc/freightctl/gcs-ca.pem",
       "ca_sha256": "<sha256 of that CA file>",

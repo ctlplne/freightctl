@@ -52,7 +52,7 @@ func TestOFTP2DefinitionAndReceiptAreExactInTheDatabase(t *testing.T) {
 		"trailing dot":        func(d, _, _, _ map[string]any) { d["filename"] = "orders." },
 		"extra key":           func(d, _, _, _ map[string]any) { d["as4"] = map[string]any{} },
 		"ssh destination":     func(d, _, _, _ map[string]any) { d["destination"].(map[string]any)["address"] = "127.0.0.1:22" },
-		"host name address":   func(_, _, dest, _ map[string]any) { dest["address"] = "oftp.partner.test:6619" },
+		"name of one label":   func(_, _, dest, _ map[string]any) { dest["address"] = "oftp:6619" },
 		"port zero":           func(_, _, dest, _ map[string]any) { dest["address"] = "127.0.0.1:0" },
 		"leading zero port":   func(_, _, dest, _ map[string]any) { dest["address"] = "127.0.0.1:06619" },
 		"upper server name":   func(_, _, dest, _ map[string]any) { dest["server_name"] = "OFTP.partner.test" },

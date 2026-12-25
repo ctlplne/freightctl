@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1097](docs/qualification/evidence/F1097-every-server-by-name.json) lets
+deliveries of every kind name their server (D254). PostgreSQL still refused
+names for S3, Azure, Google Cloud Storage, SharePoint, SMB, AS4, OFTP2 and
+PeSIT, so nothing could go to Amazon, Microsoft or Google.
+
 [F1096](docs/qualification/evidence/F1096-interrupted-uploads.json) lets an
 upload that broke off go on where it stopped, and leaves no half file with the
 partner ([how](docs/delivery-worker.md#when-the-line-breaks-in-the-middle-of-a-file),

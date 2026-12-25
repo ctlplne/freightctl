@@ -854,7 +854,7 @@ func TestOFTP2DeliveryStockMendelsonSignedEERPDuplicateRefusalAndCutSession(t *t
 	defer tx.Tx.Rollback(context.Background())
 	for _, bad := range []string{
 		`jsonb_set(definition,'{oftp2,receiver_contract,duplicates}','"none"')`,
-		`jsonb_set(definition,'{oftp2,destination,address}','"oftp.partner.test:6619"')`,
+		`jsonb_set(definition,'{oftp2,destination,address}','"oftp:6619"')`,
 		`jsonb_set(definition,'{oftp2,station_password_reference}','"relative"')`,
 		`jsonb_set(definition,'{oftp2,time}','"2430450042"')`,
 		`definition||'{"as4":{}}'::jsonb`,

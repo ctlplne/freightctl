@@ -8,6 +8,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/egress/egresstest"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // every is one definition of each kind, going to the given address.
@@ -23,7 +24,11 @@ func every(t *testing.T, address string) map[string]*Definition {
 	}
 	ftps := contractDefinition()
 	out["ftps"] = &ftps
-	out["graph"] = &Definition{GraphDrive: &GraphDriveDefinition{Destination: secure.GraphDriveDestination{Address: address, TokenAddress: address, ContentAddress: address}}}
+	const id = "4b0a8c55-0000-4000-8000-000000000001"
+	out["graph"] = &Definition{GraphDrive: &GraphDriveDefinition{Folder: "Shared-Documents/inbound",
+		Destination: secure.GraphDriveDestination{Address: address, ServerName: "graph.example", TokenAddress: address, TokenServerName: "login.example", ContentAddress: address, ContentServerName: "files.example",
+			CAFile: "/private/ca.pem", CASHA256: pin, Tenant: id, ClientID: id, CredentialFile: "/private/graph.pem", CredentialSHA256: strings.Repeat("b", 64), DriveID: "b!drive"},
+		ReceiverContract: store.GraphDriveReceiverContract{Schema: 1, DocumentSHA256: pin, Visibility: "deferred-commit-session", Overwrite: "conflict-fail", Duplicates: "item-names-delivery-id", Receipt: "quickxor-and-full-readback"}}}
 	out["as1"].AS1.Destination.Address, out["as3"].AS3.Destination.Address, out["as4"].AS4.Destination.Address = address, address, address
 	out["azure"].AzureBlob.Destination.Address, out["gcs"].GCS.Destination.Address, out["jetstream"].JetStream.Destination.Address = address, address, address
 	out["oftp2"].OFTP2.Destination.Address, out["pesit"].PeSIT.Destination.Address = address, address

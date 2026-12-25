@@ -4051,6 +4051,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1096-interrupted-uploads.json"
       ]
+    },
+    {
+      "id": "D254",
+      "severity": "Blocker for sending to object storage: Amazon S3, Azure Blob Storage, Google Cloud Storage and SharePoint are published by name only, and every such delivery was refused; the same for a named partner over SMB, AS4, OFTP2 and PeSIT",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "a3113940",
+      "journey": "TestEveryKindOfDeliveryMayNameItsServer",
+      "title": "PostgreSQL refused server names that the program and the documents allowed",
+      "first_failure": "internal/store/210_named_servers.sql did not exist; nine functions such as freightctl_s3_delivery_definition of migration 097 compared the address with a pattern for numbers",
+      "cause": "Schema 207 brought one rule for addresses and gave it to three definitions. The test of the others asked the Go code only.",
+      "resolution": "All definitions ask the one rule, and one test asks Go and PostgreSQL about the same addresses for every kind of delivery.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1097-every-server-by-name.json"
+      ]
     }
   ]
 }

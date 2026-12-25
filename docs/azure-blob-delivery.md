@@ -26,7 +26,7 @@ promise. It never contains the SAS itself.
   "filename": "invoices.csv",
   "azure_blob": {
     "destination": {
-      "address": "20.60.0.10:443",
+      "address": "partnerinbound.blob.core.windows.net:443",
       "server_name": "partnerinbound.blob.core.windows.net",
       "ca_reference": "/etc/freightctl/azure-ca.pem",
       "ca_sha256": "<sha256 of that CA file>",

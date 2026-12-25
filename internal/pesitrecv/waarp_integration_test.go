@@ -21,6 +21,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/pesit"
 	"github.com/ctlplne/freightctl/internal/pesitrecv"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -900,7 +901,7 @@ func TestPeSITAcknowledgementFromStockWaarp(t *testing.T) {
 	}
 	caRef := filepath.Join(dir, "waarp-ca.pem")
 	protectedFile(t, caRef, read("waarp.pem"))
-	conn, err := secure.DialPeSIT(ctx, secure.PeSITDestination{Address: address, ServerName: "waarp.test", CAFile: caRef, CASHA256: secure.Digest(read("waarp.pem"))})
+	conn, err := secure.DialPeSIT(egresstest.Here(ctx), secure.PeSITDestination{Address: address, ServerName: "waarp.test", CAFile: caRef, CASHA256: secure.Digest(read("waarp.pem"))})
 	if err != nil {
 		t.Fatal(err)
 	}
