@@ -65,15 +65,27 @@ func davReceipt(d *store.Delivery, spec *Definition, reconciled bool, certificat
 	return result
 }
 
-// Commit publishing before PUT,not merely before MOVE. Once any stage bytes
-// may have left,every failure stays ambiguous. Ordinary Work owns the exact
-// immutable descriptor,worker slot,renewing lease,fence and live dispatch checks.
-func (s *Service) workDAV(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File) (*store.Delivery, error) {
+// workDAV uses the exact immutable descriptor, the sending place, the renewing
+// lease, the fence and the live dispatch checks of Work.
+//
+// The partner's agreement (DAVReceiverContract) says that its staging folder is
+// private. So a PUT into it that breaks off can be repeated: the next attempt
+// takes the file if it is whole, and otherwise replaces it. The file is read
+// back from there before the publishing intent is committed. From MOVE on nobody
+// can be sure any more, and nothing is sent again.
+//
+// stages says whether an earlier attempt has begun the file, and is kept up to
+// date for whoever ends this one.
+func (s *Service) workDAV(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File, stages *[]begunStage) (*store.Delivery, error) {
+	retry := func(code string) (*store.Delivery, error) {
+		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observationWith(code, *stages))
+	}
 	client, err := secure.NewDAVDeliveryClient(ctx, spec.DAV.Destination, davStagingPath(d, spec), finalPath(d, spec), spec.Source.Size, spec.Source.SHA256, check)
 	if err != nil {
-		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("dav_receiver_identity_unavailable"))
+		return retry("dav_receiver_identity_unavailable")
 	}
 	defer client.Close()
+	client.Attempt(fence)
 	// The final path names exactly this delivery. If it already holds
 	// exactly the approved bytes, an earlier attempt published them and this
 	// record lost that fact (a database restored from a backup taken before
@@ -84,9 +96,9 @@ func (s *Service) workDAV(ctx context.Context, scope store.Scope, d *store.Deliv
 	present, err := client.FinalPresent(ctx)
 	if err != nil {
 		if secure.PeerRefusal(err) {
-			return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation(receiverRefusal(err)))
+			return retry(receiverRefusal(err))
 		}
-		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("dav_final_absence_unconfirmed"))
+		return retry("dav_final_absence_unconfirmed")
 	}
 	if present {
 		if client.VerifyFinal(ctx) == nil {
@@ -96,29 +108,38 @@ func (s *Service) workDAV(ctx context.Context, scope store.Scope, d *store.Deliv
 		}
 		return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("reserved_destination_exists_or_unreadable"))
 	}
-	if err = client.RequireVacantStage(ctx); err != nil {
+	whole := false
+	if err = client.RequireVacantStage(ctx); errors.Is(err, secure.ErrDAVStageOccupied) && len(*stages) > 0 {
+		whole, err = client.ResumeStage(ctx)
+	}
+	if err != nil {
 		if errors.Is(err, secure.ErrDAVStageOccupied) {
 			return s.transition(ctx, scope, d.ID, owner, fence, "blocked", observation("dav_stage_occupied"))
 		}
 		// The first request carries the TLS handshake: say when the
 		// partner's certificate was refused, not that the stage is unknown.
 		if secure.PeerRefusal(err) {
-			return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation(receiverRefusal(err)))
+			return retry(receiverRefusal(err))
 		}
-		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation("dav_stage_absence_unconfirmed"))
+		return retry("dav_stage_absence_unconfirmed")
 	}
-	d, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("dav_write_intent_committed"))
+	*stages = []begunStage{{Fence: fence}}
+	if !whole {
+		if err = client.PutStage(ctx, source); err != nil {
+			return retry("receiver_stage_write_failed")
+		}
+		if err = client.VerifyStage(ctx); errors.Is(err, secure.ErrDAVOtherBytes) {
+			return retry("receiver_stage_integrity_failed")
+		} else if err != nil {
+			return retry("receiver_stage_read_failed")
+		}
+	}
+	d, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("dav_move_intent_committed"))
 	if err != nil {
 		return nil, err
 	}
 	ambiguous := func(code string) (*store.Delivery, error) {
 		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation(code))
-	}
-	if err = client.PutStage(ctx, source); err != nil {
-		return ambiguous("dav_stage_outcome_uncertain")
-	}
-	if err = client.VerifyStage(ctx); err != nil {
-		return ambiguous("dav_stage_integrity_uncertain")
 	}
 	if err = client.Publish(ctx); err != nil {
 		return ambiguous("dav_move_outcome_uncertain")

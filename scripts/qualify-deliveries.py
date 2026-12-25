@@ -169,7 +169,7 @@ LogLevel VERBOSE
  remaining=max(0,float(sql(f"SELECT extract(epoch FROM lease_until-clock_timestamp()) FROM delivery_intents WHERE tenant_id='{tenant}' AND delivery_id='{crash['id']}'").decode().strip()))
  if remaining:time.sleep(remaining+.2)
  resumed=invoke('recover-expired-stage','delivery-work','--delivery-id',crash['id']);assert resumed['state']=='succeeded' and resumed['fence']==2 and final(crash).read_bytes()==data
- assert matches[0].exists();steps.append({'name':'old-stage-retained-new-fence-published','fence':resumed['fence']})
+ assert not matches[0].exists();steps.append({'name':'old-stage-removed-new-fence-published','fence':resumed['fence']})
  # Refuse just this intent's final DB update AFTER the independent peer has bytes.
  uncertain,_=create('commit-uncertain');action('approve-uncertain',uncertain)
  fault(uncertain['id'],"IF NEW.state='succeeded' THEN RAISE EXCEPTION 'task-owned simulated receipt commit failure'; END IF;")

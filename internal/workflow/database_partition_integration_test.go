@@ -90,8 +90,8 @@ func (p *partition) sever() {
 // sessions ended with the cut, so its transfer slot is free again; its lease
 // is not, until the database clock passes it. Then a second worker, with
 // an ordinary connection, claims fence 2 and publishes the exact bytes. The
-// receiver ends with one published copy, and the first worker's partial
-// stage is kept where it stopped, never guessed away.
+// receiver ends with one published copy. The first worker's partial stage is
+// removed, not continued: the first worker might only be frozen.
 func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 	binary := routingKeyCLI(t)
 	f := setup(t)
@@ -258,8 +258,8 @@ func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 	if published != 1 {
 		t.Fatalf("expected one published copy, found %d", published)
 	}
-	if kept, err := os.Stat(stage("1")); err != nil || kept.Size() != left.Size() {
-		t.Fatal("the first worker's partial stage was not kept as it stopped", err)
+	if _, err := os.Stat(stage("1")); !os.IsNotExist(err) {
+		t.Fatal("the first worker's partial stage is still there", err)
 	}
 	if _, err = os.Stat(stage("2")); !os.IsNotExist(err) {
 		t.Fatal("the second worker kept its stage name", err)

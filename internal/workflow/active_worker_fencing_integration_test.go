@@ -236,9 +236,11 @@ func TestFrozenDeliveryWorkerLosesItsFenceAndCannotPublish(t *testing.T) {
 	if published != 1 {
 		t.Fatalf("expected exactly one published copy, found %d", published)
 	}
-	// The stale staging file is retained, never guessed away and never published.
-	if info, err := os.Stat(stage("1")); err != nil || info.Size() > int64(len(payload)) {
-		t.Fatal("the stale staging file was not retained as evidence", err)
+	// The second worker removed the staging file of the first instead of going
+	// on with it, so whatever the first still wrote could reach no published
+	// file.
+	if _, err := os.Stat(stage("1")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the stale staging file is still there", err)
 	}
 	receiver.requireBytesOf(t, f, big.ID+"-large.dat", payload)
 }

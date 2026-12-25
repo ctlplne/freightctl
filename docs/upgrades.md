@@ -16,7 +16,7 @@ badges still open the door.
 | Work when the old release stops | After the upgrade |
 |---|---|
 | A delivery approved and queued | Any new worker sends it once. |
-| A delivery a worker was sending (it holds a lease: a timed reservation with a numbered ticket, the fence) | A new worker is refused while the old lease lives. After it expires on the database clock, a new worker takes fence 2, stages its own copy and publishes. The old worker's staging file is kept, never guessed away. |
+| A delivery a worker was sending (it holds a lease: a timed reservation with a numbered ticket, the fence) | A new worker is refused while the old lease lives. After it expires on the database clock, a new worker takes fence 2, removes the old worker's temporary file, sends its own copy and publishes. |
 | A delivery whose publication may have happened | The new release treats it as ambiguous, as the old one would: a bounded read-only reconcile decides, and nothing is resent. |
 | A reviewed draft | It keeps its definition hash and revision, and is approved with the new release as usual. |
 | Accounts and credentials | Every row is unchanged: the same credential fingerprints, permissions, roots and authority revisions. Tokens issued before the upgrade keep working. |

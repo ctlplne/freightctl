@@ -19,6 +19,12 @@ test("a waiting delivery says why and until when, and only then can be tried aga
   assert.equal(a.deliveryProgressWords(waits), "waits until 2026-12-25 07:50 UTC: the partner\u2019s server could not be reached");
   assert.equal(a.deliveryReasonWords("s3_receiver_unavailable"), a.deliveryReasonWords("receiver_connection_failed"));
   assert.equal(a.deliveryReasonWords("jetstream_message_refused"), "jetstream message refused");
+  // Words for a code that no worker uses any more would explain nothing.
+  const workers = ["worker", "ftps", "dav", "service", "sftp", "reach"].map((f) => readFileSync(new URL(`../../internal/delivery/${f}.go`, import.meta.url), "utf8")).join("\n");
+  for (const code of ["receiver_stage_open_failed", "receiver_stage_write_failed", "receiver_stage_read_failed", "receiver_stage_integrity_failed", "receiver_file_sync_failed", "dav_stage_occupied"]) {
+    assert.ok(workers.includes(`"${code}"`), code);
+    assert.notEqual(a.deliveryReasonWords(code), code.replaceAll("_", " "));
+  }
   assert.equal(a.deliveryProgressWords({ state: "blocked", reason: "attempt_budget_exhausted" }), "every attempt was used and none got as far as publishing the file");
   assert.equal(a.deliveryProgressWords({ state: "succeeded", reason: "remote_file_integrity_observed" }), "");
   for (const [d, can] of [

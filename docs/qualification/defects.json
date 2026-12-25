@@ -4036,6 +4036,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1094-large-files.json"
       ]
+    },
+    {
+      "id": "D253",
+      "severity": "Major: a file that needs longer than the line usually holds never arrived, each attempt left a half file with the partner, and over FTPS and WebDAV a break during the upload ended the delivery as uncertain",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "c2a852ac",
+      "journey": "TestAnInterruptedFileGoesOnWhereItStopped",
+      "title": "An upload that broke off began anew and left its first part behind",
+      "first_failure": "internal/delivery/worker.go opened a new temporary file for each attempt and kept the old one; ftps.go and dav.go committed the publishing intent before the first byte",
+      "cause": "The first profile was made for small files on one machine, where a line does not break, and treated every byte that left as a possible publication, even into a folder that the partner declares private.",
+      "resolution": "Each attempt notes what the partner has confirmed, and the next one goes on there or removes it. The intent is committed right before the step that a partner can see.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1096-interrupted-uploads.json"
+      ]
     }
   ]
 }

@@ -22,9 +22,11 @@ var ErrDAVDelivery = errors.New("DAV delivery identity,authority or protocol ack
 var ErrDAVStageOccupied = errors.New("DAV staging path already exists")
 
 // DAVDeliveryClient binds one exact source size/hash and two approved paths.
-// It has no arbitrary method,header,recipient,DELETE or overwrite capability.
+// It has no arbitrary method,header,recipient or overwrite capability,and it
+// deletes nothing but its own staging file,at the exact revision that it read.
 // This transport cannot authorize a send:the durable worker must commit its
-// publishing intent and retain ambiguity before any call that may write bytes.
+// publishing intent and retain ambiguity before Publish,which makes the file
+// visible under its final name.
 type DAVDeliveryClient struct {
 	read              *HTTPSReadClient
 	stage, final      string
@@ -35,7 +37,14 @@ type DAVDeliveryClient struct {
 	stageAcknowledged bool
 	stageETag         string
 	published         bool
+	// attempt is the number of the delivery's attempt.
+	attempt int64
 }
+
+// Attempt says which attempt of the delivery this client works for. Receivers
+// remember operation keys,so a later attempt creates and deletes the staging
+// file under keys of its own. The MOVE keeps one key for ever.
+func (c *DAVDeliveryClient) Attempt(number int64) { c.attempt = number }
 
 func NewDAVDeliveryClient(ctx context.Context, d HTTPSReadDestination, stage, final string, size int64, digest string, check func() error) (*DAVDeliveryClient, error) {
 	for _, p := range []string{stage, final} {
@@ -121,9 +130,15 @@ func davDeliveryHeaders() http.Header {
 func (c *DAVDeliveryClient) mutationHeaders(method string) http.Header {
 	headers := davDeliveryHeaders()
 	meaning := strings.Join([]string{"freightctl-webdav-delivery-v1", c.stage, c.final, strconv.FormatInt(c.size, 10), c.digest}, "\x00")
+	if c.attempt > 1 && method != "MOVE" {
+		meaning += "\x00attempt " + strconv.FormatInt(c.attempt, 10)
+	}
 	headers.Set("Idempotency-Key", "dav-"+strings.ToLower(method)+"-"+Digest([]byte(meaning)))
 	return headers
 }
+
+// ErrDAVOtherBytes is a file that was read to its end and is another one.
+var ErrDAVOtherBytes = fmt.Errorf("%w: the receiver holds other bytes", ErrDAVDelivery)
 
 // RequireVacantStage checks the approved staging path without reading bytes.
 // The receiver still has to enforce the conditional PUT against concurrent writes.
@@ -164,6 +179,56 @@ func (c *DAVDeliveryClient) FinalPresent(ctx context.Context) (bool, error) {
 	default:
 		return false, ErrDAVDelivery
 	}
+}
+
+// ResumeStage takes up what an earlier attempt of this delivery left under the
+// staging name, which carries the delivery's ID. It says true if that is the
+// whole file, byte for byte: then there is nothing left to send. Anything else
+// it removes, but only the exact revision that it looked at, so that PutStage
+// can create the file anew. A receiver that names no revision (a strong ETag)
+// leaves it with ErrDAVStageOccupied.
+func (c *DAVDeliveryClient) ResumeStage(ctx context.Context) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stageAttempted || c.published {
+		return false, ErrDAVDelivery
+	}
+	response, err := c.read.request(ctx, http.MethodHead, c.stage, nil, 0, davDeliveryHeaders())
+	if err != nil {
+		return false, errors.Join(ErrDAVDelivery, err)
+	}
+	if err = response.Body.Close(); err != nil || !davDeliveryIdentity(response) {
+		return false, errors.Join(ErrDAVDelivery, err)
+	}
+	if response.StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	tag := davDeliveryStrongETag(response.Header.Values("Etag"))
+	if response.StatusCode != http.StatusOK || tag == "" {
+		return false, ErrDAVStageOccupied
+	}
+	seen, err := c.verify(ctx, c.stage, true)
+	if err == nil && seen == tag {
+		c.stageAttempted, c.stageAcknowledged, c.stageETag = true, true, tag
+		return true, nil
+	}
+	if err != nil && !errors.Is(err, ErrDAVOtherBytes) {
+		return false, err // nobody knows yet what is there
+	}
+	headers := c.mutationHeaders(http.MethodDelete)
+	headers.Set("If-Match", tag)
+	response, err = c.read.request(ctx, http.MethodDelete, c.stage, nil, 0, headers)
+	if err != nil {
+		return false, errors.Join(ErrDAVDelivery, err)
+	}
+	if err = response.Body.Close(); err != nil {
+		return false, errors.Join(ErrDAVDelivery, err)
+	}
+	switch response.StatusCode {
+	case http.StatusOK, http.StatusNoContent, http.StatusNotFound:
+		return false, nil
+	}
+	return false, ErrDAVDelivery
 }
 
 // PutStage attempts exclusive creation once. A failure says nothing about
@@ -240,8 +305,11 @@ func (c *DAVDeliveryClient) verify(ctx context.Context, path string, stage bool)
 		return "", errors.Join(ErrDAVDelivery, err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK || !davDeliveryIdentity(response) || response.ContentLength >= 0 && response.ContentLength != c.size {
+	if response.StatusCode != http.StatusOK || !davDeliveryIdentity(response) {
 		return "", ErrDAVDelivery
+	}
+	if response.ContentLength >= 0 && response.ContentLength != c.size {
+		return "", ErrDAVOtherBytes
 	}
 	tag := davDeliveryStrongETag(response.Header.Values("Etag"))
 	if stage && tag == "" {
@@ -252,6 +320,9 @@ func (c *DAVDeliveryClient) verify(ctx context.Context, path string, stage bool)
 	defer Clear(buffer)
 	for copied := int64(0); copied < c.size; {
 		n, err := io.ReadFull(response.Body, buffer[:min(int64(len(buffer)), c.size-copied)])
+		if err == io.EOF && response.ContentLength < 0 {
+			return "", ErrDAVOtherBytes // it ends early, and nobody had said how long it is
+		}
 		if err != nil {
 			return "", errors.Join(ErrDAVDelivery, err)
 		}
@@ -260,7 +331,7 @@ func (c *DAVDeliveryClient) verify(ctx context.Context, path string, stage bool)
 	}
 	var extra [1]byte
 	if n, err := response.Body.Read(extra[:]); n != 0 || err != io.EOF || fmt.Sprintf("%x", hash.Sum(nil)) != c.digest {
-		return "", ErrDAVDelivery
+		return "", ErrDAVOtherBytes
 	}
 	if err = response.Body.Close(); err != nil {
 		return "", errors.Join(ErrDAVDelivery, err)

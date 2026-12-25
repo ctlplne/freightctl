@@ -190,8 +190,8 @@ func TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery(t *testing.
 	}
 
 	// The connection drops in the middle of the upload. Nothing was published,
-	// so the delivery retries; the next attempt stages under a new fence name
-	// and publishes. The first partial copy is kept, never guessed away.
+	// so the delivery retries; the next attempt gives the partial copy its own
+	// fence name, sends the rest and publishes. Nothing else is left behind.
 	t.Run("outage-mid-upload", func(t *testing.T) {
 		p := start(t)
 		proxy := newReplyCutProxy(t, direct(p))
@@ -224,9 +224,7 @@ func TestRemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery(t *testing.
 		}
 		requireFile(t, final(p, d), payload)
 		requireAbsent(t, stage(p, d, 2))
-		if st, err := os.Stat(first); err != nil || st.Size() >= int64(len(payload)) {
-			t.Fatal("the first partial copy was not kept as it was", err)
-		}
+		requireAbsent(t, first)
 	})
 
 	// The server links the final name and its answer is lost. The delivery is

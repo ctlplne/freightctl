@@ -132,8 +132,42 @@ whether it may go on, and always right before a step that the partner can see.
 So a withdrawn approval or a revoked connection stops a transfer within a
 quarter of a second, and never lets a file be published.
 
-An attempt that breaks off starts again with the first byte. freightctl does not
-continue a partner's half-finished file yet.
+### When the line breaks in the middle of a file
+
+ELI5: when a van breaks down half way, nobody carries the boxes back. The next
+van brings the rest. At the end somebody counts all the boxes, and only then the
+door is opened.
+
+A file goes to the partner under a temporary name first. If an attempt breaks
+off, freightctl records how many bytes the partner has confirmed, and the next
+attempt goes on there:
+
+| Protocol | The next attempt |
+| --- | --- |
+| SFTP | gives the temporary file its own number and sends the rest |
+| FTPS | asks how long the temporary file is (`SIZE`) and sends the rest (`REST` and `STOR`) |
+| WebDAV | takes the temporary file if all of it is there and only the answer was lost. Otherwise it removes exactly that file and sends it again, because WebDAV has no standard way to go on |
+| S3 | keeps every part that the service already has |
+| OFTP2, PeSIT | restarts where the partner agrees |
+| Azure, Google Cloud Storage, SharePoint, SMB | starts again with the first byte |
+
+So a large file also arrives on a line that breaks every few minutes, and no heap
+of half files is left with the partner.
+
+The file gets its final name only after all of it was read back and had the right
+SHA-256. Somebody may have changed the half file in the meantime; it shows here.
+Then the temporary file is thrown away, and the next attempt starts with the first
+byte (`receiver_stage_integrity_failed`).
+
+The next attempt also starts with the first byte if the worker of the last one
+disappeared. That worker may only be frozen and still have the file open. What it
+writes later must not reach a file that has its final name by then, so the old
+temporary file is removed and a new one begun.
+
+One temporary file can stay behind: when a delivery is cancelled in the middle
+of a file, when it gives up while the partner cannot be reached and nobody starts
+a new round, or when the partner's last answer was lost and the file was found by
+looking. Its name begins with `.freightctl-` and the delivery's ID.
 
 ## Try again now
 
@@ -193,13 +227,23 @@ stock OpenSSH that the test shuts and opens:
   forged rows in PostgreSQL.
 - `TestADeliveryWorkerSettlesALostAnswerByLooking`: the partner's last answer is
   cut off after it took the file; the worker finds the file and settles it.
-
 - `TestALargeFileReachesAPartnerFarAway`, `TestASlowLineHasTheTimeItNeeds` and
   `TestAnAttemptWhoseTimeIsUpSaysSo`, over a line in front of the same OpenSSH
   that the test makes long, slow or silent: 32 MiB cross a line of 100 ms three
   times in about 15 seconds, where one piece at a time needed six minutes; an
   attempt of two minutes on 64 KiB a second arrives.
+- `TestAnInterruptedFileGoesOnWhereItStopped`: the line breaks after every three
+  megabytes. A file of 10 MiB arrives in five to eight attempts, and nothing is
+  left behind.
+- `TestANewRoundGoesOnWhereTheLastStopped`,
+  `TestALineThatBreaksWhileReadingLosesNothing`,
+  `TestAChangedHalfFinishedFileIsThrownAway` and
+  `TestAFrozenWorkerCannotReachThePublishedFile`: the rules above for the half
+  file. `TestNoTemporaryFileIsForgotten` (`internal/delivery`) loses each single
+  answer of the server while an attempt takes up the files of earlier ones.
 
+The same against an independent pure-ftpd is in
+[FTPS sending](protocols/ftps-sending.md).
 `TestTheDeliveryWorkerCommandSendsWhatIsApproved` (`cmd/freightctl`) runs the
 command as a process and stops it by a signal, and two browser walks press the
 buttons. Not shown: a real outage of hours, and workers on several machines.

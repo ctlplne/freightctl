@@ -535,6 +535,9 @@ func (c *Client) StoreStage(name string, source io.Reader, size, offset int64, s
 
 // RetrieveToStage verifies exact length, digest, EOF and final reply. The writer
 // must be private staging (or io.Discard); it receives bytes before verification.
+// ErrIntegrity says that the server holds other bytes. If the line breaks nobody
+// knows, and that is ErrConnection: a server that sent all it has ends its TLS
+// stream properly.
 func (c *Client) RetrieveToStage(name string, target io.Writer, size int64, sha256 string) (err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -561,8 +564,11 @@ func (c *Client) RetrieveToStage(name string, target io.Writer, size int64, sha2
 			return err
 		}
 		n, e := io.ReadFull(d, buffer[:min(int64(len(buffer)), size-consumed)])
+		if e == io.EOF || e == io.ErrUnexpectedEOF {
+			return ErrIntegrity // it ends too early
+		}
 		if e != nil {
-			return ErrIntegrity
+			return ErrConnection
 		}
 		hash.Write(buffer[:n])
 		if err = c.glance(); err != nil {
@@ -575,8 +581,10 @@ func (c *Client) RetrieveToStage(name string, target io.Writer, size int64, sha2
 		consumed += int64(n)
 	}
 	var tail [1]byte
-	if n, e := d.Read(tail[:]); n != 0 || e != io.EOF {
-		return ErrIntegrity
+	if n, e := d.Read(tail[:]); n != 0 {
+		return ErrIntegrity // it is longer
+	} else if e != io.EOF {
+		return ErrConnection
 	}
 	if fmt.Sprintf("%x", hash.Sum(nil)) != sha256 {
 		return ErrIntegrity
@@ -594,6 +602,18 @@ func (c *Client) RetrieveToStage(name string, target io.Writer, size int64, sha2
 		return ErrCompletionUnknown
 	}
 	return nil
+}
+
+// DeleteStage removes a private staging file that this delivery left itself.
+// The caller names no other file.
+func (c *Client) DeleteStage(name string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !validPath(name) || name == "/" {
+		return ErrInput
+	}
+	_, err := c.command("DELE", name, 250)
+	return err
 }
 
 // Rename exposes only the wire operation. FTP does not promise atomic exclusive

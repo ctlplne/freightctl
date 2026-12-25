@@ -162,7 +162,10 @@ func (w *DeliveryWorker) deal(ctx context.Context, most int, poll time.Duration,
 		case o := <-w.done:
 			delete(w.under, o.d.ID)
 			again = nil
-			if ctx.Err() == nil && !w.settle(o, report) {
+			switch {
+			case ctx.Err() != nil && o.err == nil:
+				report(*o.result) // the last lines before the worker ends
+			case ctx.Err() == nil && !w.settle(o, report):
 				dealt--
 				rest(o.err)
 			}
@@ -347,15 +350,22 @@ func (w *DeliveryWorker) work(ctx context.Context, d store.DueDelivery) (*Delive
 	} else {
 		_, err = sender.Work(ctx, w.Scope, d.ID)
 	}
-	if err != nil {
+	if err != nil && ctx.Err() == nil {
 		return nil, err
 	}
-	now, err := sender.Status(ctx, w.Scope, d.ID)
-	if err != nil {
+	// Even if the worker is stopped right now, somebody wants to know what
+	// became of the delivery.
+	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	now, unknown := sender.Status(after, w.Scope, d.ID)
+	if err != nil && (unknown != nil || delivery.Code(now) != "attempt_interrupted") {
 		return nil, err
+	}
+	if unknown != nil {
+		return nil, unknown
 	}
 	if now.State == "succeeded" && d.State == "ambiguous" && d.RunID != "" {
-		if _, err = w.Service.RefreshRun(ctx, w.Scope, d.RunID, key+":settled"); err != nil {
+		if _, err = w.Service.RefreshRun(after, w.Scope, d.RunID, key+":settled"); err != nil {
 			return nil, err
 		}
 	}

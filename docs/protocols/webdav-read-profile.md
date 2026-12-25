@@ -538,15 +538,29 @@ stage/final paths,source and contract without disclosing credentials or paths
 to local secret files. Schema66 preserves every earlier migration and row
 policy and adds exact DAV definition/source/effect guards.
 
-Before any stage byte can leave,the worker commits `publishing` with its ordinary
-lease/fence and current authority. PUT,stage verification,MOVE or final-read
-failure then leaves `ambiguous`;there is no automatic resend or cleanup.
-Before committing `publishing`, the worker sends one read-only HEAD to the
-exact private staging path. A 200 response blocks the delivery with
-`dav_stage_occupied`. A 404 permits the ordinary write-intent check. Other
-responses leave the stage unconfirmed and use the existing bounded retry.
+The staging folder is `receiver-private` by contract: nobody at the receiver
+takes a file before it is moved. So the worker uploads while the delivery is
+still `staging`, under its ordinary lease, fence and current authority, and
+reads the stage back. Only then does it commit `publishing`, right before MOVE.
+A MOVE or final-read failure after that leaves `ambiguous`; nothing is sent
+again.
+
+An upload that breaks off is tried again. The worker sends one read-only HEAD to
+the exact staging path before each PUT:
+
+- 404: it creates the file with the conditional PUT.
+- 200 in the first attempt: somebody else's file is there. The delivery is
+  blocked with `dav_stage_occupied`, and the file stays as it is.
+- 200 after an attempt that broke off: it reads the file. If that is the whole
+  file, byte for byte, only the answer was lost, and the worker goes on with
+  MOVE. Otherwise it removes the file with `If-Match` and the exact ETag that it
+  read, and creates it anew. Without a strong ETag it blocks with
+  `dav_stage_occupied`, because then it could remove a file that it has not seen.
+- Any other answer: the stage is unconfirmed, and the ordinary retry follows.
+
 The receiver still must honor the conditional PUT if another writer creates
-the staging file after HEAD.
+the staging file after HEAD. Each attempt has operation keys of its own, so a
+receiver that remembers them does not mistake the second PUT for the first.
 The transport requires a complete exclusive-create response to its own PUT
 before it reads the stage or attempts MOVE. A stage that contains matching
 bytes can predate a failed or refused PUT.
@@ -562,7 +576,8 @@ read, write and path-management access to those directories. Keep the stage
 private and mount recipient readers at the inbox. The sender supplies
 `X-Content-SHA256` on the exclusive PUT and distinct `Idempotency-Key`
 values for PUT and MOVE. Each key is derived from the exact stage and final
-paths, file size and SHA-256. The receiver can bind its own receipt to each
+paths, file size and SHA-256, and from the second attempt on also from its
+number. The receiver can bind its own receipt to each
 operation. Each request uses a fresh HTTP/1.1 connection under pinned TLS 1.3,
 so the HTTP client cannot reuse a connection to retry the effect. Readback
 requests carry no mutation key.

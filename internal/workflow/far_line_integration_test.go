@@ -5,6 +5,7 @@ package workflow
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -268,11 +269,236 @@ func TestALargeFileIsLookedUpOnASlowLine(t *testing.T) {
 	t.Logf("settled after %s on a line of 64 KiB a second", s.took.Round(time.Second))
 }
 
-func brief(d *store.Delivery) string {
-	if d == nil {
-		return "nothing"
+// partials lists the temporary files of a delivery at the partner.
+func (w *workerFixture) partials(t *testing.T, id string) (names []string) {
+	t.Helper()
+	found, err := os.ReadDir(w.r.directory)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return fmt.Sprintf("%s %s after %d attempts, lease %v", d.State, delivery.Code(d), d.Attempts, d.LeaseUntil)
+	for _, e := range found {
+		if strings.HasPrefix(e.Name(), ".freightctl-"+id) {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// The line breaks again and again, long before the file is through. Each
+// attempt goes on where the partner has the file without a gap, so it arrives
+// at last, and nothing is left behind. Starting from the beginning each time it
+// would never arrive.
+func TestAnInterruptedFileGoesOnWhereItStopped(t *testing.T) {
+	w := newWorkerFixture(t)
+	w.fixture.s.Custody.MaxFile, w.fixture.s.Custody.MaxStored = 64<<20, 256<<20
+	line := newFarLine(t, "127.0.0.1:"+w.r.port, 5*time.Millisecond, 0)
+	line.breaksAfter.Store(3 << 20)
+	const size = 10 << 20
+	d, data := w.large(t, line.address, "broken.dat", size)
+	attempts := 0
+	for state := ""; state != "succeeded"; {
+		out, err := w.s.Work(w.ctx, w.scope, d.ID)
+		if attempts++; err != nil || attempts > 12 {
+			t.Fatal(attempts, brief(out), err)
+		}
+		if state = out.State; state == "succeeded" {
+			break
+		}
+		var note struct {
+			Stages []struct{ Bytes int64 }
+		}
+		if left := w.partials(t, d.ID); state != "retry" || delivery.Code(out) != "receiver_stage_write_failed" || json.Unmarshal(out.Observation, &note) != nil || len(note.Stages) != 1 || len(left) != 1 {
+			t.Fatalf("after attempt %d: %s, and the partner has %v", attempts, brief(out), left)
+		}
+		if size-note.Stages[0].Bytes < 3<<20+128<<10 {
+			line.breaksAfter.Store(0) // or it might break right after the file got its name
+		}
+		if _, err = w.s.Command(w.ctx, w.scope, d.ID, fmt.Sprint("again-", attempts), "retry", out.DefinitionHash, out.Revision); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.received(t, d, "broken.dat", data)
+	if left := w.partials(t, d.ID); len(left) != 0 {
+		t.Error("left behind:", left)
+	}
+	// Of three megabytes at most two were unconfirmed when the line broke.
+	if attempts < 4 || attempts > 10 {
+		t.Errorf("%d attempts sent %d bytes for a file of %d", attempts, line.sent.Load(), size)
+	}
+	t.Logf("%d attempts, %.1f of %d MiB sent in all", attempts, float64(line.sent.Load())/(1<<20), size>>20)
+}
+
+// The line breaks twice in the middle, and then the partner's server is away
+// until the delivery gives up. When its owner starts a new round, that goes on
+// where the second attempt stopped, although a day may lie between them.
+func TestANewRoundGoesOnWhereTheLastStopped(t *testing.T) {
+	w := newWorkerFixture(t)
+	w.fixture.s.Custody.MaxFile, w.fixture.s.Custody.MaxStored = 64<<20, 256<<20
+	line := newFarLine(t, "127.0.0.1:"+w.r.port, 5*time.Millisecond, 0)
+	door := newDoor(t, line.address)
+	door.open.Store(true)
+	line.breaksAfter.Store(3 << 20)
+	const size = 8 << 20
+	d, data := w.large(t, door.address, "patient.dat", size)
+	again := func(out *store.Delivery, n int) {
+		t.Helper()
+		if _, err := w.s.Command(w.ctx, w.scope, d.ID, fmt.Sprintf("again-%d", n), "retry", out.DefinitionHash, out.Revision); err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	for n := 1; n <= delivery.MaxAttempts; n++ {
+		out, err := w.s.Work(w.ctx, w.scope, d.ID)
+		if want := map[bool]string{true: "receiver_stage_write_failed", false: "receiver_connection_failed"}[n <= 2]; err != nil || out.State != "retry" || delivery.Code(out) != want {
+			t.Fatal(n, brief(out), err)
+		}
+		door.open.Store(n < 2)
+		again(out, n)
+	}
+	gone, err := w.s.Work(w.ctx, w.scope, d.ID)
+	if err != nil || gone.State != "blocked" || delivery.Code(gone) != "attempt_budget_exhausted" {
+		t.Fatal(brief(gone), err)
+	}
+	if left := w.partials(t, d.ID); len(left) != 1 {
+		t.Fatal("the partner has", left)
+	}
+	again(gone, 0)
+	door.open.Store(true)
+	line.breaksAfter.Store(0)
+	before := line.sent.Load()
+	if done, err := w.s.Work(w.ctx, w.scope, d.ID); err != nil || done.State != "succeeded" {
+		t.Fatal(brief(done), err)
+	}
+	w.received(t, d, "patient.dat", data)
+	if sent := line.sent.Load() - before; sent >= size || len(w.partials(t, d.ID)) != 0 {
+		t.Errorf("the new round sent %d of %d bytes, and left %v", sent, size, w.partials(t, d.ID))
+	}
+}
+
+// The whole file is with the partner, and the line breaks while it is read back.
+// Then nothing is sent again. The next attempt only reads.
+func TestALineThatBreaksWhileReadingLosesNothing(t *testing.T) {
+	w := newWorkerFixture(t)
+	line := newFarLine(t, "127.0.0.1:"+w.r.port, 5*time.Millisecond, 0)
+	line.breaksAfterBack.Store(1 << 20)
+	const size = 4 << 20
+	d, data := w.large(t, line.address, "read-back.dat", size)
+	out, err := w.s.Work(w.ctx, w.scope, d.ID)
+	if err != nil || out.State != "retry" || delivery.Code(out) != "receiver_stage_read_failed" {
+		t.Fatal(brief(out), err)
+	}
+	line.breaksAfterBack.Store(0)
+	if _, err = w.s.Command(w.ctx, w.scope, d.ID, "again", "retry", out.DefinitionHash, out.Revision); err != nil {
+		t.Fatal(err)
+	}
+	before := line.sent.Load()
+	if out, err = w.s.Work(w.ctx, w.scope, d.ID); err != nil || out.State != "succeeded" {
+		t.Fatal(brief(out), err)
+	}
+	w.received(t, d, "read-back.dat", data)
+	if sent := line.sent.Load() - before; sent > size/4 || len(w.partials(t, d.ID)) != 0 {
+		t.Errorf("the second attempt sent %d of %d bytes, and left %v", sent, size, w.partials(t, d.ID))
+	}
+}
+
+// A worker disappears in the middle of a file. Perhaps it is only frozen, and
+// the partner's server still has the file open for it. So the next worker does
+// not go on with that file, and what the first still writes reaches nothing
+// that the partner can see.
+func TestAFrozenWorkerCannotReachThePublishedFile(t *testing.T) {
+	w := newWorkerFixture(t)
+	d, data := w.large(t, "127.0.0.1:"+w.r.port, "frozen.dat", 1<<20)
+	if _, _, err := w.s.Claim(w.ctx, w.scope, d.ID, secure.NewID()); err != nil {
+		t.Fatal(err)
+	}
+	frozen, err := os.Create(filepath.Join(w.r.directory, ".freightctl-"+d.ID+"-1.partial"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer frozen.Close()
+	if _, err = frozen.Write(data[:100<<10]); err != nil {
+		t.Fatal(err)
+	}
+	waitCollectionSQL(t, w.fixture, 40*time.Second, `SELECT clock_timestamp()>=lease_until FROM delivery_intents WHERE delivery_id=$1`, d.ID)
+	done, err := w.s.Work(w.ctx, w.scope, d.ID)
+	if err != nil || done.State != "succeeded" || done.Fence != 2 {
+		t.Fatal(brief(done), err)
+	}
+	if _, err = frozen.WriteAt([]byte("too late"), 1000); err != nil {
+		t.Fatal(err)
+	}
+	w.received(t, d, "frozen.dat", data)
+	if left := w.partials(t, d.ID); len(left) != 0 {
+		t.Error("left behind:", left)
+	}
+}
+
+// Between two attempts somebody puts another file where this one should go. It
+// is not touched, and the half-finished file goes away with the delivery.
+func TestATakenNameLeavesNoHalfFinishedFile(t *testing.T) {
+	w := newWorkerFixture(t)
+	line := newFarLine(t, "127.0.0.1:"+w.r.port, 5*time.Millisecond, 0)
+	line.breaksAfter.Store(3 << 20)
+	d, _ := w.large(t, line.address, "taken.dat", 4<<20)
+	out, err := w.s.Work(w.ctx, w.scope, d.ID)
+	if err != nil || out.State != "retry" || len(w.partials(t, d.ID)) != 1 {
+		t.Fatal(brief(out), err)
+	}
+	name := filepath.Join(w.r.directory, d.ID+"-taken.dat")
+	if err = os.WriteFile(name, []byte("somebody else's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	line.breaksAfter.Store(0)
+	if _, err = w.s.Command(w.ctx, w.scope, d.ID, "again", "retry", out.DefinitionHash, out.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = w.s.Work(w.ctx, w.scope, d.ID); err != nil || out.State != "blocked" || delivery.Code(out) != "reserved_destination_exists_or_unreadable" {
+		t.Fatal(brief(out), err)
+	}
+	if there, err := os.ReadFile(name); err != nil || string(there) != "somebody else's" || len(w.partials(t, d.ID)) != 0 {
+		t.Fatal("the partner has", w.partials(t, d.ID), string(there), err)
+	}
+}
+
+// Somebody changes the half-finished file between two attempts. That shows when
+// the whole file is read back. Then nothing is published, the file is thrown
+// away, and the next attempt starts from the beginning.
+func TestAChangedHalfFinishedFileIsThrownAway(t *testing.T) {
+	w := newWorkerFixture(t)
+	line := newFarLine(t, "127.0.0.1:"+w.r.port, 5*time.Millisecond, 0)
+	line.breaksAfter.Store(3 << 20)
+	d, data := w.large(t, line.address, "changed.dat", 4<<20)
+	again := func(key string, state, code string) *store.Delivery {
+		t.Helper()
+		out, err := w.s.Work(w.ctx, w.scope, d.ID)
+		if err != nil || out.State != state || delivery.Code(out) != code {
+			t.Fatal(key, brief(out), err)
+		}
+		if state == "retry" {
+			if _, err = w.s.Command(w.ctx, w.scope, d.ID, strings.ReplaceAll(key, " ", "-"), "retry", out.DefinitionHash, out.Revision); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return out
+	}
+	again("the line breaks", "retry", "receiver_stage_write_failed")
+	left := w.partials(t, d.ID)
+	if len(left) != 1 {
+		t.Fatal("the partner has", left)
+	}
+	f, err := os.OpenFile(filepath.Join(w.r.directory, left[0]), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.WriteAt([]byte("not ours"), 1000); err != nil || f.Close() != nil {
+		t.Fatal(err)
+	}
+	line.breaksAfter.Store(0)
+	again("somebody changed it", "retry", "receiver_stage_integrity_failed")
+	if left = w.partials(t, d.ID); len(left) != 0 || entries(t, w.r.directory, d.ID) != 0 {
+		t.Fatal("the partner still has", left)
+	}
+	again("from the beginning", "succeeded", "remote_file_integrity_observed")
+	w.received(t, d, "changed.dat", data)
 }
 
 // entries counts the finished files of one delivery at the partner.

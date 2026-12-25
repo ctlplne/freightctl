@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "F1096",
+  "observed_at": "2026-12-25",
+  "base_candidate": "c2a852ac",
+  "qualification_claim": false,
+  "scope": "An upload that breaks off goes on where it stopped, and leaves nothing behind, over SFTP, FTPS and WebDAV (D253, docs/delivery-worker.md, 'When the line breaks in the middle of a file').",
+  "contract": [
+    "Each attempt that ends notes which temporary files the partner may still have, and how many bytes of the last one it confirmed, from the first byte on and without a gap. The note is part of the delivery's observation, so every change of it is an event.",
+    "SFTP: the next attempt gives the file its own fence number and sends the rest. FTPS: it asks for the size and sends the rest with REST and STOR. WebDAV: it takes the file if all of it is there, and otherwise removes exactly the revision that it read and sends the file again.",
+    "Nothing gets its final name before all of it was read back and had the right SHA-256. Other bytes are thrown away, and the next attempt starts with the first byte. A line that breaks while reading back is not mistaken for other bytes.",
+    "The file of a worker that disappeared is removed, never taken up: that worker may only be frozen and still have the file open.",
+    "Over FTPS and WebDAV the publishing intent is committed right before RNFR and MOVE, no longer before the upload. The receiver's contract says that its staging folder is private, so an upload that broke off can be repeated.",
+    "A new round after sixty attempts finds the file through the journal. A name that somebody else has taken leaves no half file."
+  ],
+  "first_failures": [
+    "Recorded as open by F1094 and F1095: each attempt began with the first byte, and each left its half file with the partner. A file that needs longer than the line usually holds never arrived.",
+    "Found while planning: over FTPS and WebDAV a line that broke during the upload made the delivery uncertain for good, although nobody could have taken the file from a private folder.",
+    "TestALineThatBreaksWhileReadingLosesNothing found a mistake of the first version: the SFTP library reports a broken line as the end of the file, so the whole file was thrown away as 'other bytes'. Now the server is asked once more; if it does not answer, the line is broken.",
+    "On rereading, three ways to lose track of a half file: the answer to its renaming is lost, the partner shows a changed host key, or the delivery gives up. Each has its own test now.",
+    "The journey with stock pure-ftpd waited four seconds for an upload to begin, too short on this busy machine. It also expected an outdated reason for a certificate of a stranger's authority, which is why it fails on GitHub at 0be3b02c; it expects the present one now."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 80 to 260; Go 1.27.5; private native PostgreSQL 16.16, databases at schema 209; stock OpenSSH 10.3p1 behind a relay of the test that breaks the line, stock pure-ftpd 1.0.54, and a WebDAV stand-in that remembers operation keys. No inference.",
+    "journeys": "A line that breaks after every three megabytes: 10 MiB arrive in five to eight attempts, with 15 to 18 MiB sent in all and nothing left behind. A line that breaks while the file is read back: the next attempt sends nothing again. A delivery that gave up after sixty attempts goes on where the second one stopped. Stock pure-ftpd killed in the middle of an upload: the same staged file never gets shorter and is published. A half file that somebody changed is thrown away, over SFTP and FTPS. What a frozen worker still writes does not reach the published file, over SFTP and FTPS. A WebDAV upload whose answer is lost, of which half arrives, or nothing: the file gets its name once in each case.",
+    "tests": "With the race detector: the delivery package and the FTPS client, and everything about staged files, frozen, stopped and cut off workers over SFTP, FTPS and WebDAV (F1096-focus.log). The full delivery, FTPS client, workflow, API and command suites (F1096-suites.log): five tests failed. Three need an image or the stopped Docker database. TestRegisteredFTPSWorkflowLostRepliesRemainAmbiguousAndReadOnly still expected that a lost answer to the upload is uncertain; it expects the new rule now. TestTheDeliveryWorkerCommandSendsWhatIsApproved found that a worker which is stopped in the moment a file arrives did not say so; it prints its last lines now, also for attempts that the stop interrupted. Both pass in the focused run.",
+    "breaks": "24 of 24 noticed (F1096-breaks.log). One was missed at first: nothing told the oldest note about a half file from the latest; the test lets the line break twice now.",
+    "logs": {
+      "suites": {
+        "sha256": "de6503b63db0732615655fb40b4c59ecebcf9dea632400c08b4187a8a41bdb67",
+        "bytes": 5317
+      },
+      "focus": {
+        "sha256": "e8902bea3729565dad9bc0f200e624dff10f06300c051f4f508a7baaf0468cd1",
+        "bytes": 50175
+      },
+      "breaks": {
+        "sha256": "6c0fabe48f58b2ca1ea3c9b127651db7c1c2f95fb1bfdafab456ea27dc13cdf5",
+        "bytes": 4017
+      }
+    }
+  },
+  "native": "Not run on GitHub yet; the tests with stock OpenSSH and pure-ftpd have their place in native-linux.yml.",
+  "limits": "Azure, Google Cloud Storage, SharePoint and SMB start again with the first byte. The half file of a cancelled delivery stays with the partner. WebDAV has no standard way to go on in the middle of a file. The lines are made by a relay on one machine."
+}

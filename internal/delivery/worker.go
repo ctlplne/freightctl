@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
-	"strconv"
 	"strings"
 	"time"
 
@@ -31,13 +31,18 @@ func remoteDirectory(client *sftp.Client, directory string) error {
 	}
 	return nil
 }
+
+// errOtherBytes says that a partner's server holds something else than the file
+// that was sent, as opposed to a line that broke while it was read.
+var errOtherBytes = errors.New("the remote file is not the one that was sent")
+
 func verifyRemote(ctx context.Context, client *sftp.Client, name string, spec *Definition, check func() error) error {
 	st, err := client.Lstat(name)
 	if err != nil {
 		return err
 	}
 	if !st.Mode().IsRegular() || st.Size() != spec.Source.Size {
-		return errors.New("remote file differs")
+		return errOtherBytes
 	}
 	f, err := client.Open(name)
 	if err != nil {
@@ -45,8 +50,11 @@ func verifyRemote(ctx context.Context, client *sftp.Client, name string, spec *D
 	}
 	defer f.Close()
 	st, err = f.Stat()
-	if err != nil || !st.Mode().IsRegular() || st.Size() != spec.Source.Size {
-		return errors.New("remote descriptor differs")
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() || st.Size() != spec.Source.Size {
+		return errOtherBytes
 	}
 	digest, err := ReadExactly(client, f, spec.Source.Size, nil, pace.Sparingly(func() error {
 		if err := ctx.Err(); err != nil {
@@ -54,11 +62,21 @@ func verifyRemote(ctx context.Context, client *sftp.Client, name string, spec *D
 		}
 		return check()
 	}))
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		// So it says when the file ends too early, and also when the line broke.
+		// Then the server answers no more.
+		if _, e := client.Lstat(name); e == nil || answered(e) {
+			return errOtherBytes
+		}
+	}
+	if errors.Is(err, ErrRemoteGrew) {
+		return errOtherBytes
+	}
 	if err != nil {
 		return err
 	}
 	if digest != spec.Source.SHA256 {
-		return errors.New("remote digest differs")
+		return errOtherBytes
 	}
 	return f.Close()
 }
@@ -132,10 +150,10 @@ func (s *Service) holdLease(ctx context.Context, stop <-chan struct{}, scope sto
 // and says so, instead of leaving the delivery to its lease. Nothing was
 // published while it was staging; after that the partner may have the file. It
 // returns nil if the attempt no longer held the delivery.
-func (s *Service) giveBack(ctx context.Context, scope store.Scope, id, owner string, fence int64, why string) *store.Delivery {
+func (s *Service) giveBack(ctx context.Context, scope store.Scope, id, owner string, fence int64, why string, stages []begunStage) *store.Delivery {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if d, err := s.transition(ctx, scope, id, owner, fence, "retry", observation(why)); err == nil {
+	if d, err := s.transition(ctx, scope, id, owner, fence, "retry", observationWith(why, stages)); err == nil {
 		return d
 	}
 	d, err := s.transition(ctx, scope, id, owner, fence, "ambiguous", observation("worker_lost_during_publication"))
@@ -204,15 +222,17 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		return d, nil
 	}
 	fence := d.Fence
+	// stages are the temporary files that may be with the partner right now.
+	stages := stagesOf(d.Observation)
 	defer func() {
 		switch {
 		case err == nil:
 		case ctx.Err() == context.DeadlineExceeded:
-			if late := s.giveBack(asked, scope, id, owner, fence, "attempt_time_exceeded"); late != nil {
+			if late := s.giveBack(asked, scope, id, owner, fence, "attempt_time_exceeded", stages); late != nil {
 				d, err = late, nil
 			}
 		case asked.Err() != nil:
-			s.giveBack(asked, scope, id, owner, fence, "attempt_interrupted")
+			s.giveBack(asked, scope, id, owner, fence, "attempt_interrupted", stages)
 		}
 	}()
 	stop := make(chan struct{})
@@ -232,7 +252,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	}
 	// Keep stage failures retryable only before the external publication intent.
 	stageFailure := func(code string) (*store.Delivery, error) {
-		return s.transition(ctx, scope, id, owner, fence, "retry", observation(code))
+		return s.transition(ctx, scope, id, owner, fence, "retry", observationWith(code, stages))
 	}
 	if spec.Source.Size > s.Custody.MaxFile {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("file_budget_exceeded"))
@@ -297,10 +317,10 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		return s.workJetStream(ctx, scope, d, spec, owner, fence, check, source)
 	}
 	if spec.DAV != nil {
-		return s.workDAV(ctx, scope, d, spec, owner, fence, check, source)
+		return s.workDAV(ctx, scope, d, spec, owner, fence, check, source, &stages)
 	}
 	if spec.FTPS != nil {
-		return s.workFTPS(ctx, scope, d, spec, owner, fence, check, source)
+		return s.workFTPS(ctx, scope, d, spec, owner, fence, check, source, &stages)
 	}
 	client, stream, err := OpenSFTP(ctx, spec.Destination)
 	if err != nil {
@@ -309,7 +329,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		// new destination version.
 		var changed *secure.PeerHostKeyChanged
 		if errors.As(err, &changed) {
-			return s.transition(ctx, scope, id, owner, fence, "retry", hostKeyChangedObservation(changed.Presented))
+			return s.transition(ctx, scope, id, owner, fence, "retry", hostKeyChangedObservation(changed.Presented, stages))
 		}
 		if errors.Is(err, secure.ErrPeerHostKeyChanged) {
 			return stageFailure("receiver_host_key_changed")
@@ -337,21 +357,36 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		// reconciliation would (no fsync claimed), instead of sending a
 		// second copy. Anything else at that name still blocks, untouched.
 		if err != nil || verifyRemote(ctx, client, final, spec, check) != nil {
-			return s.transition(ctx, scope, id, owner, fence, "blocked", observation("reserved_destination_exists_or_unreadable"))
+			stages = removeStages(client, spec, id, stages) // nobody will go on with them
+			return s.transition(ctx, scope, id, owner, fence, "blocked", observationWith("reserved_destination_exists_or_unreadable", stages))
 		}
+		removeStages(client, spec, id, stages)
 		return s.reconcileReserved(ctx, scope, id, owner, fence, check, func(d *store.Delivery) json.RawMessage { return receipt(d, spec, true) })
 	}
-	temp := path.Join(spec.Directory, ".freightctl-"+id+"-"+strconv.FormatInt(fence, 10)+".partial")
-	remote, err := client.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
+	temp := stagePath(spec, id, fence)
+	remote, kept, err := openStage(client, spec, id, fence, &stages)
 	if err != nil {
 		return stageFailure("receiver_stage_open_failed")
 	}
-	defer remote.Close() // Sealed or uncertain remote temporary files are retained, never guessed away.
+	defer remote.Close()
+	stages[0].Bytes = &kept
+	// useless is for a temporary file that no other attempt can go on with.
+	useless := func(next, code string) (*store.Delivery, error) {
+		remote.Close()
+		stages = removeStages(client, spec, id, stages)
+		return s.transition(ctx, scope, id, owner, fence, next, observationWith(code, stages))
+	}
 	if err = remote.Chmod(0600); err != nil {
 		return stageFailure("receiver_stage_mode_failed")
 	}
-	out := &outgoing{from: source, left: spec.Source.Size, hash: secure.NewDigest(), glance: orHangUp(pace.Sparingly(check), func() { stream.Close() })}
+	out := &outgoing{from: source, left: spec.Source.Size - kept, hash: secure.NewDigest(), glance: orHangUp(pace.Sparingly(check), func() { stream.Close() })}
+	if _, err = io.CopyN(out.hash, source, kept); err != nil {
+		return stageFailure("source_read_failed")
+	}
 	_, err = remote.ReadFromWithConcurrency(out, underWay)
+	if confirmed, e := remote.Seek(0, io.SeekCurrent); e == nil {
+		kept = confirmed
+	}
 	switch {
 	case out.refused != nil:
 		return nil, out.refused
@@ -361,7 +396,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		return stageFailure("receiver_stage_write_failed")
 	}
 	if fmt.Sprintf("%x", out.hash.Sum(nil)) != spec.Source.SHA256 {
-		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("source_changed_during_delivery"))
+		return useless("blocked", "source_changed_during_delivery")
 	}
 	if err = remote.Sync(); err != nil {
 		return stageFailure("receiver_file_sync_failed")
@@ -369,8 +404,10 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if err = remote.Close(); err != nil {
 		return stageFailure("receiver_stage_close_failed")
 	}
-	if err = verifyRemote(ctx, client, temp, spec, check); err != nil {
-		return stageFailure("receiver_stage_integrity_failed")
+	if err = verifyRemote(ctx, client, temp, spec, check); errors.Is(err, errOtherBytes) {
+		return useless("retry", "receiver_stage_integrity_failed")
+	} else if err != nil {
+		return stageFailure("receiver_stage_read_failed")
 	}
 	// The committed publishing transition comes BEFORE the first visible effect.
 	// A lost acknowledgment or worker lease now requires read-only reconciliation.

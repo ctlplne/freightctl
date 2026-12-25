@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -282,20 +283,29 @@ func TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery(t *testing.T) {
 		requireRemoteBytes(t, server, "/inbox/"+d.ID+"-payroll.csv", payload)
 	})
 
-	// The server dies in the middle of the upload. The intent was committed
-	// before STOR, so the outcome is ambiguous, nothing is published under the
-	// final name, and freightctl never sends again on its own.
-	t.Run("upload-cut", func(t *testing.T) {
+	// The server dies in the middle of the upload. Nothing is published under
+	// the final name, and when the server is back freightctl goes on where the
+	// upload stopped instead of sending everything again.
+	big := remotePayload(4 << 20)
+	type cut struct {
+		f      *fixture
+		s      *delivery.Service
+		server *remoteFTPD
+		d      *store.Delivery
+		stage  string
+		size   int64
+	}
+	cutUpload := func(t *testing.T, name string) *cut {
+		t.Helper()
 		f, s, reviewer, account := outboundFixture(t)
-		big := remotePayload(4 << 20)
-		server := kit.server(t, "cut", "explicit", "-T", "512:")
-		file := acceptRemotePayload(t, f, "cut", big)
-		d := queueRemoteFTPS(t, f, s, kit.definition(server.address, "explicit"), file, "cut")
+		server := kit.server(t, name, "explicit", "-T", "1024:")
+		file := acceptRemotePayload(t, f, name, big)
+		d := queueRemoteFTPS(t, f, s, kit.definition(server.address, "explicit"), file, name)
 		approveFTPS(t, f, s, d, reviewer, account)
 		stage := server.file("/stage/.freightctl-" + d.ID + ".partial")
 		killed := make(chan bool, 1)
 		go func() {
-			for i := 0; i < 400; i++ {
+			for range 3000 { // half a minute, for a busy machine
 				if st, err := os.Stat(stage); err == nil && st.Size() > 256<<10 {
 					server.stop()
 					killed <- true
@@ -306,26 +316,111 @@ func TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery(t *testing.T) {
 			killed <- false
 		}()
 		out, err := s.Work(f.ctx, f.scope, d.ID)
-		if !<-killed || err != nil || out.State != "ambiguous" || observationCode(t, out) != "ftps_stage_outcome_uncertain" {
-			t.Fatal("cut upload", out, err)
+		if !<-killed || err != nil || out.State != "retry" || observationCode(t, out) != "receiver_stage_write_failed" {
+			t.Fatal("cut upload", brief(out), err)
 		}
 		st, err := os.Stat(stage)
 		if err != nil || st.Size() >= int64(len(big)) {
 			t.Fatal("the cut did not land mid-upload", err)
 		}
 		requireRemoteAbsent(t, server, "/inbox/"+d.ID+"-payroll.csv")
-		server.start(t)
-		before := server.tree(t)
-		if _, err = s.Work(f.ctx, f.scope, d.ID); !errors.Is(err, store.ErrState) {
-			t.Fatal("an uncertain upload was sent again", err)
+		return &cut{f, s, server, out, stage, st.Size()}
+	}
+	// next makes the next attempt once its pause is over.
+	next := func(t *testing.T, c *cut) *store.Delivery {
+		t.Helper()
+		time.Sleep(time.Until(c.d.NextAt.Add(100 * time.Millisecond)))
+		out, err := c.s.Work(c.f.ctx, c.f.scope, c.d.ID)
+		if err != nil {
+			t.Fatal(err)
 		}
-		again, err := s.Reconcile(f.ctx, f.scope, d.ID)
-		if err != nil || again.State != "ambiguous" || again.Attempts != out.Attempts || again.Fence != out.Fence {
-			t.Fatal("reconcile invented a publication from a partial stage", again, err)
+		c.d = out
+		return out
+	}
+	t.Run("upload-cut", func(t *testing.T) {
+		c := cutUpload(t, "cut")
+		c.server.start(t)
+		// Whoever starts from the beginning cuts the file to nothing first.
+		least, stop := atomic.Int64{}, make(chan struct{})
+		least.Store(c.size)
+		var watching sync.WaitGroup
+		watching.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				case <-time.After(2 * time.Millisecond):
+				}
+				if now, err := os.Stat(c.stage); err == nil && now.Size() < least.Load() {
+					least.Store(now.Size())
+				}
+			}
+		})
+		done := next(t, c)
+		close(stop)
+		watching.Wait()
+		if done.State != "succeeded" || done.Attempts != 2 {
+			t.Fatal("after the server was back", done)
 		}
-		if after := server.tree(t); fmt.Sprint(after) != fmt.Sprint(before) {
-			t.Fatal("read-only reconcile changed the server")
+		if least.Load() != c.size {
+			t.Fatalf("it did not go on at %d bytes, but at %d", c.size, least.Load())
 		}
+		requireRemoteBytes(t, c.server, "/inbox/"+done.ID+"-payroll.csv", big)
+		requireRemoteAbsent(t, c.server, "/stage/.freightctl-"+done.ID+".partial")
+	})
+
+	// Somebody changes the staged half before the upload goes on. That shows
+	// when all of it is read back. Then nothing gets the final name, and the
+	// next attempt sends the file from the beginning.
+	t.Run("changed-in-between", func(t *testing.T) {
+		c := cutUpload(t, "changed")
+		half, err := os.OpenFile(c.stage, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = half.WriteAt([]byte("not ours"), 1000); err != nil || half.Close() != nil {
+			t.Fatal(err)
+		}
+		c.server.start(t)
+		if out := next(t, c); out.State != "retry" || observationCode(t, out) != "receiver_stage_integrity_failed" {
+			t.Fatal("a changed file went on", out)
+		}
+		requireRemoteAbsent(t, c.server, "/inbox/"+c.d.ID+"-payroll.csv")
+		if out := next(t, c); out.State != "succeeded" || out.Attempts != 3 {
+			t.Fatal("from the beginning", out)
+		}
+		requireRemoteBytes(t, c.server, "/inbox/"+c.d.ID+"-payroll.csv", big)
+	})
+
+	// A worker disappears in the middle of an upload. Perhaps it is only frozen,
+	// and the server still has the file open for it. So the next worker removes
+	// that file, and what the first still writes reaches nothing published.
+	t.Run("vanished-worker", func(t *testing.T) {
+		f, s, reviewer, account := outboundFixture(t)
+		server := kit.server(t, "vanished", "explicit")
+		file := acceptRemotePayload(t, f, "vanished", payload)
+		d := queueRemoteFTPS(t, f, s, kit.definition(server.address, "explicit"), file, "vanished")
+		approveFTPS(t, f, s, d, reviewer, account)
+		if _, _, err := s.Claim(f.ctx, f.scope, d.ID, secure.NewID()); err != nil {
+			t.Fatal(err)
+		}
+		frozen, err := os.Create(server.file("/stage/.freightctl-" + d.ID + ".partial"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer frozen.Close()
+		if _, err = frozen.Write(payload[:100<<10]); err != nil {
+			t.Fatal(err)
+		}
+		waitCollectionSQL(t, f, 40*time.Second, `SELECT clock_timestamp()>=lease_until FROM delivery_intents WHERE delivery_id=$1`, d.ID)
+		done, err := s.Work(f.ctx, f.scope, d.ID)
+		if err != nil || done.State != "succeeded" || done.Fence != 2 {
+			t.Fatal("the next worker", done, err)
+		}
+		if _, err = frozen.WriteAt([]byte("too late"), 1000); err != nil {
+			t.Fatal(err)
+		}
+		requireRemoteBytes(t, server, "/inbox/"+d.ID+"-payroll.csv", payload)
 	})
 
 	// The server finishes a step and its answer is lost on the way back.
@@ -347,8 +442,28 @@ func TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery(t *testing.T) {
 				return err == nil && st.Size() == int64(len(payload))
 			})
 			out, err := s.Work(f.ctx, f.scope, d.ID)
-			want := map[string]string{"stage": "ftps_stage_outcome_uncertain", "rename": "ftps_rename_outcome_uncertain"}[phase]
-			if err != nil || !proxy.fired.Load() || out.State != "ambiguous" || observationCode(t, out) != want {
+			if phase == "stage" {
+				// The whole file is in the private folder. The next attempt finds
+				// it there, reads it back and only renames it.
+				if err != nil || !proxy.fired.Load() || out.State != "retry" || observationCode(t, out) != "receiver_stage_write_failed" {
+					t.Fatal("lost reply", out, err)
+				}
+				st, err := os.Stat(stage)
+				if err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(time.Until(out.NextAt.Add(100 * time.Millisecond)))
+				done, err := s.Work(f.ctx, f.scope, d.ID)
+				if err != nil || done.State != "succeeded" || done.Attempts != 2 {
+					t.Fatal("after the lost reply", done, err)
+				}
+				requireRemoteBytes(t, server, "/inbox/"+d.ID+"-payroll.csv", payload)
+				if now, err := os.Stat(final); err != nil || !os.SameFile(st, now) || !now.ModTime().Equal(st.ModTime()) {
+					t.Fatal("the file was sent a second time", err)
+				}
+				return
+			}
+			if err != nil || !proxy.fired.Load() || out.State != "ambiguous" || observationCode(t, out) != "ftps_rename_outcome_uncertain" {
 				t.Fatal("lost reply", out, err)
 			}
 			before := server.tree(t)
@@ -361,14 +476,6 @@ func TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery(t *testing.T) {
 			}
 			if after := server.tree(t); fmt.Sprint(after) != fmt.Sprint(before) {
 				t.Fatal("read-only reconcile changed the server")
-			}
-			if phase == "stage" {
-				if again.State != "ambiguous" {
-					t.Fatal("a staged copy was taken as published")
-				}
-				requireRemoteBytes(t, server, "/stage/.freightctl-"+d.ID+".partial", payload)
-				requireRemoteAbsent(t, server, "/inbox/"+d.ID+"-payroll.csv")
-				return
 			}
 			var receipt map[string]any
 			json.Unmarshal(again.Observation, &receipt)
@@ -399,8 +506,12 @@ func TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery(t *testing.T) {
 			return false
 		})
 		out, err := s.Work(f.ctx, f.scope, d.ID)
-		if err != nil || !withdrawn.Load() || out.State != "ambiguous" {
+		if err != nil || !withdrawn.Load() || out.State != "retry" {
 			t.Fatal("withdrawal during the upload", out, err)
+		}
+		time.Sleep(time.Until(out.NextAt.Add(100 * time.Millisecond)))
+		if _, err = s.Work(f.ctx, f.scope, d.ID); !errors.Is(err, store.ErrDispatchApproval) {
+			t.Fatal("it went on without consent", err)
 		}
 		if err = <-withdrawal; err != nil {
 			t.Fatal(err)
@@ -434,8 +545,9 @@ func TestRemoteFTPSStorageStockPureFTPDBytesRenameAndRecovery(t *testing.T) {
 			d := queueRemoteFTPS(t, f, s, spec, file, key)
 			approveFTPS(t, f, s, d, reviewer, account)
 			out, err := s.Work(f.ctx, f.scope, d.ID)
-			if err != nil || out.State != "retry" || observationCode(t, out) != "receiver_connection_failed" {
-				t.Fatal(name, out, err)
+			want := map[string]string{"stranger CA": "receiver_certificate_untrusted", "wrong password": "receiver_connection_failed"}[name]
+			if err != nil || out.State != "retry" || observationCode(t, out) != want {
+				t.Fatal(name, observationCode(t, out), err)
 			}
 		}
 		if len(server.tree(t)) != 3 {

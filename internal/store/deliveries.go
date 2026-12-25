@@ -173,6 +173,19 @@ func (t *Transaction) DeliveryStagedSince(ctx context.Context, id string, revisi
 	return err == nil && seen == current-revision+1 && other == 0, err
 }
 
+// LastObservationWith is the latest observation in the journal of this actor's
+// delivery that says something under key, or nil if none does.
+func (t *Transaction) LastObservationWith(ctx context.Context, id, key string) (said json.RawMessage, err error) {
+	err = t.Tx.QueryRow(ctx, `SELECT payload->'observation' FROM events
+ WHERE tenant_id=$1 AND partner_id=$2 AND actor_id=$3 AND resource_id=$4 AND kind='DeliveryTransitioned' AND payload->'observation' ? $5
+ ORDER BY (payload->>'revision')::bigint DESC LIMIT 1`,
+		t.Scope.Tenant, t.Scope.Partner, t.Actor, id, key).Scan(&said)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return said, err
+}
+
 func (t *Transaction) Delivery(ctx context.Context, id string, lock bool) (*Delivery, error) {
 	if !ValidID(id) {
 		return nil, ErrNotFound

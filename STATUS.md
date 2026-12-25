@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1096](docs/qualification/evidence/F1096-interrupted-uploads.json) lets an
+upload that broke off go on where it stopped, and leaves no half file with the
+partner ([how](docs/delivery-worker.md#when-the-line-breaks-in-the-middle-of-a-file),
+D253). Until now each attempt began with the first byte, and over FTPS and
+WebDAV a break during the upload left the outcome uncertain.
+
 [F1095](docs/qualification/evidence/F1095-several-at-once.json) lets a delivery
 worker send several files at once, with one hand always free for the other
 partners ([who comes

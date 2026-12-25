@@ -119,8 +119,8 @@ func proveDAVDeliveryLostMoveReplyReconcilesReadOnly(t *testing.T) string {
 			}
 			observed, e := tx.Delivery(r.Context(), d.ID, false)
 			tx.Tx.Rollback(r.Context())
-			if e != nil || observed.State != "publishing" || observed.Attempts != 1 || observed.Fence != 1 {
-				t.Error("stage bytes left before durable publishing intent/fence")
+			if e != nil || observed.State != "staging" || observed.Attempts != 1 || observed.Fence != 1 || observed.LeaseUntil == nil {
+				t.Error("stage bytes left without a durable lease and fence")
 				w.WriteHeader(500)
 				return
 			}
@@ -146,6 +146,19 @@ func proveDAVDeliveryLostMoveReplyReconcilesReadOnly(t *testing.T) string {
 			w.Header().Set("ETag", etag)
 			w.Write(body)
 		case "MOVE":
+			tx, e := consumer.DB.Begin(r.Context(), scope)
+			if e != nil {
+				t.Error("independent intent observation unavailable")
+				w.WriteHeader(500)
+				return
+			}
+			observed, e := tx.Delivery(r.Context(), d.ID, false)
+			tx.Tx.Rollback(r.Context())
+			if e != nil || observed.State != "publishing" || observed.Attempts != 1 || observed.Fence != 1 {
+				t.Error("the file got its name before the durable publishing intent")
+				w.WriteHeader(500)
+				return
+			}
 			u, e := url.Parse(r.Header.Get("Destination"))
 			if e != nil || u.Scheme != "https" || u.Host != r.Host || u.Path != final || r.URL.Path != stage || r.Header.Get("If-Match") != etag || r.Header.Get("Overwrite") != "F" || files[stage] == nil || files[final] != nil {
 				w.WriteHeader(412)

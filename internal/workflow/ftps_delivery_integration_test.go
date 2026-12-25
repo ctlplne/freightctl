@@ -383,12 +383,32 @@ func TestGovernedFTPSLostActualCompletionNeverResendsAndReconcilesReadOnly(t *te
 			}
 			loss.setAfter(func() bool { _, err := r.s.Custody.StatPath(r.ctx, r.scope, cut); return err == nil })
 			out, err := s.Work(f.ctx, f.scope, d.ID)
-			if err != nil || out.State != "ambiguous" || !loss.fired.Load() {
+			if err != nil || !loss.fired.Load() {
 				t.Fatal("lost reply not retained", out, err)
 			}
 			entry, err := r.s.Custody.StatPath(r.ctx, r.scope, cut)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if phase == "stage" {
+				// Nobody else sees the private folder. The next attempt finds the
+				// whole file there and only renames it.
+				if out.State != "retry" || delivery.Code(out) != "receiver_stage_write_failed" {
+					t.Fatal("a lost answer in the private folder", out)
+				}
+				time.Sleep(time.Until(out.NextAt.Add(100 * time.Millisecond)))
+				done, err := s.Work(f.ctx, f.scope, d.ID)
+				if err != nil || done.State != "succeeded" || done.Attempts != 2 {
+					t.Fatal("after the lost answer", done, err)
+				}
+				readReceiverBytes(t, r, final)
+				if moved, err := r.s.Custody.StatPath(r.ctx, r.scope, final); err != nil || moved.FileID != entry.FileID {
+					t.Fatal("the file was sent a second time", err)
+				}
+				return
+			}
+			if out.State != "ambiguous" {
+				t.Fatal("lost reply not retained", out)
 			}
 			before := snapshotReceiverReads(t, r)
 			if _, err = s.Work(f.ctx, f.scope, d.ID); !errors.Is(err, store.ErrState) {
@@ -398,12 +418,7 @@ func TestGovernedFTPSLostActualCompletionNeverResendsAndReconcilesReadOnly(t *te
 			if err != nil || reconciled.Attempts != out.Attempts || reconciled.Fence != out.Fence {
 				t.Fatal("read-only recovery changed sending identity", err)
 			}
-			if phase == "stage" {
-				if reconciled.State != "ambiguous" {
-					t.Fatal("missing final invented publication")
-				}
-				readReceiverBytes(t, r, stage)
-			} else {
+			{
 				if reconciled.State != "succeeded" {
 					t.Fatal("exact final not observed")
 				}
@@ -439,8 +454,12 @@ func TestGovernedFTPSWithdrawnConsentAfterStagePreventsRename(t *testing.T) {
 		return false
 	})
 	out, err := s.Work(f.ctx, f.scope, d.ID)
-	if err != nil || !withdrawn.Load() || out.State != "ambiguous" {
+	if err != nil || !withdrawn.Load() || out.State != "retry" {
 		t.Fatal("live withdrawal bypassed", out, err)
+	}
+	time.Sleep(time.Until(out.NextAt.Add(100 * time.Millisecond)))
+	if _, err = s.Work(f.ctx, f.scope, d.ID); !errors.Is(err, store.ErrDispatchApproval) {
+		t.Fatal("it went on without consent", err)
 	}
 	select {
 	case withdrawalErr := <-withdrawal:

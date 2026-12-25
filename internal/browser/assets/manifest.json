@@ -271,7 +271,7 @@
     },
     {
       "path": "web/src/delivery-attempts.ts",
-      "sha256": "22af8416ce4210d2c3d84d09f82937fae4059f94a84744db571565a982b464f7"
+      "sha256": "59b789dc64c2887ecc7d1363e36c8aef944b0dd286b58c22b29deb4f395a8c86"
     },
     {
       "path": "web/src/delivery-bulk.tsx",
@@ -686,8 +686,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "859e632745ab7e6588d927a9628bbe315e584c9fdc560abed2d6bc8b5f7f11f0",
-      "size": 1490701
+      "sha256": "bfd7a16855fd61803986146d39c8ed9950f27a82d8bc6dc24ffdfb337c629147",
+      "size": 1491462
     },
     {
       "name": "app.js.LEGAL.txt",

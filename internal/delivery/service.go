@@ -611,11 +611,15 @@ var presentedHostKey = regexp.MustCompile(`^[a-z0-9@.-]{1,64} SHA256:[A-Za-z0-9+
 
 // hostKeyChangedObservation names the key the receiver showed instead of
 // the pinned one, so the operator can compare it with the partner's word
-// before pinning anything. A key that could not be read is left out.
-func hostKeyChangedObservation(presented string) json.RawMessage {
-	o := map[string]string{"code": "receiver_host_key_changed"}
+// before pinning anything. A key that could not be read is left out. stages
+// are the temporary files that may still be with the partner.
+func hostKeyChangedObservation(presented string, stages []begunStage) json.RawMessage {
+	o := map[string]any{"code": "receiver_host_key_changed"}
 	if presentedHostKey.MatchString(presented) {
 		o["presented_host_key"] = presented
+	}
+	if len(stages) > 0 {
+		o["stages"] = stages
 	}
 	b, _ := json.Marshal(o)
 	return b
@@ -674,6 +678,10 @@ func (s *Service) Claim(ctx context.Context, scope store.Scope, id, owner string
 		return nil, nil, err
 	}
 	spent = spent || d.Attempts >= MaxAttempts
+	earlier, err := earlierStages(ctx, t, d, spec)
+	if err != nil {
+		return nil, nil, err
+	}
 	d.Revision++
 	if replay && (!as2ReplayInWindow(spec.AS2.ReceiverContract, now) || spent) {
 		d.State = "ambiguous"
@@ -690,7 +698,7 @@ func (s *Service) Claim(ctx context.Context, scope store.Scope, id, owner string
 		d.Attempts++
 		d.LeaseOwner = owner
 		d.LeaseUntil = &until
-		d.Observation = observation("claimed")
+		d.Observation = observationWith("claimed", earlier)
 	}
 	if err = t.SaveDelivery(ctx, d, previous); err != nil {
 		return nil, nil, err

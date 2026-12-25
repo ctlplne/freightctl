@@ -143,7 +143,8 @@ func TestAllHandsStopTogether(t *testing.T) {
 	ctx, stop := context.WithCancel(w.ctx)
 	ended := make(chan error, 1)
 	worker := w.hands(t, 2)
-	go func() { ended <- worker.Run(ctx, time.Second, func(r DeliveryWork) { t.Errorf("it says %+v", r) }) }()
+	said := map[string]DeliveryWork{}
+	go func() { ended <- worker.Run(ctx, time.Second, func(r DeliveryWork) { said[r.DeliveryID] = r }) }()
 	until(t, w.ctx, "both are under way", func() bool { return w.under(t, []*store.Delivery{one, two}) == 2 })
 	stop()
 	if err := <-ended; err != nil {
@@ -152,6 +153,9 @@ func TestAllHandsStopTogether(t *testing.T) {
 	for _, d := range []*store.Delivery{one, two} {
 		if now := w.status(t, d.ID); now.State != "retry" || now.LeaseUntil != nil {
 			t.Error(brief(now))
+		}
+		if last := said[d.ID]; len(said) != 2 || last.State != "retry" || last.Code != "attempt_interrupted" || last.Attempts != 1 || last.NextAt == nil {
+			t.Errorf("its last lines are %+v", said)
 		}
 	}
 }

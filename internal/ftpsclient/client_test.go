@@ -260,6 +260,12 @@ func (f *fixture) serve() {
 			if !write("226 completed") {
 				return
 			}
+		case "DELE":
+			f.mu.Lock()
+			_, ok := f.files[arg]
+			delete(f.files, arg)
+			f.mu.Unlock()
+			write(map[bool]string{true: "250 deleted", false: "550 unavailable"}[ok])
 		case "RNFR":
 			from = arg
 			write("350 rename")
@@ -297,6 +303,65 @@ func TestClientRefusesTCPClosedDataWithoutTLSShutdown(t *testing.T) {
 				t.Fatal("bare TCP EOF accepted as verified TLS shutdown")
 			}
 		})
+	}
+}
+
+// Whoever sends the file has to know whether the partner holds something else,
+// which is thrown away, or whether the line broke while it was read.
+func TestClientTellsABrokenLineFromAnotherFile(t *testing.T) {
+	payload := bytes.Repeat([]byte("0123456789"), 10000)
+	for name, c := range map[string]struct {
+		there  []byte
+		broken bool
+		want   error
+	}{
+		"it is shorter":                 {payload[:50000], false, ErrIntegrity},
+		"it is longer":                  {append(bytes.Clone(payload), 'x'), false, ErrIntegrity},
+		"it has other bytes":            {bytes.ToUpper(bytes.Repeat([]byte("abcdefghij"), 10000)), false, ErrIntegrity},
+		"the line breaks in the middle": {payload[:50000], true, ErrConnection},
+		"the line breaks at the end":    {payload, true, ErrConnection},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, false)
+			f.files["/stage"], f.unclean = c.there, c.broken
+			f.start()
+			client, err := New(egresstest.Here(context.Background()), f.d, func() error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			if err = client.RetrieveToStage("/stage", io.Discard, int64(len(payload)), secure.Digest(payload)); err != c.want {
+				t.Fatal("it said", err)
+			}
+		})
+	}
+}
+
+func TestClientDeletesOnlyWhatItIsTold(t *testing.T) {
+	f := newFixture(t, false)
+	f.files["/stage/ours"], f.files["/stage/theirs"] = []byte("a"), []byte("b")
+	f.start()
+	c, err := New(egresstest.Here(context.Background()), f.d, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err = c.DeleteStage("/stage/ours"); err != nil {
+		t.Fatal(err)
+	}
+	var refused *ReplyError
+	if err = c.DeleteStage("/stage/ours"); !errors.As(err, &refused) {
+		t.Fatal("a file that is not there", err)
+	}
+	for _, bad := range []string{"/", "", "stage/ours", "/stage/../inbox/x", "/a\r\nDELE /b"} {
+		if err = c.DeleteStage(bad); err != ErrInput {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.files) != 1 || f.files["/stage/theirs"] == nil {
+		t.Fatal("left", len(f.files))
 	}
 }
 

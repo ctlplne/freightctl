@@ -3,11 +3,15 @@
 package workflow
 
 import (
+	"fmt"
 	"net"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // farLine is a line to a partner far away, in front of its stock OpenSSH:
@@ -19,6 +23,10 @@ type farLine struct {
 	speed atomic.Int64
 	// mute keeps everything back that is on its way.
 	mute atomic.Bool
+	// sent and back count the bytes to the partner and from there.
+	// breaksAfter and breaksAfterBack end each connection after so many of
+	// them; 0 means never.
+	sent, back, breaksAfter, breaksAfterBack atomic.Int64
 }
 
 func newFarLine(t *testing.T, target string, away time.Duration, speed int64) *farLine {
@@ -31,7 +39,7 @@ func newFarLine(t *testing.T, target string, away time.Duration, speed int64) *f
 	line.speed.Store(speed)
 	var wg sync.WaitGroup
 	t.Cleanup(func() { l.Close(); wg.Wait() })
-	carry := func(from, to net.Conn) {
+	carry := func(from, to net.Conn, all, most *atomic.Int64) {
 		type piece struct {
 			data []byte
 			at   time.Time
@@ -42,11 +50,19 @@ func newFarLine(t *testing.T, target string, away time.Duration, speed int64) *f
 		wg.Go(func() {
 			defer close(under)
 			defer close(hungUp)
+			here := int64(0)
 			for {
 				data := make([]byte, 16<<10)
 				n, err := from.Read(data)
 				if n > 0 {
 					under <- piece{data[:n], time.Now().Add(away)}
+				}
+				all.Add(int64(n))
+				here += int64(n)
+				if end := most.Load(); end > 0 && here > end {
+					from.Close()
+					to.Close()
+					return
 				}
 				if err != nil {
 					return
@@ -92,9 +108,17 @@ func newFarLine(t *testing.T, target string, away time.Duration, speed int64) *f
 				client.Close()
 				continue
 			}
-			carry(client, server)
-			carry(server, client)
+			carry(client, server, &line.sent, &line.breaksAfter)
+			carry(server, client, &line.back, &line.breaksAfterBack)
 		}
 	})
 	return line
+}
+
+// brief says where a delivery stands, for the message of a failed test.
+func brief(d *store.Delivery) string {
+	if d == nil {
+		return "nothing"
+	}
+	return fmt.Sprintf("%s %s after %d attempts, lease %v", d.State, delivery.Code(d), d.Attempts, d.LeaseUntil)
 }

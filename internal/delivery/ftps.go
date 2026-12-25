@@ -186,16 +186,62 @@ func ftpsReceipt(d *store.Delivery, spec *Definition, reconciled bool, certifica
 	return result
 }
 
-// workFTPS shares Work's lease, worker slot, exact custody handle and authority
-// checks. Commit publishing BEFORE STOR, not merely before RNTO: once bytes may
-// have left, every failure is ambiguous and automatic sending cannot restart.
-func (s *Service) workFTPS(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File) (*store.Delivery, error) {
+// workFTPS shares Work's lease, sending place, exact custody handle and
+// authority checks.
+//
+// The partner's agreement (FTPSReceiverContract) says that its staging folder
+// is private: nobody takes a file from there before it is renamed. So an upload
+// into it that breaks off can be repeated, and goes on where it stopped (REST).
+// The file is read back from there before the publishing intent is committed.
+// From RNFR on nobody can be sure any more, and nothing is sent again.
+//
+// stages says whether an earlier attempt has begun the file, and is kept up to
+// date for whoever ends this one.
+func (s *Service) workFTPS(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, owner string, fence int64, check func() error, source *os.File, stages *[]begunStage) (*store.Delivery, error) {
+	retry := func(code string) (*store.Delivery, error) {
+		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observationWith(code, *stages))
+	}
 	client, err := ftpsclient.New(ctx, spec.FTPS.Destination, check)
 	if err != nil {
-		return s.transition(ctx, scope, d.ID, owner, fence, "retry", observation(receiverRefusal(err)))
+		return retry(receiverRefusal(err))
 	}
 	defer client.Close()
-	d, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("ftps_write_intent_committed"))
+	stage, begun := ftpsStagingPath(d, spec), int64(0)
+	var refused *ftpsclient.ReplyError
+	if len(*stages) > 0 {
+		if last := (*stages)[0]; last.Bytes != nil {
+			begun, err = client.Size(stage)
+			if begun = min(begun, *last.Bytes); begun > spec.Source.Size {
+				begun = 0
+			}
+		} else {
+			err = client.DeleteStage(stage)
+		}
+		if errors.As(err, &refused) {
+			begun = 0 // it is not there, or the server cannot say: STOR replaces it
+		} else if err != nil {
+			return retry("receiver_connection_failed")
+		}
+	}
+	sent := begun
+	*stages = []begunStage{{Fence: fence, Bytes: &sent}}
+	if begun < spec.Source.Size || spec.Source.Size == 0 {
+		done, err := client.StoreStage(stage, source, spec.Source.Size, begun, spec.Source.SHA256)
+		sent += done.BytesSent
+		if err != nil {
+			if begun > 0 && errors.As(err, &refused) {
+				sent = 0 // perhaps it cannot continue a file: next time from the beginning
+			}
+			return retry("receiver_stage_write_failed")
+		}
+	}
+	if err = client.RetrieveToStage(stage, io.Discard, spec.Source.Size, spec.Source.SHA256); errors.Is(err, ftpsclient.ErrIntegrity) {
+		sent = 0
+		return retry("receiver_stage_integrity_failed")
+	} else if err != nil {
+		return retry("receiver_stage_read_failed")
+	}
+	d, err = s.transition(ctx, scope, d.ID, owner, fence, "publishing", observation("ftps_rename_intent_committed"))
 	if err != nil {
 		// An unconfirmed commit may already be publishing. Never try to convert
 		// that uncertainty into retry or send bytes without confirmed intent.
@@ -203,13 +249,6 @@ func (s *Service) workFTPS(ctx context.Context, scope store.Scope, d *store.Deli
 	}
 	ambiguous := func(code string) (*store.Delivery, error) {
 		return s.transition(ctx, scope, d.ID, owner, fence, "ambiguous", observation(code))
-	}
-	stage := ftpsStagingPath(d, spec)
-	if _, err = client.StoreStage(stage, source, spec.Source.Size, 0, spec.Source.SHA256); err != nil {
-		return ambiguous("ftps_stage_outcome_uncertain")
-	}
-	if err = client.RetrieveToStage(stage, io.Discard, spec.Source.Size, spec.Source.SHA256); err != nil {
-		return ambiguous("ftps_stage_integrity_uncertain")
 	}
 	if err = client.Rename(stage, finalPath(d, spec)); err != nil {
 		return ambiguous("ftps_rename_outcome_uncertain")

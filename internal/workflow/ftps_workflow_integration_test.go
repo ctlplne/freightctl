@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delivery"
@@ -227,6 +228,9 @@ func TestRegisteredFTPSWorkflowRejectsProtocolMismatchBeforeDraftOrContact(t *te
 	}
 }
 
+// The answer to the rename is lost: the step stays uncertain and is only looked
+// at. The answer to the upload is lost: nobody could take the file yet, so the
+// next attempt finds the same file in the staging folder and renames it.
 func TestRegisteredFTPSWorkflowLostRepliesRemainAmbiguousAndReadOnly(t *testing.T) {
 	for _, implicit := range []bool{false, true} {
 		mode := "explicit"
@@ -248,6 +252,25 @@ func TestRegisteredFTPSWorkflowLostRepliesRemainAmbiguousAndReadOnly(t *testing.
 				}
 				listener.setAfter(func() bool { _, err := r.s.Custody.StatPath(r.ctx, r.scope, cut); return err == nil })
 				out, err := f.s.Work(f.ctx, f.scope, run.ID, "worker")
+				if phase == "stage" {
+					if err != nil || out.Status.Steps[0].State != "retry" || !listener.fired.Load() {
+						t.Fatal("a lost answer to the upload", err)
+					}
+					staged, err := r.s.Custody.StatPath(r.ctx, r.scope, stage)
+					if err != nil {
+						t.Fatal(err)
+					}
+					waitCollectionSQL(t, f, 10*time.Second, `SELECT clock_timestamp()>=next_at FROM delivery_intents WHERE delivery_id=$1`, d.ID)
+					again, err := f.s.Work(f.ctx, f.scope, run.ID, "worker-again")
+					if err != nil || again.Status.ObservedState != "succeeded" || again.Status.Steps[0].Attempts != 2 {
+						t.Fatal("the next attempt", err)
+					}
+					if arrived, err := r.s.Custody.StatPath(r.ctx, r.scope, final); err != nil || arrived.FileID != staged.FileID {
+						t.Fatal("the file was sent a second time", err)
+					}
+					readReceiverBytes(t, r, final)
+					return
+				}
 				if err != nil || out.Status.Steps[0].State != "ambiguous" || !listener.fired.Load() {
 					t.Fatal("lost reply not retained by workflow", err)
 				}
@@ -268,27 +291,25 @@ func TestRegisteredFTPSWorkflowLostRepliesRemainAmbiguousAndReadOnly(t *testing.
 				if err != nil || reconciled.Attempts != before.Attempts || reconciled.Fence != before.Fence {
 					t.Fatal("reconciliation changed sending identity", err)
 				}
-				if phase == "stage" && reconciled.State != "ambiguous" || phase == "rename" && reconciled.State != "succeeded" {
-					t.Fatal("reconciliation invented or missed exact publication")
+				if reconciled.State != "succeeded" {
+					t.Fatal("reconciliation missed the exact publication")
 				}
 				readReceiverBytes(t, r, cut)
 				requireOnlyReceiverReadAudit(t, r, snapshot, snapshotReceiverReads(t, r), entry.FileID, phase, mode)
-				if phase == "rename" {
-					var receipt map[string]any
-					json.Unmarshal(reconciled.Observation, &receipt)
-					if receipt["rename_acknowledged"] != false || receipt["file_fsync_acknowledged"] != false {
-						t.Fatal("read-only recovery invented a lost acknowledgment")
-					}
-					closed, err := f.s.RefreshRun(f.ctx, f.scope, run.ID, "recovered")
-					if err != nil {
-						t.Fatal(err)
-					}
-					var status struct {
-						Status RunView `json:"status"`
-					}
-					if json.Unmarshal(closed.Resource, &status) != nil || status.Status.ObservedState != "succeeded" {
-						t.Fatal("workflow did not derive success from recovered exact receipt")
-					}
+				var receipt map[string]any
+				json.Unmarshal(reconciled.Observation, &receipt)
+				if receipt["rename_acknowledged"] != false || receipt["file_fsync_acknowledged"] != false {
+					t.Fatal("read-only recovery invented a lost acknowledgment")
+				}
+				closed, err := f.s.RefreshRun(f.ctx, f.scope, run.ID, "recovered")
+				if err != nil {
+					t.Fatal(err)
+				}
+				var status struct {
+					Status RunView `json:"status"`
+				}
+				if json.Unmarshal(closed.Resource, &status) != nil || status.Status.ObservedState != "succeeded" {
+					t.Fatal("workflow did not derive success from recovered exact receipt")
 				}
 			})
 		}
