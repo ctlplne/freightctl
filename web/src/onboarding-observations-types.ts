@@ -1,4 +1,5 @@
 import { ApiError, object, uuid } from "./types";
+import { maxDeliveryAttempts } from "./delivery-attempts";
 import { digestBytes } from "./crypto";
 import { asServerAddress } from "./server-address";
 import { asDispatchDefinition, handoffHash } from "./onboarding-handoffs-types";
@@ -291,7 +292,7 @@ export function asObservationDefinition(
     observer.connection.id !== ref(o.original_connection).id ||
     observer.authority_revision !== authority ||
     !["publishing", "ambiguous"].includes(state) ||
-    attempts > 8 ||
+    attempts > maxDeliveryAttempts ||
     fence !== attempts ||
     delivery.revision < (state === "publishing" ? 4 : 5) ||
     file0.sha256 !== before.file.sha256 ||

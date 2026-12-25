@@ -4006,6 +4006,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1092-network-rules.json"
       ]
+    },
+    {
+      "id": "D251",
+      "severity": "Major: a partner's outage of more than about three minutes ended a delivery for good, and it had to be created and approved again",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "2cb65950",
+      "journey": "TestDeliveryWorkersOutlastAPartnersOutage",
+      "title": "A delivery gave up after eight attempts in three minutes, and nobody could ask for another",
+      "first_failure": "internal/delivery/service.go blocked a delivery after its eighth attempt; the command 'retry' was refused for everything but an ambiguous AS2 delivery",
+      "cause": "The first profile bounded the attempts for tests of minutes. No one asked how long a partner's server may be away.",
+      "resolution": "Sixty attempts with pauses that grow to half an hour, a command to try again that cannot send a file twice, and a worker that carries both out.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1093-patient-deliveries.json"
+      ]
     }
   ]
 }

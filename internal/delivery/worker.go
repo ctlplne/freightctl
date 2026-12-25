@@ -180,6 +180,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		slot = s.Custody.DB.EncryptionWorkerSlot
 	}
 	slotCheck, release, err := slot(ctx)
+	if errors.Is(err, store.ErrLimit) {
+		return nil, ErrBusy
+	}
 	if err != nil {
 		return nil, err
 	}

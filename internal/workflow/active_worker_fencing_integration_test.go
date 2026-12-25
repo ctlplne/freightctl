@@ -164,7 +164,7 @@ func TestFrozenDeliveryWorkerLosesItsFenceAndCannotPublish(t *testing.T) {
 	}
 	t.Cleanup(release) // Idempotent; a held connection would stall pool shutdown.
 	over := start(small.ID)
-	if err = finish(over, 30*time.Second); err == nil || over.stderr.String() != "freightctl: "+store.ErrLimit.Error()+"\n" {
+	if err = finish(over, 30*time.Second); err == nil || over.stderr.String() != "freightctl: "+delivery.ErrBusy.Error()+"\n" {
 		t.Fatalf("a delivery was not refused for stream capacity: %v %q", err, over.stderr.String())
 	}
 	if waiting := status(small.ID); waiting.State != "queued" || waiting.Attempts != 0 || waiting.Fence != 0 || receiver.sessions(t) != sessions {

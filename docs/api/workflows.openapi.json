@@ -4613,6 +4613,51 @@
         "summary": "Cancel a run by its revision"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/retry": {
+      "post": {
+        "operationId": "retryWorkflowRun",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/run"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The run, with its step due now"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Try the step this run waits for again: a waiting delivery is due now, and one that used up its attempts starts a new round. Nothing is sent by this request; a worker does that. A step with an uncertain outcome is refused (operation_state_conflict), because the receiver may have the file already."
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh": {
       "post": {
         "operationId": "refreshWorkflowRun",

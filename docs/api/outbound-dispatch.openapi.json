@@ -1522,6 +1522,15 @@
                 "id": {
                   "type": "string"
                 },
+                "next_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
                 "revision": {
                   "type": "integer"
                 },
@@ -1563,6 +1572,7 @@
                 "state",
                 "revision",
                 "attempts",
+                "reason",
                 "changed_at",
                 "source",
                 "effect",
@@ -3074,6 +3084,12 @@
           "id": {
             "type": "string"
           },
+          "next_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "policy": {
             "additionalProperties": false,
             "properties": {
@@ -3089,6 +3105,9 @@
               "mode"
             ],
             "type": "object"
+          },
+          "reason": {
+            "type": "string"
           },
           "reviewable": {
             "type": "boolean"
@@ -3134,6 +3153,7 @@
           "state",
           "revision",
           "attempts",
+          "reason",
           "policy",
           "current_policy",
           "current_approval",
@@ -6589,15 +6609,25 @@
       "post": {
         "operationId": "retryContractedAS2Delivery",
         "parameters": [
-          {"$ref": "#/components/parameters/tenant"},
-          {"$ref": "#/components/parameters/partner"},
-          {"$ref": "#/components/parameters/delivery"},
-          {"$ref": "#/components/parameters/key"}
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/delivery"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
         ],
         "requestBody": {
           "content": {
             "application/json": {
-              "schema": {"$ref": "#/components/schemas/DispatchDecision"}
+              "schema": {
+                "$ref": "#/components/schemas/DispatchDecision"
+              }
             }
           },
           "required": true
@@ -6606,14 +6636,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {"$ref": "#/components/schemas/DeliveryChanged"}
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryChanged"
+                }
               }
             },
-            "description": "The exact contracted AS2 replay is queued for a worker; a repeat with the same key returns the original result"
+            "description": "The delivery is due for a worker; a repeat with the same key returns the original result"
           },
-          "default": {"$ref": "#/components/responses/Refusal"}
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
         },
-        "summary": "Queue one replay of an ambiguous synchronous AS2 delivery under its bound receiver duplicate contract, current approval and cutoff. The worker rechecks before a fenced POST. Uncontracted, expired, negative, already replayed and other protocol deliveries are refused. Requires current delivery management and source access."
+        "summary": "Try a delivery again. One that waits is due now, and one that is blocked because it used up its attempts starts a new round; nothing of either was published. An ambiguous synchronous AS2 delivery is replayed once under its bound receiver duplicate contract, current approval and cutoff; an uncontracted, expired, negative or already replayed one is refused, and so is every other ambiguous delivery. Nothing is sent by this request; a worker does that after checking everything again. Requires current delivery management and source access."
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/outbound-dispatch-policy": {

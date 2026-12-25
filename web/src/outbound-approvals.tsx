@@ -1,3 +1,4 @@
+import { canTryAgain, deliveryProgressWords, maxDeliveryAttempts } from "./delivery-attempts";
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { operationKey } from "./crypto";
@@ -65,7 +66,9 @@ export function PeSITAcknowledgements({
 export function DispatchDetails({
   d,
 }: {
-  d: Pick<DispatchDefinition, "delivery_id" | "source" | "effect">;
+  // The number of attempts is part of a consent; a delivery by itself has the
+  // usual number.
+  d: Pick<DispatchDefinition, "delivery_id" | "source" | "effect"> & { attempt_limit?: number };
 }) {
   const e = d.effect;
   return (
@@ -677,15 +680,15 @@ export function DispatchDetails({
         </p>
       ) : e.ftps || e.dav ? (
         <p>
-          Up to eight connection attempts are allowed before a write intent is
-          committed. Once upload may begin, a missing reply blocks automatic
+          Up to {d.attempt_limit ?? maxDeliveryAttempts} connection attempts are
+          allowed before a write intent is committed. Once upload may begin, a missing reply blocks automatic
           resend. Recovery only reads the exact final bytes and cannot invent
           the original upload or {e.dav ? "MOVE" : "rename"} reply.
         </p>
       ) : (
         <p>
-          Approval permits this intent's existing bounded retry rules, up to
-          eight attempts. Uncertain publication is reconciled by a bounded read;
+          Approval permits this intent's existing bounded retry rules, up to{" "}
+          {d.attempt_limit ?? maxDeliveryAttempts} attempts. Uncertain publication is reconciled by a bounded read;
           it is not blindly resent. Transport integrity does not establish
           downstream business acceptance.
         </p>
@@ -955,7 +958,7 @@ export function OutboundDispatchApprovals({
         pending.kind === "retry"
       ) {
         const d = pending.delivery,
-          nextState = pending.kind === "cancel" ? "cancelled" : pending.kind === "retry" ? "retry" : "queued",
+          nextState = pending.kind === "cancel" ? "cancelled" : pending.kind === "retry" && d.state !== "blocked" ? "retry" : "queued",
           path =
             pending.kind === "queue"
               ? "approve"
@@ -976,6 +979,8 @@ export function OutboundDispatchApprovals({
           setNotice(
             pending.kind === "release"
               ? `Delivery ${d.id} is released and queued again. A worker sends it once its current dispatch approval checks pass.`
+              : pending.kind === "retry" && canTryAgain(d)
+                ? `Delivery ${d.id} is due now. The next worker that comes round tries it.`
               : pending.kind === "retry"
                 ? `Delivery ${d.id} is queued for one contracted AS2 replay. The worker rechecks authority and the cutoff before sending the same sealed request.`
               : pending.kind === "queue"
@@ -1151,7 +1156,9 @@ export function OutboundDispatchApprovals({
                     </td>
                     <td>
                       {d.state}
-                      {d.held_after_restore ? " (held after a restore)" : ""}
+                      {d.held_after_restore
+                        ? " (held after a restore)"
+                        : deliveryProgressWords(d) && ` (${deliveryProgressWords(d)})`}
                     </td>
                     <td>{d.changed_at}</td>
                     <td>
@@ -1250,6 +1257,11 @@ export function OutboundDispatchApprovals({
               />
               {acks ? <PeSITAcknowledgements acks={acks} /> : null}
               <p>
+                {deliveryProgressWords(view) && (
+                  <>
+                    <strong>{deliveryProgressWords(view)}.</strong>{" "}
+                  </>
+                )}
                 Revision {view.revision}, attempts {view.attempts}; definition
                 SHA-256 <code>{view.definition_hash}</code>. Frozen policy{" "}
                 {view.policy.revision}/{view.policy.mode}; current policy{" "}
@@ -1292,6 +1304,20 @@ export function OutboundDispatchApprovals({
                   }
                 >
                   Review queuing this delivery
+                </button>
+              )}
+              {canManage && canTryAgain(view) && (
+                <button
+                  disabled={busy || !!pending}
+                  onClick={() =>
+                    setPending({
+                      kind: "retry",
+                      delivery: view,
+                      key: operationKey(),
+                    })
+                  }
+                >
+                  {view.state === "retry" ? "Review trying again now" : "Review a new round of attempts"}
                 </button>
               )}
               {canManage && retryableAS2Delivery(view) && (
@@ -1474,6 +1500,8 @@ export function OutboundDispatchApprovals({
                     ? "Queue outbound delivery"
                     : pending.kind === "release"
                       ? "Release held outbound delivery"
+                    : pending.kind === "retry" && canTryAgain(pending.delivery)
+                      ? "Try outbound delivery again"
                     : pending.kind === "retry"
                       ? "Queue contracted AS2 replay"
                       : `Confirm dispatch ${pending.action}`
@@ -1545,6 +1573,27 @@ export function OutboundDispatchApprovals({
                 back in the queue, and a worker then sends it, once its current
                 dispatch approval checks pass. If the receiver already has it,
                 cancel instead.
+              </p>
+            </>
+          ) : pending.kind === "retry" && canTryAgain(pending.delivery) ? (
+            <>
+              <DispatchDetails
+                d={{
+                  delivery_id: pending.delivery.id,
+                  source: pending.delivery.source,
+                  effect: pending.delivery.effect,
+                }}
+              />
+              <p>
+                Delivery <code>{pending.delivery.id}</code> at revision{" "}
+                {pending.delivery.revision} was tried {pending.delivery.attempts}{" "}
+                {pending.delivery.attempts === 1 ? "time" : "times"} and{" "}
+                {deliveryProgressWords(pending.delivery)}. Trying again sends
+                nothing by itself: the delivery is due at once
+                {pending.delivery.state === "blocked" ? " and has a new round of attempts" : ""}
+                , and the next worker that comes round tries it. No earlier
+                attempt got as far as publishing, so the partner cannot get the
+                file twice.
               </p>
             </>
           ) : pending.kind === "retry" ? (

@@ -40,7 +40,7 @@ A calendar horizon is bounded to `5 × 366` days, with at most 96 local clock ti
 
 `max_active_runs` and `max_files_per_occurrence` bound admission. The ordinary per-actor delivery capacity also applies. A full queue leaves the due cursor in place; it does not consume a file or acknowledge new work. Replacing a version stops its old queued authority and preserves its input claims. Current active-run accounting does not let an inactive version's unsendable queue occupy the replacement's admission slots.
 
-The configured bounds allow 1–100 catch-up decisions, 1–64 current active runs and 1–64 files per occurrence. The execution cutoff is 1–604800 seconds; skip grace is 1–3600 seconds and cannot exceed that cutoff. The existing eight-attempt transfer budget remains unchanged.
+The configured bounds allow 1–100 catch-up decisions, 1–64 current active runs and 1–64 files per occurrence. The execution cutoff is 1–604800 seconds; skip grace is 1–3600 seconds and cannot exceed that cutoff. Within the cutoff each transfer has the ordinary [sixty attempts](delivery-worker.md#how-long-a-delivery-keeps-trying).
 
 ## Run the worker
 

@@ -91,7 +91,7 @@
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "8e59104ac925445ec696bf6739e42a14dcae562d85ba34f22df70915b701bdfa"
+      "sha256": "1c7fc253ccf8b94bf5cbf0a424124666339534be49c791f823e12db2de153786"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -270,6 +270,10 @@
       "sha256": "3f109342bf46499bf3c40d4b0a8097d55ee9447ac47ba4d201a0fddb6bec2730"
     },
     {
+      "path": "web/src/delivery-attempts.ts",
+      "sha256": "ca8672f3588d038d51fed9449b0c1a59681a877f4087ea3576a7134a33eda7cf"
+    },
+    {
       "path": "web/src/delivery-bulk.tsx",
       "sha256": "8fa5740755102cc298b2d66f53aa6fc9655c2826ac660e833508c5cbf94706e3"
     },
@@ -407,7 +411,7 @@
     },
     {
       "path": "web/src/onboarding-handoffs-types.ts",
-      "sha256": "a0b72b76a16bb312dcf0ec38b8c8b12ef9a4f6ff5df58d95a40520b6813d4b9a"
+      "sha256": "503c4f136b4af5f89ca574fd09c33be95bbe30e58ed4e737beceee2cecf5836f"
     },
     {
       "path": "web/src/onboarding-handoffs.tsx",
@@ -415,7 +419,7 @@
     },
     {
       "path": "web/src/onboarding-observations-types.ts",
-      "sha256": "39d99b8441a4f6ec1c469004d4b349ab60d4de378f24be4a5b55a9ffef155a90"
+      "sha256": "9a909de282bcec758c7812ac1f6ebf2f9866bbd34d8f031c516fed77e0674e0b"
     },
     {
       "path": "web/src/onboarding-observations.tsx",
@@ -431,7 +435,7 @@
     },
     {
       "path": "web/src/onboarding-releases-types.ts",
-      "sha256": "bbca45d099214147c75854a68fbd74d9f9127824889464241f9d8d9f392e8280"
+      "sha256": "92f67b235c9e4392f63b783f147f37e98025a0c184f4e627e3413925cfa514db"
     },
     {
       "path": "web/src/onboarding-releases.tsx",
@@ -455,11 +459,11 @@
     },
     {
       "path": "web/src/outbound-approvals-types.ts",
-      "sha256": "0c6564dd9e736ba3a9ef6124f812c0a62d7f91d5c9070a1c529c3c7f56745303"
+      "sha256": "a666cbbbb3c27e695cb641f62d46418d5366b882f62a891ab7c01151b2ab4de0"
     },
     {
       "path": "web/src/outbound-approvals.tsx",
-      "sha256": "d37f40537ac8d9d9d0f810f98acb628aede180aa14a7b4db59f80e4293c717f4"
+      "sha256": "db94a85a12b61be3bde833dfa359835a3428c604f9354f5b330bc01eec33886e"
     },
     {
       "path": "web/src/output-policies.tsx",
@@ -599,7 +603,7 @@
     },
     {
       "path": "web/src/runs.tsx",
-      "sha256": "9b9d534cefc6eaf7f0a316ad3b59e54afbdacb3f580e7cddc1b46d993ebc68ab"
+      "sha256": "37a19e93d34f9b41a5d524216d6200d38842bfa84d693979eec923d217e7aa4b"
     },
     {
       "path": "web/src/schedule-arrivals.tsx",
@@ -607,7 +611,7 @@
     },
     {
       "path": "web/src/schedules-types.ts",
-      "sha256": "e2666ea90dc47a458267d4634fc21585b0115b6ce6342393f36da93cf6fc0098"
+      "sha256": "cbafa3aa421be9fdfe8ea1b424f8f113e0d369d2f9d86627e731a472f9172402"
     },
     {
       "path": "web/src/schedules.tsx",
@@ -682,8 +686,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "6f3eafbe96fa43ca992e3243d2be4512be85718be79acb36ec5d29c996b0184a",
-      "size": 1485761
+      "sha256": "4e15ed1b33fcf7b8994b368ccb8d5bcc899b97ea78d2c2acd3dc324521965a11",
+      "size": 1490393
     },
     {
       "name": "app.js.LEGAL.txt",

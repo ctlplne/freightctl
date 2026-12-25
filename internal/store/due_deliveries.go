@@ -1,0 +1,109 @@
+package store
+
+import (
+	"context"
+	"time"
+)
+
+// DueDelivery is one of the caller's own deliveries that something can be
+// done for now: it may be sent, or its uncertain outcome may be looked at.
+type DueDelivery struct {
+	ID string
+	// RunID and StepID name the workflow run it belongs to, if any.
+	RunID, StepID string
+	State         string
+	// Server is where it goes, or "" if the partner fetches it.
+	Server string
+	// ChangedAt is when it came into this state.
+	ChangedAt time.Time
+}
+
+// uncertainFor is how long an uncertain outcome is looked at without being
+// asked. After that somebody has to talk to the partner.
+const uncertainFor = 24 * time.Hour
+
+// Deliveries made under an earlier grant are left out, like everywhere else.
+const ownDelivery = ` i.actor_id=$1 AND i.definition->>'authority_revision'=$2::bigint::text AND i.definition->>'namespace_root'=$3 `
+
+// In a line, in the words of the index delivery_intents_due.
+const inLine = ` i.state IN ('queued','retry','staging','publishing') `
+
+// Approved deliveries whose time has come, and those whose worker disappeared.
+const dueDelivery = inLine + `AND i.next_at<=statement_timestamp() AND (i.state IN ('queued','retry') OR i.lease_until<=statement_timestamp()) `
+
+// Whether nobody else has to agree first, or somebody has agreed. The attempt
+// itself asks more precisely, whether that consent still holds.
+const agreedDelivery = ` (coalesce(i.definition->'dispatch_approval_policy'->>'mode','author')<>'independent' OR EXISTS(
+	SELECT 1 FROM outbound_dispatch_reviews v WHERE (v.tenant_id,v.partner_id,v.delivery_id)=(i.tenant_id,i.partner_id,i.delivery_id) AND v.state='approved')) `
+
+// Within a workflow run it is this step's turn.
+const itsTurn = ` (s.run_id IS NULL OR EXISTS(SELECT 1 FROM workflow_runs r WHERE (r.tenant_id,r.partner_id,r.run_id)=(s.tenant_id,s.partner_id,s.run_id) AND r.state NOT IN ('succeeded','cancelled','kept_local'))
+	AND NOT EXISTS(SELECT 1 FROM workflow_steps b JOIN delivery_intents j ON (j.tenant_id,j.partner_id,j.delivery_id)=(b.tenant_id,b.partner_id,b.delivery_id)
+	 WHERE (b.tenant_id,b.partner_id,b.run_id)=(s.tenant_id,s.partner_id,s.run_id) AND b.ordinal<s.ordinal AND j.state<>'succeeded')) `
+
+const itsStep = ` LEFT JOIN workflow_steps s ON (s.tenant_id,s.partner_id,s.delivery_id)=(i.tenant_id,i.partner_id,i.delivery_id) `
+
+const workOn = `SELECT i.tenant_id,i.partner_id,i.delivery_id,s.run_id,s.step_id,i.state,i.server,i.next_at,i.changed_event_id FROM delivery_intents i`
+
+// DueDeliveries lists what a delivery worker of this account can do next: send
+// what is due, and look at uncertain outcomes of the last day where that is
+// possible (AS2 has no question for it).
+//
+// Each server has its line, and the lines take turns: first the delivery that
+// has waited longest for each server, then the second for each. So a partner
+// with a thousand files does not hold up the others. Sending and looking take
+// turns in the same way. Skip and closed are deliveries and servers to leave
+// out for now.
+func (t *Transaction) DueDeliveries(ctx context.Context, skip, closed []string, limit int) ([]DueDelivery, error) {
+	// PostgreSQL cannot know how long a line is. It would rather fetch and
+	// sort a whole one than walk along the index and stop after its head.
+	if _, err := t.Tx.Exec(ctx, `SELECT set_config('enable_bitmapscan','off',true),set_config('enable_sort','off',true)`); err != nil {
+		return nil, err
+	}
+	rows, err := t.Tx.Query(ctx, `WITH RECURSIVE servers(server) AS (
+		 (SELECT i.server FROM delivery_intents i WHERE i.actor_id=$1 AND`+inLine+`ORDER BY i.server LIMIT 1)
+		 UNION ALL SELECT (SELECT i.server FROM delivery_intents i WHERE i.actor_id=$1 AND`+inLine+`AND i.server>v.server ORDER BY i.server LIMIT 1) FROM servers v WHERE v.server IS NOT NULL
+		), ready AS (
+		 SELECT head.* FROM servers v CROSS JOIN LATERAL (`+workOn+itsStep+`
+		  WHERE i.server=v.server AND`+dueDelivery+`AND`+ownDelivery+`AND i.delivery_id<>ALL($4::uuid[]) AND (i.state='publishing' OR`+agreedDelivery+`) AND`+itsTurn+`
+		  ORDER BY i.next_at,i.delivery_id LIMIT $6) head
+		 WHERE v.server<>ALL($5::text[])
+		 UNION ALL `+workOn+` JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(i.tenant_id,i.partner_id,i.changed_event_id)`+itsStep+`
+		 WHERE i.state='ambiguous' AND NOT i.definition ? 'as2' AND e.happened_at>statement_timestamp()-make_interval(secs=>$7) AND`+ownDelivery+`AND i.delivery_id<>ALL($4::uuid[]) AND i.server<>ALL($5::text[]) AND`+itsTurn+`
+		), turns AS (
+		 SELECT *,row_number() OVER (PARTITION BY server,state='ambiguous' ORDER BY next_at,delivery_id) AS turn FROM ready ORDER BY turn,next_at,delivery_id LIMIT $6)
+		SELECT q.delivery_id::text,coalesce(q.run_id::text,''),coalesce(q.step_id,''),q.state,q.server,e.happened_at
+		FROM turns q JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(q.tenant_id,q.partner_id,q.changed_event_id) ORDER BY q.turn,q.next_at,q.delivery_id`,
+		t.Actor, t.AuthorityRevision, t.Root, listed(skip), listed(closed), limit, uncertainFor.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	due := []DueDelivery{}
+	for rows.Next() {
+		var d DueDelivery
+		if err = rows.Scan(&d.ID, &d.RunID, &d.StepID, &d.State, &d.Server, &d.ChangedAt); err != nil {
+			return nil, err
+		}
+		due = append(due, d)
+	}
+	return due, rows.Err()
+}
+
+// DeliveriesWithoutConsent counts the caller's own deliveries that are due and
+// only wait for a second person's approval. Where nobody ever asked for a
+// second person it need not count.
+func (t *Transaction) DeliveriesWithoutConsent(ctx context.Context) (n int, err error) {
+	err = t.Tx.QueryRow(ctx, `SELECT CASE WHEN EXISTS(SELECT 1 FROM outbound_dispatch_policies WHERE mode='independent')
+		THEN (SELECT count(*) FROM delivery_intents i WHERE`+dueDelivery+`AND i.state<>'publishing' AND`+ownDelivery+`AND NOT`+agreedDelivery+`) ELSE 0 END`,
+		t.Actor, t.AuthorityRevision, t.Root).Scan(&n)
+	return n, err
+}
+
+// listed is never NULL, which would leave out every row.
+func listed(names []string) []string {
+	if names == nil {
+		return []string{}
+	}
+	return names
+}

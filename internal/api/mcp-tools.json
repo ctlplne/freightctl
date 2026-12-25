@@ -5093,7 +5093,7 @@
   },
   {
     "name": "freightctl.retry_outbound_delivery",
-    "description": "Queue one replay of the exact ambiguous AS2 synchronous send only when the receiver contract promises exact duplicate requests return its committed signed receipt. The ordinary delivery command rechecks source access, dispatch approval, the bound contract, allowed uncertainty, replay cutoff and one replay limit. This call does not send bytes; the worker rechecks before the fenced POST. Requires the current delivery ID, definition hash, revision and a stable request key. Returns only ID, state, revision and replay status.",
+    "description": "Try this exact delivery again. One that waits (state retry) is due now; one that is blocked because it used up its attempts starts a new round, unless a reviewer agreed to a number of attempts that is used up. Neither published anything, so the file cannot arrive twice. An ambiguous AS2 synchronous send is replayed once, only when the receiver contract promises exact duplicate requests return its committed signed receipt; any other ambiguous delivery is refused and must be reconciled. This call does not send bytes; a worker rechecks everything before it sends. Requires the current delivery ID, definition hash, revision and a stable request key. Returns only ID, state, revision and replay status.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

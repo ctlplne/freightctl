@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"github.com/ctlplne/freightctl/internal/calendar"
 	"github.com/ctlplne/freightctl/internal/store"
 	"time"
@@ -180,20 +181,20 @@ func (s *Service) TickSchedule(ctx context.Context, scope store.Scope, id string
 				}
 			} else {
 				if e = t.DeliveryAdmission(ctx, 1); e != nil {
-					if e == store.ErrLimit {
+					if errors.Is(e, store.ErrLimit) {
 						out.Reason = "delivery_capacity"
 						break
 					}
 					return nil, e
 				}
-				var used int
-				if e = t.Tx.QueryRow(ctx, `SELECT count(*) FROM delivery_intents WHERE actor_id=$1 AND state NOT IN ('succeeded','blocked','cancelled')`, t.Actor).Scan(&used); e != nil {
+				used, e := t.OpenDeliveries(ctx)
+				if e != nil {
 					return nil, e
 				}
 				if len(workflow.Steps) == 0 {
 					return nil, store.ErrSchedule
 				}
-				free := (128 - used) / len(workflow.Steps)
+				free := (store.MaxOpenDeliveries - used) / len(workflow.Steps)
 				if free < capacity {
 					capacity = free
 				}
@@ -308,15 +309,15 @@ func (s *Service) ScheduleReady(ctx context.Context, scope store.Scope, id strin
 		if e != nil {
 			return false, e
 		}
-		var used int
-		if e = t.Tx.QueryRow(ctx, `SELECT count(*) FROM delivery_intents WHERE actor_id=$1 AND state NOT IN ('succeeded','blocked','cancelled')`, t.Actor).Scan(&used); e != nil {
+		used, e := t.OpenDeliveries(ctx)
+		if e != nil {
 			return false, e
 		}
 		_, workflow, e := approved(ctx, t, d.Workflow)
 		if e != nil {
 			return false, e
 		}
-		ready = active < d.MaxActive && (d.Collection != nil || 128-used >= len(workflow.Steps))
+		ready = active < d.MaxActive && (d.Collection != nil || store.MaxOpenDeliveries-used >= len(workflow.Steps))
 		if d.Collection != nil && !record.NextDue.Add(time.Duration(d.Collection.Arrival.Deadline)*time.Second).After(now) {
 			ready = true
 		}

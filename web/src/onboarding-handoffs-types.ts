@@ -1,4 +1,5 @@
 import { ApiError, object, uuid } from "./types";
+import { maxDeliveryAttempts } from "./delivery-attempts";
 import { digestBytes } from "./crypto";
 import { asTestEffect, type TestDefinition } from "./onboarding-tests-types";
 import type { ProductionDefinition } from "./onboarding-releases-types";
@@ -200,7 +201,7 @@ export function asHandoffDefinition(
     if (
       !["retry", "blocked", "staging"].includes(state) ||
       attempts < 1 ||
-      attempts > 8 ||
+      attempts > maxDeliveryAttempts ||
       fence !== attempts ||
       transitions > 256 ||
       transitions !== delivery.revision

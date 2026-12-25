@@ -25,7 +25,7 @@ for (const id of config.runs) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f
 const pin = createHash("sha256")
   .update(new X509Certificate(Buffer.from(config.certificate_der, "base64")).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64");
-const summary = { cancelled: false, phase: "launch", browser: "", node: process.version, listed: false, filtered: false, timeline: false, accessibility: 0, external_requests: 0 };
+const summary = { cancelled: false, tried_again: false, phase: "launch", browser: "", node: process.version, listed: false, filtered: false, timeline: false, accessibility: 0, external_requests: 0 };
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -72,7 +72,7 @@ try {
   const row = (id) => list.getByRole("row").filter({ hasText: id });
   await row(config.runs[0]).waitFor();
   for (const id of config.runs) assert.match((await row(id).getByRole("cell").nth(2).innerText()).trim(), /^waiting \(/);
-  assert.equal(await list.getByRole("row").count(), 3);
+  assert.equal(await list.getByRole("row").count(), 4);
   summary.listed = true;
   await accessible(page, "the list of the account's runs");
 
@@ -85,7 +85,7 @@ try {
   await accessible(page, "the runs filtered to those that need attention");
   await filter.selectOption("");
   await row(config.runs[0]).waitFor();
-  assert.equal(await list.getByRole("row").count(), 3);
+  assert.equal(await list.getByRole("row").count(), 4);
   summary.filtered = true;
 
   summary.phase = "timeline";
@@ -110,6 +110,13 @@ try {
   assert.equal(await row(config.runs[0]).getByRole("button", { name: `Review cancelling run ${config.runs[0]}` }).count(), 0);
   assert.match((await row(config.runs[1]).getByRole("cell").nth(2).innerText()).trim(), /^waiting \(/);
   summary.cancelled = true;
+
+  summary.phase = "again";
+  // Only a run whose step may be waiting offers another try.
+  assert.equal(await list.getByRole("button", { name: `Try again now: run ${config.runs[1]}` }).count(), 0);
+  await list.getByRole("button", { name: `Try again now: run ${config.waiting}` }).click();
+  await region.getByRole("status").filter({ hasText: `The step that run ${config.waiting} waits for is due now.` }).waitFor();
+  summary.tried_again = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

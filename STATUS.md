@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1093](docs/qualification/evidence/F1093-patient-deliveries.json) keeps
+trying a delivery for about a day while the partner's server is away, instead
+of three minutes, and lets its owner try again at once (D251). A
+[delivery worker](docs/delivery-worker.md) sends whatever an account has
+approved, one partner in turn after the other.
+
 [F1092](docs/qualification/evidence/F1092-network-rules.json) lets freightctl
 reach real partner servers, by IP address or DNS name, and lets the operator
 decide which networks they may be in ([where freightctl may

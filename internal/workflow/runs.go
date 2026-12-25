@@ -269,8 +269,12 @@ func snapshot(ctx context.Context, t *store.Transaction, r *store.WorkflowRun) (
 	reason := "awaiting_worker"
 	state := "queued"
 	if r.State == "running" {
-		state = "running"
 		reason = r.Reason
+	}
+	if r.State != "queued" {
+		// A run that has begun never goes back to the queue, not even when a
+		// step that had given up is tried again.
+		state = "running"
 	}
 	for _, step := range steps {
 		d, err := t.Delivery(ctx, step.DeliveryID, false)

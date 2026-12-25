@@ -10,6 +10,11 @@ import {
   type TestEffect,
 } from "./onboarding-tests-types";
 import { asServerAddress } from "./server-address";
+import {
+  asDeliveryProgress,
+  earlierAttemptLimit,
+  maxDeliveryAttempts,
+} from "./delivery-attempts";
 export type DispatchPolicy = ApprovalPolicy;
 export interface PolicyBinding {
   revision: number;
@@ -410,7 +415,7 @@ export interface DispatchDefinition {
   storage_id: string;
   namespace_root: "/";
   effect: DispatchEffect;
-  attempt_limit: 8;
+  attempt_limit: number;
 }
 export interface DispatchPreview {
   definition: DispatchDefinition;
@@ -438,6 +443,9 @@ export interface DispatchView {
   state: string;
   revision: number;
   attempts: number;
+  // Why it is where it is, and when a waiting one is tried again.
+  reason: string;
+  next_at?: string;
   policy: PolicyBinding;
   current_policy: PolicyBinding;
   current_approval: boolean;
@@ -456,6 +464,8 @@ export interface DeliveryListItem {
   state: string;
   revision: number;
   attempts: number;
+  reason: string;
+  next_at?: string;
   changed_at: string;
   source: TestDefinition["file"];
   effect: DispatchEffect;
@@ -2567,7 +2577,8 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
     (schema === 3) !== (fx.protocol === "webdav") ||
     (schema === 4) !== (fx.protocol === "as2") ||
     o.namespace_root !== "/" ||
-    o.attempt_limit !== 8 ||
+    (o.attempt_limit !== maxDeliveryAttempts &&
+      o.attempt_limit !== earlierAttemptLimit) ||
     policy.mode !== "independent" ||
     policy.revision < 1 ||
     author === reviewer
@@ -2587,7 +2598,7 @@ export function asDispatchDefinition(v: unknown): DispatchDefinition {
     storage_id: id(o, "storage_id"),
     namespace_root: "/",
     effect: fx,
-    attempt_limit: 8,
+    attempt_limit: o.attempt_limit as number,
   };
 }
 export function asDispatchView(v: unknown, expected: string): DispatchView {
@@ -2610,7 +2621,7 @@ export function asDispatchView(v: unknown, expected: string): DispatchView {
       "cancelled",
       "succeeded",
     ].includes(state) ||
-    attempts > 8 ||
+    attempts > maxDeliveryAttempts ||
     typeof o.current_approval !== "boolean" ||
     typeof o.reviewable !== "boolean" ||
     typeof o.held_after_restore !== "boolean" ||
@@ -2629,6 +2640,7 @@ export function asDispatchView(v: unknown, expected: string): DispatchView {
     state,
     revision: num(o, "revision"),
     attempts,
+    ...asDeliveryProgress(o, state),
     policy,
     current_policy: current,
     current_approval: o.current_approval,
@@ -2759,8 +2771,11 @@ export function asDeliveryPage(
     // Exactly these fields: a row that carried the stored definition (which
     // names the server's key files) is refused, not quietly ignored.
     if (
-      Object.keys(d).sort().join(",") !==
-      "attempts,changed_at,definition_hash,effect,held_after_restore,id,revision,source,state"
+      Object.keys(d)
+        .filter((k) => k !== "next_at")
+        .sort()
+        .join(",") !==
+      "attempts,changed_at,definition_hash,effect,held_after_restore,id,reason,revision,source,state"
     )
       bad();
     // Held only while blocked, and said in exactly a boolean.
@@ -2776,7 +2791,7 @@ export function asDeliveryPage(
     if (
       !deliveryStates.includes(state) ||
       (filter !== "" && state !== filter) ||
-      attempts > 8 ||
+      attempts > maxDeliveryAttempts ||
       !Number.isFinite(Date.parse(changed))
     )
       bad();
@@ -2786,6 +2801,7 @@ export function asDeliveryPage(
       state,
       revision: num(d, "revision"),
       attempts,
+      ...asDeliveryProgress(d, state),
       changed_at: changed,
       source: source(d.source),
       effect: effect(d.effect, deliveryID),
@@ -2958,7 +2974,7 @@ export function queueableDelivery(v: DispatchView): boolean {
 // contract. The server still checks the exact observation, cutoff, prior
 // replay, current authority and dispatch approval before queuing it.
 export function retryableAS2Delivery(v: DispatchView): boolean {
-  return v.state === "ambiguous" && v.attempts < 8 &&
+  return v.state === "ambiguous" && v.attempts < maxDeliveryAttempts &&
     v.effect.protocol === "as2" && !!v.effect.as2?.receiver_contract;
 }
 

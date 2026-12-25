@@ -21,6 +21,14 @@ const cancelRefusals: Record<string, string> = {
   operation_state_conflict: "This run can no longer be cancelled: a step is being published, or its outcome is uncertain and must be observed first, or the run already ended.",
   permission_denied: "Your account may not cancel this run.",
 };
+// Runs whose next step may be waiting for another try.
+const waiting = ["running", "attention"];
+const retryRefusals: Record<string, string> = {
+  revision_conflict: cancelRefusals.revision_conflict as string,
+  operation_state_conflict: "No step of it waits for another try: it is being sent, its outcome is uncertain and must be observed first, or the run already ended.",
+  dispatch_approval_required: "The person who approved this delivery agreed to a number of attempts, and those are used up. It needs a new run and a new approval.",
+  permission_denied: "Your account may not try this run again.",
+};
 
 // The account's own workflow runs, like the job tickets in one's own tray:
 // each run's workflow, input file, recorded state and latest change, twenty
@@ -32,11 +40,13 @@ export function WorkflowRuns({
   api,
   refresh,
   canCancel = false,
+  canRetry = false,
   onError,
 }: {
   api: Api;
   refresh: number;
   canCancel?: boolean;
+  canRetry?: boolean;
   onError: (e: unknown) => void;
 }) {
   const [page, setPage] = useState<RunPage | null>(null),
@@ -49,6 +59,32 @@ export function WorkflowRuns({
     [reviewing, setReviewing] = useState<{ run: RunListItem; key: string } | null>(null),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
+  // One key per run and revision, so a repeat after a lost answer is the same
+  // request. It sends nothing itself: the waiting step is due, that is all.
+  const retryKeys = useRef(new Map<string, string>());
+  async function retry(r: RunListItem) {
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    const at = `${r.id}:${r.revision}`,
+      key = retryKeys.current.get(at) ?? "browser-run-retry-" + operationKey();
+    retryKeys.current.set(at, key);
+    try {
+      await approvalPost(api, `${api.prefix}/workflow-runs/${r.id}/retry`, { definition_hash: r.workflow.hash, expected_revision: r.revision }, key, (v) => {
+        const o = v as { replayed?: unknown };
+        if (typeof o !== "object" || o === null || typeof o.replayed !== "boolean") throw new ApiError("invalid_server_response", 502);
+        return o;
+      });
+      setNotice(`The step that run ${r.id} waits for is due now. The next worker that comes round tries it.`);
+      setReload((n) => n + 1);
+    } catch (e) {
+      const words = e instanceof ApiError ? retryRefusals[e.code] : undefined;
+      if (words) setNotice(`Run ${r.id} is not tried again. ${words}`);
+      else onError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function cancel(p: { run: RunListItem; key: string }) {
     if (busy) return;
     setBusy(true);
@@ -168,6 +204,11 @@ export function WorkflowRuns({
                   >
                     Show timeline
                   </button>
+                  {canRetry && waiting.includes(r.state) && (
+                    <button className="secondary" aria-label={`Try again now: run ${r.id}`} disabled={busy} onClick={() => void retry(r)}>
+                      Try again now
+                    </button>
+                  )}
                   {canCancel && cancellable.includes(r.state) && (
                     <button
                       className="secondary"

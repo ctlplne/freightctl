@@ -358,7 +358,7 @@ def validate(private, mode, steps, inventory, workflow=False, encrypted=False):
     review = output("reviewer-review-cli")
     require(review["definition"]["schema_version"] == 2 and review["definition"]["effect"] == effect
             and review["definition"]["source"] == source and review["definition"]["delivery_hash"] == delivery["definition_hash"]
-            and review["definition"]["delivery_revision"] == delivery["revision"] and review["definition"]["attempt_limit"] == 8,
+            and review["definition"]["delivery_revision"] == delivery["revision"] and review["definition"]["attempt_limit"] == 60,
             "dispatch delegated review differs from exact delivery")
     require([r["revision"] for r in reviews] == [1, 2, 3]
             and len({r["id"] for r in reviews}) == len({r["definition_hash"] for r in reviews}) == 1

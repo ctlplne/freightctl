@@ -79,9 +79,9 @@ try {
   const stateOf = async (id) => (await row(id).getByRole("cell").nth(2).innerText()).trim();
   await row(config.delivery).waitFor();
   assert.equal(await stateOf(config.delivery), "draft");
-  assert.equal(await stateOf(config.ambiguous_delivery), "ambiguous");
+  assert.match(await stateOf(config.ambiguous_delivery), /^ambiguous \(the partner.s last answer was lost, so it may have the file already/);
   for (const id of [config.held_delivery, ...config.held_together]) assert.equal(await stateOf(id), "blocked (held after a restore)");
-  assert.equal(await list.getByRole("row").count(), 6);
+  assert.equal(await list.getByRole("row").count(), 7);
   summary.listed = true;
   await accessible(page, "the list of the administrator's deliveries");
 
@@ -95,7 +95,7 @@ try {
   await accessible(page, "the list filtered to blocked deliveries");
   await filter.selectOption("");
   await row(config.delivery).waitFor();
-  assert.equal(await list.getByRole("row").count(), 6);
+  assert.equal(await list.getByRole("row").count(), 7);
   summary.filtered = true;
 
   summary.phase = "together";
@@ -188,6 +188,22 @@ try {
   await approvals.getByRole("heading", { name: "Outbound delivery: queued", exact: true }).waitFor();
   await row(config.held_delivery).getByRole("cell", { name: "queued", exact: true }).waitFor();
   summary.held_released = true;
+
+  summary.phase = "again";
+  // A delivery whose partner's server is down says so and until when it
+  // waits. Its owner makes it due now; nothing is sent from here.
+  assert.match(await stateOf(config.waiting_delivery), /^retry \(waits until \d{4}-\d\d-\d\d \d\d:\d\d UTC: the partner.s server could not be reached\)$/);
+  await list.getByRole("button", { name: `Inspect delivery ${config.waiting_delivery}` }).click();
+  await approvals.getByRole("heading", { name: "Outbound delivery: retry", exact: true }).waitFor();
+  await approvals.getByRole("button", { name: "Review trying again now" }).click();
+  const again = page.getByRole("dialog", { name: "Try outbound delivery again" });
+  await again.waitFor();
+  assert.match(await again.innerText(), /was tried 6 times and waits until[\s\S]*the partner cannot get the\s+file twice/);
+  await accessible(page, "reviewing another try");
+  await again.getByRole("button", { name: "Confirm exact decision" }).click();
+  await again.waitFor({ state: "hidden" });
+  await page.getByText(`Delivery ${config.waiting_delivery} is due now.`, { exact: false }).waitFor();
+  summary.tried_again = true;
 
   assert.equal(summary.external_requests, 0);
   summary.phase = "complete";

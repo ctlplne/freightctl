@@ -1565,6 +1565,7 @@ test("even rehashed metadata cannot invent self approval, more attempts, another
   for (const mutate of [
     (d) => (d.reviewer_id = d.author_id),
     (d) => d.attempt_limit++,
+    (d) => (d.attempt_limit = 61),
     (d) => (d.namespace_root = "/other"),
     (d) => (d.effect.final_path += ".other"),
     (d) => (d.policy.mode = "author"),
@@ -1897,7 +1898,7 @@ test("only an uncertain AS2 delivery with a receiver replay contract offers the 
   view.effect = { protocol: "as2", as2: { receiver_contract: { schema_version: 1, document_sha256: "a".repeat(64), duplicates: "exact-request-replays-committed-mdn", replay_until: "2030-01-01T00:00:00Z" } } };
   assert.equal(retryableAS2DeliveryOf(view), true);
   assert.equal(asDeliveryChangedOf({ id: view.id, state: "retry", revision: view.revision + 1, replayed: false }, view.id, view.revision, "retry").state, "retry");
-  for (const change of [{ state: "succeeded" }, { attempts: 8 }, { effect: { ...view.effect, as2: { ...view.effect.as2, receiver_contract: undefined } } }])
+  for (const change of [{ state: "succeeded" }, { attempts: 60 }, { effect: { ...view.effect, as2: { ...view.effect.as2, receiver_contract: undefined } } }])
     assert.equal(retryableAS2DeliveryOf({ ...view, ...change }), false);
   assert.equal(retryableAS2DeliveryOf({ ...view, effect: { protocol: "sftp" } }), false);
 });
@@ -1914,6 +1915,7 @@ test("the delivery list decodes the caller's own rows in ID order and refuses an
         state: "draft",
         revision: 1,
         attempts: 0,
+        reason: "",
         changed_at: "2026-12-20T03:13:10.413738Z",
         source: structuredClone(base.source),
         effect: { ...structuredClone(base.effect), final_path: `/outbox/${id}-settlement.csv` },
@@ -1936,7 +1938,12 @@ test("the delivery list decodes the caller's own rows in ID order and refuses an
     ["before after", page([row(1)]), row(2).id],
     ["more than the limit", page([row(1), row(2), row(3)]), ""],
     ["an unknown state", page([row(1, { state: "sent" })]), ""],
-    ["more attempts", page([row(1, { attempts: 9 })]), ""],
+    ["more attempts", page([row(1, { attempts: 61 })]), ""],
+    ["no reason", page([row(1, { reason: undefined })]), ""],
+    ["a reason in the partner's words", page([row(1, { reason: "Sorry, we are closed!" })]), ""],
+    ["a time of another try for a draft", page([row(1, { next_at: "2026-12-20T03:20:00Z" })]), ""],
+    ["a waiting one without its time", page([row(1, { state: "retry", reason: "receiver_connection_failed" })]), ""],
+    ["a waiting one at no time", page([row(1, { state: "retry", next_at: "soon" })]), ""],
     ["an unreadable time", page([row(1, { changed_at: "yesterday" })]), ""],
     ["another delivery's final path", page([row(1, { effect: row(2).effect })]), ""],
     ["the definition", page([row(1, { definition: {} })]), ""],
@@ -1944,6 +1951,8 @@ test("the delivery list decodes the caller's own rows in ID order and refuses an
     ["a next that repeats the page", page([], { next: row(2).id }), row(2).id],
     ["no access flag", { deliveries: [row(1)] }, ""],
   ]) assert.throws(() => asDeliveryPage(v, after, 2), undefined, name);
+  const waits = asDeliveryPage(page([row(1, { state: "retry", attempts: 60, reason: "receiver_connection_failed", next_at: "2026-12-20T03:20:00Z" })]), "", 2).deliveries[0];
+  assert.equal(waits.next_at, "2026-12-20T03:20:00Z");
   // Filtered by state: every row must be in that state, so a page the
   // server did not filter is refused rather than shown as filtered; an
   // unknown state is refused before any row is read.

@@ -26,7 +26,8 @@ import (
 // Chromium-family browser: an account that started two runs of an approved
 // delivery workflow (nothing is sent: nothing listens at the receiver's
 // address and no worker runs) opens Runs, finds both listed as waiting,
-// and opens one run's timeline from its row.
+// and opens one run's timeline from its row. A third run was tried once and
+// waits for its partner's server; the account makes it due now from its row.
 func TestWorkflowRunsNativeBrowser(t *testing.T) {
 	service, scope, adminToken, _ := browserAPI(t, 10*time.Minute)
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
@@ -118,10 +119,23 @@ func TestWorkflowRunsNativeBrowser(t *testing.T) {
 		runs = append(runs, run.ID)
 	}
 	slices.Sort(runs)
+	// A third run was tried once at the address where nobody listens.
+	third, err := flows.Run(ctx, scope, "browser-runs-run-c", workflow.RunRequest{Workflow: workflow.Reference{ID: wf.ID, Version: wf.Version, Hash: wf.Hash}, FileID: file.ID})
+	var waiting store.WorkflowRun
+	if err != nil || json.Unmarshal(third.Resource, &waiting) != nil {
+		t.Fatal(err)
+	}
+	if _, err = flows.Work(ctx, scope, waiting.ID, "browser-runs-work"); err != nil {
+		t.Fatal(err)
+	}
+	tried, err := flows.Status(ctx, scope, waiting.ID)
+	if err != nil || tried.Steps[0].State != "retry" {
+		t.Fatal(tried, err)
+	}
 
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "runs": runs, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "runs": runs, "waiting": waiting.ID, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -143,11 +157,12 @@ func TestWorkflowRunsNativeBrowser(t *testing.T) {
 		Filtered bool   `json:"filtered"`
 		Timeline bool   `json:"timeline"`
 		Canceled bool   `json:"cancelled"`
+		Again    bool   `json:"tried_again"`
 		Axe      int    `json:"accessibility"`
 		External int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
-	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Timeline || !observed.Canceled || observed.Axe != 4 || observed.External != 0 {
+	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Timeline || !observed.Canceled || !observed.Again || observed.Axe != 4 || observed.External != 0 {
 		t.Fatalf("native workflow runs proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
 	}
 	// Nothing was sent: the first run was cancelled from its row and the
@@ -158,6 +173,9 @@ func TestWorkflowRunsNativeBrowser(t *testing.T) {
 		if err != nil || view.Run.State != want {
 			t.Fatal("run", i, "should be", want, err, view)
 		}
+	}
+	if v, err := flows.Status(ctx, scope, waiting.ID); err != nil || v.Steps[0].State != "retry" || v.Run.Revision != tried.Run.Revision+1 || v.Run.Reason != "retry_requested" {
+		t.Fatal("the waiting run's step is not due now", err, v)
 	}
 	t.Logf("sandboxed %s, Node %s: the account found both of its runs listed as waiting, opened one run's timeline from its row and cancelled the other from its row after a review; %d axe checks",
 		observed.Browser, observed.Node, observed.Axe)

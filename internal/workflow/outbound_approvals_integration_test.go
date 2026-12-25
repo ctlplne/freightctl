@@ -88,7 +88,7 @@ func TestOutboundDispatchDirectWorkerRequiresDifferentNamedAccountAndKeepsSource
 	}
 	p, r, _ := proposeDispatch(t, f, s, d, c.ID, "request")
 	b, _ := json.Marshal(p)
-	if bytes.Contains(b, []byte(f.request.KeyFile)) || p.ExternalContact || p.GrantsFileAccess || p.Definition.AttemptLimit != 8 || p.Definition.Effect.FinalPath != "/inbox/"+d.ID+"-dispatch.csv" {
+	if bytes.Contains(b, []byte(f.request.KeyFile)) || p.ExternalContact || p.GrantsFileAccess || p.Definition.AttemptLimit != delivery.MaxAttempts || p.Definition.Effect.FinalPath != "/inbox/"+d.ID+"-dispatch.csv" {
 		t.Fatal("private reference or effect disclosure", string(b))
 	}
 	if _, err = s.DispatchReview(f.ctx, reviewer, r.ID); err != nil {

@@ -208,3 +208,73 @@ func (s *Service) Cancel(ctx context.Context, scope store.Scope, id, key string,
 	}
 	return result(t, ctx, key, meaning, id, view)
 }
+
+// Retry says "try again" for the step that a run waits for: a waiting
+// delivery is due now, and one that used up its attempts starts a new round
+// (delivery.TryAgain). It sends nothing itself. A step with an uncertain
+// outcome is refused, because the receiver may have the file already:
+// reconcile it first.
+func (s *Service) Retry(ctx context.Context, scope store.Scope, id, key string, decision Decision) (*Result, error) {
+	if !keyPattern.MatchString(key) || !hashPattern.MatchString(decision.Hash) || decision.Revision < 1 {
+		return nil, ErrInput
+	}
+	t, err := s.beginWorkflow(ctx, scope, "workflow_execute", "read", "deliver")
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	_, meaning, _ := digest(struct {
+		Kind, ID string
+		Decision Decision
+	}{"retry_run", id, decision})
+	data, err := t.WorkflowReplay(ctx, key, meaning)
+	if err != nil {
+		return nil, err
+	}
+	r, err := t.WorkflowRun(ctx, id, true)
+	if err != nil {
+		return nil, err
+	}
+	if r.Authority != t.AuthorityRevision || r.Root != t.Root {
+		return nil, store.ErrUnauthorized
+	}
+	if err = t.FileAccessible(ctx, r.FileID); err != nil {
+		return nil, err
+	}
+	if data != nil {
+		return &Result{Resource: data, Replayed: true}, t.Tx.Commit(ctx)
+	}
+	if r.Revision != decision.Revision || r.WorkflowHash != decision.Hash {
+		return nil, store.ErrRevision
+	}
+	steps, err := t.WorkflowSteps(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, step := range steps {
+		d, err := t.Delivery(ctx, step.DeliveryID, true)
+		if err != nil {
+			return nil, err
+		}
+		if d.State == "succeeded" {
+			continue
+		}
+		if err = delivery.TryAgain(ctx, t, d); err != nil {
+			return nil, err
+		}
+		previous := d.Revision
+		d.Revision++
+		if err = t.SaveDelivery(ctx, d, previous); err != nil {
+			return nil, err
+		}
+		if err = setProjection(ctx, t, r, "running", "retry_requested"); err != nil {
+			return nil, err
+		}
+		view, _, _, err := s.runSnapshot(ctx, t, r)
+		if err != nil {
+			return nil, err
+		}
+		return result(t, ctx, key, meaning, id, view)
+	}
+	return nil, store.ErrState
+}

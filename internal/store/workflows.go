@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -322,8 +323,15 @@ func (t *Transaction) WorkflowReceipt(ctx context.Context, key, meaning, id stri
 	_, err = t.Tx.Exec(ctx, `INSERT INTO workflow_receipts VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, key, meaning, id, data, event)
 	return err
 }
+
+// MaxOpenDeliveries is how many deliveries one account may have open at once,
+// from a draft to an uncertain outcome. They stay open while a partner's
+// server is away, for up to a day, so there is room for many. The bound keeps
+// a program that never stops from filling PostgreSQL.
+const MaxOpenDeliveries = 10000
+
 func (t *Transaction) DeliveryAdmission(ctx context.Context, needed int) error {
-	if needed < 1 || needed > 128 {
+	if needed < 1 || needed > MaxOpenDeliveries {
 		return ErrLimit
 	}
 	if _, err := t.Tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, t.Scope.Tenant+":"+t.Scope.Partner+":"+t.Actor+":delivery-admission"); err != nil {
@@ -335,15 +343,23 @@ func (t *Transaction) DeliveryAdmission(ctx context.Context, needed int) error {
 // DeliveryCapacity is an advisory read. Admission still takes its original
 // lock and rechecks this bound in the transaction that creates the intents.
 func (t *Transaction) DeliveryCapacity(ctx context.Context, needed int) error {
-	if needed < 1 || needed > 128 {
+	if needed < 1 || needed > MaxOpenDeliveries {
 		return ErrLimit
 	}
-	var count int
-	if err := t.Tx.QueryRow(ctx, `SELECT count(*) FROM delivery_intents WHERE actor_id=$1 AND state NOT IN ('succeeded','blocked','cancelled')`, t.Actor).Scan(&count); err != nil {
+	open, err := t.OpenDeliveries(ctx)
+	if err != nil {
 		return err
 	}
-	if count+needed > 128 {
-		return ErrLimit
+	if open+needed > MaxOpenDeliveries {
+		return fmt.Errorf("%w: the account has %d deliveries open and may have %d", ErrLimit, open, MaxOpenDeliveries)
 	}
 	return nil
+}
+
+// OpenDeliveries counts the caller's deliveries that are not finished. It
+// names the open states, not the finished ones, so that the index leads to the
+// open ones only, however many an account has finished.
+func (t *Transaction) OpenDeliveries(ctx context.Context) (open int, err error) {
+	err = t.Tx.QueryRow(ctx, `SELECT count(*) FROM delivery_intents WHERE actor_id=$1 AND state IN ('draft','queued','retry','staging','publishing','ambiguous')`, t.Actor).Scan(&open)
+	return open, err
 }

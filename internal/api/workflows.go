@@ -53,6 +53,7 @@ var workflowRoutes = []string{
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh",
 	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/cancel",
+	"POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/retry",
 }
 
 func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
@@ -104,6 +105,11 @@ func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 		var decision workflow.Decision
 		if err = workflowInput(w, r, &decision); err == nil {
 			result, err = service.Cancel(r.Context(), identity, r.PathValue("run"), r.Header.Get("Idempotency-Key"), decision)
+		}
+	case "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/retry":
+		var decision workflow.Decision
+		if err = workflowInput(w, r, &decision); err == nil {
+			result, err = service.Retry(r.Context(), identity, r.PathValue("run"), r.Header.Get("Idempotency-Key"), decision)
 		}
 	case "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh", "POST /v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/work":
 		r.Body = http.MaxBytesReader(w, r.Body, 1)

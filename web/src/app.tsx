@@ -1670,6 +1670,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 api={api}
                 refresh={refresh}
                 canCancel={allowed("workflow_execute") && allowed("read")}
+                canRetry={allowed("workflow_execute") && allowed("read") && allowed("deliver")}
                 onError={reportError}
               />
             )}

@@ -112,12 +112,12 @@ freightctl networks --admin-dsn-file .private/pg-runtime.dsn --check sftp.partne
 ## What a refusal looks like
 
 Nothing is opened and nothing is sent. It counts as a failed attempt, and
-except where the table says otherwise the work is tried again up to eight
-times: a delivery for about three minutes, a notification or a mail for about
-two and a half hours. If you allow the network in that time, the work goes on
-by itself. After it a delivery is `blocked` and has to be created again, or its
-workflow run started again; its timeline still names the reason. A collection
-then waits in Attention for a decision.
+except where the table says otherwise the work is tried again: a delivery for
+about a day ([how long](delivery-worker.md#how-long-a-delivery-keeps-trying)), a
+notification or a mail for about two and a half hours. If you allow the network
+in that time, the work goes on by itself. After it a delivery is `blocked`,
+its timeline still names the reason, and its owner can start a new round. A
+collection waits in Attention for a decision after eight attempts.
 
 | Where | Not allowed by the rules | The name has no address |
 | --- | --- | --- |

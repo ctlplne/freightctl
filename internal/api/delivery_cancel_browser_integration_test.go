@@ -123,10 +123,28 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 	if held, err := store.HoldAfterRestore(ctx, refs.Admin); err != nil || held.Held != 3 {
 		t.Fatalf("restore-hold: %+v %v", held, err)
 	}
+	// One more, tried six times at the address where nobody listens, waits
+	// for a minute: its owner makes it due now from the browser.
+	sixth, err := engine.Create(ctx, scope, "browser-cancel-create-waiting", delivery.Request{FileID: file.ID, Address: "127.0.0.1:9", User: "receiver", Directory: "/inbox",
+		Filename: "waiting.csv", HostPublicFile: hostPub, KeyFile: key, KeyPublicFile: keyPub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, action := sixth.Delivery, "approve"
+	for range 6 {
+		due, err := engine.Command(ctx, scope, waiting.ID, "browser-again-"+secure.NewID(), action, waiting.DefinitionHash, waiting.Revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting, err = engine.Work(ctx, scope, due.Delivery.ID); err != nil || waiting.State != "retry" {
+			t.Fatal(waiting, err)
+		}
+		action = "retry"
+	}
 
 	config, result := filepath.Join(private, "config.json"), filepath.Join(private, "result.json")
 	wire, _ := json.Marshal(map[string]any{"origin": server.URL, "certificate_der": base64.StdEncoding.EncodeToString(server.Certificate().Raw),
-		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": created.Delivery.ID, "ambiguous_delivery": uncertain.ID, "held_delivery": third.Delivery.ID, "held_together": together, "result": result})
+		"tenant": scope.Tenant, "partner": scope.Partner, "credential": credential, "delivery": created.Delivery.ID, "ambiguous_delivery": uncertain.ID, "held_delivery": third.Delivery.ID, "waiting_delivery": waiting.ID, "held_together": together, "result": result})
 	if err = os.WriteFile(config, wire, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -153,13 +171,17 @@ func TestDeliveryCancelNativeBrowser(t *testing.T) {
 		Uncertain bool   `json:"ambiguous_cancelled"`
 		Released  bool   `json:"held_released"`
 		Together  bool   `json:"held_cancelled_together"`
+		Again     bool   `json:"tried_again"`
 		Axe       int    `json:"accessibility"`
 		External  int    `json:"external_requests"`
 	}
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.Listed || !observed.Filtered || !observed.Inspected || !observed.Queued || !observed.Cancelled || !observed.Gone ||
-		!observed.Uncertain || !observed.Released || !observed.Together || observed.Axe != 9 || observed.External != 0 {
+		!observed.Uncertain || !observed.Released || !observed.Together || !observed.Again || observed.Axe != 10 || observed.External != 0 {
 		t.Fatalf("native delivery cancellation proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
+	}
+	if d, err := engine.Status(ctx, scope, waiting.ID); err != nil || d.State != "retry" || d.Attempts != 6 || d.Revision != waiting.Revision+1 || !d.NextAt.Before(waiting.NextAt) {
+		t.Fatal("the waiting delivery is not due now", d, err)
 	}
 	status, err := engine.Status(ctx, scope, created.Delivery.ID)
 	if err != nil || status.State != "cancelled" || status.Revision != created.Delivery.Revision+2 || status.Attempts != 0 {

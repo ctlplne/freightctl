@@ -20,6 +20,7 @@ import {
   processingDefinition,
   type ProcessingDefinition,
 } from "./processing-types";
+import { maxDeliveryAttempts } from "./delivery-attempts";
 import { digestBytes } from "./crypto";
 import {
   asFTPSConnectionProof,
@@ -1064,7 +1065,7 @@ export function asScheduledRun(
         id: str(s, "id", 64),
         delivery_id: id(s, "delivery_id"),
         state,
-        attempts: num(s, "attempts", 0, 8),
+        attempts: num(s, "attempts", 0, maxDeliveryAttempts),
       };
     }),
     run: ScheduledRun["run"] = {

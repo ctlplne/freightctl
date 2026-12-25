@@ -111,6 +111,7 @@
       "state": "queued",
       "revision": 2,
       "attempts": 0,
+      "reason": "",
       "policy": {
         "revision": 1,
         "mode": "independent"
@@ -291,6 +292,7 @@
       "state": "queued",
       "revision": 2,
       "attempts": 0,
+      "reason": "",
       "policy": {
         "revision": 1,
         "mode": "independent"
@@ -485,6 +487,7 @@
       "state": "queued",
       "revision": 2,
       "attempts": 0,
+      "reason": "",
       "policy": {
         "revision": 1,
         "mode": "independent"
@@ -678,6 +681,7 @@
       "state": "queued",
       "revision": 2,
       "attempts": 0,
+      "reason": "",
       "policy": {
         "revision": 1,
         "mode": "independent"
@@ -888,6 +892,7 @@
     },
     "view": {
       "attempts": 0,
+      "reason": "",
       "current_approval": false,
       "current_policy": {
         "mode": "independent",
@@ -1111,6 +1116,7 @@
     },
     "view": {
       "attempts": 0,
+      "reason": "",
       "current_approval": false,
       "current_policy": {
         "mode": "independent",
@@ -1350,6 +1356,7 @@
     },
     "view": {
       "attempts": 0,
+      "reason": "",
       "current_approval": false,
       "current_policy": {
         "mode": "independent",
@@ -1597,6 +1604,7 @@
     },
     "view": {
       "attempts": 0,
+      "reason": "",
       "current_approval": false,
       "current_policy": {
         "mode": "independent",

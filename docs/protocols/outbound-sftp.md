@@ -43,7 +43,7 @@ A publishing intent is never cancelled: the receiver may already hold the file, 
 
 ## What one worker does
 
-Call `delivery-work --delivery-id ID` with the same identity and storage references. One call attempts one approved intent. Inspect the returned `state`: a successful command can report `retry`, `blocked` or `ambiguous`, and those do not mean delivery succeeded.
+A [delivery worker](../delivery-worker.md) does what follows for every approved intent that is due. By hand, call `delivery-work --delivery-id ID` with the same identity and storage references. One call attempts one approved intent. Inspect the returned `state`: a successful command can report `retry`, `blocked` or `ambiguous`, and those do not mean delivery succeeded.
 
 1. PostgreSQL records a 30-second lease, a random worker owner and a growing fence number. The fence is a numbered attempt ticket: a worker with an old ticket cannot update or authorize the current attempt. Leases renew every five seconds. The database clock decides expiry.
 2. The worker verifies the local storage identity and exact source bytes before connecting. It rechecks current actor permissions, frozen authority, source access, storage identity and lease before each bounded data write/read and before publication.
@@ -59,13 +59,13 @@ The receipt says `remote_file_integrity_observed`, records the final path, exact
 | Observed state | Next action |
 | --- | --- |
 | `draft` | Review the frozen definition and explicitly approve it. |
-| `queued` | Invoke the bounded worker. |
+| `queued` | A [delivery worker](../delivery-worker.md) sends it, or `delivery-work` by hand. |
 | `staging` with a live lease | Let that worker finish; a competing worker cannot claim it. |
 | `staging` after lease expiry | A new worker can claim a new fence and a separate temporary filename. The abandoned temporary file is retained. |
-| `retry` | Resolve the reported stage/connection failure, wait until `next_at`, then invoke the worker. No final publication was authorized for that failed stage. |
+| `retry` | It is tried again at `next_at`, for about a day. Resolve the reported stage/connection failure if there is something to resolve; `delivery-retry` makes it due at once. No final publication was authorized for that failed stage. |
 | `publishing` after lease expiry | A worker records `ambiguous`; it sends no replacement bytes. |
 | `ambiguous` | Use `delivery-reconcile` for a bounded read-only observation. A matching reserved final path/hash produces an observed receipt. A missing, unreadable or different file retains ambiguity. The receiver might already have consumed or moved it. |
-| `blocked` | Resolve the source, collision or exhausted attempt budget; this profile requires a new reviewed intent rather than silently changing the old one. |
+| `blocked` | Resolve the source or collision; this profile requires a new reviewed intent rather than silently changing the old one. If only its attempts are used up (`attempt_budget_exhausted`), `delivery-retry` starts a new round. |
 | final name already holds exactly the approved bytes | The worker records `succeeded` with `reconciled: true` and no fsync claim, and sends nothing. This happens when a record lost an earlier publication, for example after a restore from backup ([scheduled workflows](../scheduled-workflows.md#after-a-restore-from-backup)). Different bytes at that name still block. |
 | `succeeded` | Inspect the observed receipt and obtain any separately required business acknowledgment. Running the worker again cannot resend it. |
 
@@ -75,7 +75,7 @@ Fencing protects PostgreSQL transitions. The remote SFTP server does not underst
 
 ## Bounds and local evidence
 
-The initial engineering profile permits two outbound streams per database across processes, enforced with retained PostgreSQL session locks, and 128 open intents per actor. Each intent has at most eight attempts; retry delay grows to 64 seconds. A worker has a 90-second absolute deadline, five-second connection timeout and fifteen-second SSH inactivity limit. Reconciliation has a twenty-second deadline. Frames are capped at 256 KiB before allocation, with sequential SFTP data requests. File size uses `--max-file-bytes`, default 64 MiB and current ceiling 1 GiB. These limits protect the initial implementation; configurable scheduling, fair reservations and large-file performance remain required.
+The initial engineering profile permits two outbound streams per database across processes, enforced with retained PostgreSQL session locks, and 10,000 open intents per actor. Each intent has at most sixty attempts; the delay between them doubles from two seconds to half an hour, so they last for about a day. A worker has a 90-second absolute deadline, five-second connection timeout and fifteen-second SSH inactivity limit. Reconciliation has a twenty-second deadline. Frames are capped at 256 KiB before allocation, with sequential SFTP data requests. File size uses `--max-file-bytes`, default 64 MiB and current ceiling 1 GiB. These limits protect the initial implementation; configurable scheduling, fair reservations and large-file performance remain required.
 
 `python3 scripts/qualify-deliveries.py` runs real PostgreSQL, stock curl, two worker processes, a separate stock OpenSSH daemon and an independent stock SFTP retrieval. It tests draft/approval and actor denial, changed host trust, traversal/symlink denial, destination collision, storage mismatch, corrupt source, authority revocation, an actual worker kill before publication, expired-stage recovery, and failure of the final local database update after the receiver has the exact file. Real expiry precedes recovery. The injected fault triggers select only the fixture's generated tenant/intent, add failure rather than relax checks, and are removed in `finally`. Keys and raw output stay ignored. The evidence uses synthetic 2 MiB files on the same macOS machine; no external partner or independent human operator is qualified.
 

@@ -67,24 +67,22 @@ func TestCapturedRoutingPartialCapacityKeepsExactApprovalAndResumesWithoutDuplic
 	f, captured, x, _ := capturedRoutingAuthorizationFixture(t)
 	a := proposeRoutingAuthorization(t, f, captured.Job.ID, x, "capacity-routing-propose")
 	a = decideRoutingAuthorization(t, f, a, "approve", "capacity-routing-approve")
-	// Fill 127 of the unchanged 128 real delivery slots through ordinary runs.
-	// Exactly one of the two captured files can enter on the first refresh.
+	// One place is left: exactly one of the two captured files can enter on the
+	// first refresh.
 	w := f.approved(t, f.definition())
 	request := RunRequest{Workflow: Reference{ID: w.ID, Version: w.Version, Hash: w.Hash}, FileID: f.file.ID}
 	var filler store.WorkflowRun
-	for index := 0; index < 63; index++ {
-		r, err := f.s.Run(f.ctx, f.scope, fmt.Sprintf("capacity-fill-%d", index), request)
-		if err != nil || json.Unmarshal(r.Resource, &filler) != nil {
-			t.Fatal("cannot fill the real queue", index, err)
-		}
+	if r, err := f.s.Run(f.ctx, f.scope, "capacity-fill", request); err != nil || json.Unmarshal(r.Resource, &filler) != nil {
+		t.Fatal(err)
 	}
+	f.copies(t, f.anyDelivery(t), store.MaxOpenDeliveries-4, `'queued'`, `next_at`, `'127.0.0.1:9'::text`)
 	single := f.definition()
 	single.Steps = single.Steps[:1]
 	one := f.approved(t, single)
 	if _, err := f.s.Run(f.ctx, f.scope, "capacity-fill-last-slot", RunRequest{Workflow: Reference{ID: one.ID, Version: one.Version, Hash: one.Hash}, FileID: f.file.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if count := routingPreviewCounts(t, f)[1]; count != 127 {
+	if count := routingPreviewCounts(t, f)[1]; count != store.MaxOpenDeliveries-1 {
 		t.Fatal("fixture did not establish partial capacity", count)
 	}
 	first, err := f.s.RefreshCollection(f.ctx, f.scope, captured.Job.ID, "capacity-admit-first", x.Collection)
@@ -92,7 +90,7 @@ func TestCapturedRoutingPartialCapacityKeepsExactApprovalAndResumesWithoutDuplic
 		t.Fatal(err)
 	}
 	partial := assertCapturedRoutingRuns(t, f, captured, x, a.ID, 1)
-	if count := routingPreviewCounts(t, f)[1]; count != 128 {
+	if count := routingPreviewCounts(t, f)[1]; count != store.MaxOpenDeliveries {
 		t.Fatal("partial admission exceeded or failed to fill the real bound", count)
 	}
 	before := routingPreviewCounts(t, f)

@@ -1,0 +1,146 @@
+# Send what is approved
+
+An approved delivery is a decision, not yet a transfer. A **delivery worker**
+carries it out: it sends whatever one account has approved as soon as it is
+due, and keeps trying while a partner's server is away.
+
+ELI5: the postman of one office. He goes round again and again and takes what
+lies ready. He rings once at each door and comes back later where nobody
+opened. The parts of one job he carries in their order. Where he is not sure
+that a parcel was taken he looks, and never leaves a second one.
+
+## Start one
+
+```sh
+freightctl delivery-worker --dsn-file .private/pg-runtime.dsn --storage .private/custody \
+  --token-file .private/operator.token --tenant "$tenant" --partner "$partner"
+```
+
+It runs until it is stopped, with a pause of five seconds (`--poll`, one
+second to one minute) between rounds in which nothing was due. With `--once`
+each delivery that is due gets one turn, and then it ends; that suits a job
+scheduler.
+
+Each attempt is one line of JSON on standard output:
+
+```json
+{"delivery_id":"…","state":"succeeded","code":"remote_file_integrity_observed","attempts":1}
+{"delivery_id":"…","run_id":"…","state":"retry","code":"receiver_connection_failed","attempts":3,"next_at":"2026-12-25T07:50:41Z"}
+```
+
+The worker acts for the account whose credential it has, with that account's
+rights. It needs `read` and `deliver` at the root `/`, `workflow_execute` for
+workflow runs, and `connections_manage` with `admin` to look up uncertain
+outcomes. Start one for each account that approves deliveries or starts runs.
+The [schedule worker](scheduled-workflows.md#run-the-worker) also sends the
+runs of its schedule; both may work side by side, and so may several delivery
+workers.
+
+## What it takes up
+
+| A delivery that | What the worker does |
+| --- | --- |
+| is approved (`queued`), or waits (`retry`) and its time has come | sends it, like `delivery-work` or `workflow-work` |
+| is a step of a workflow run | sends it when every step before it has succeeded |
+| was left by a worker that disappeared | takes it over once the old lease has run out |
+| has an uncertain outcome (`ambiguous`) of the last 24 hours | looks at the receiver whether the exact file is there, soon at first and then at least every half hour, and never sends it again. AS2 has no such question; its receipt decides |
+| still needs a second person's approval | says how many there are (`independent_dispatch_approval_required`) and goes on with the others |
+| cannot be tried at all, for example because its connection was revoked | says so once (`attempt_not_possible`, with the reason) and asks again after five seconds, a minute, and then up to every five minutes |
+
+Every attempt passes the same checks as one started by hand: current rights,
+approvals, the source file, the network rules, lease and fence. The worker
+adds none and skips none.
+
+## Who comes first
+
+The partners take turns: first the file that has waited longest for each
+server, then the second for each server, and so on. So a partner with a
+thousand files does not hold up the others. If a server does not answer, the
+worker does not ring there again for ten seconds, however many files wait for
+it. Looking up uncertain outcomes takes turns with sending in the same way.
+
+freightctl sends two files at a time for the whole installation. While both
+places are taken the worker waits for one; no delivery loses an attempt by it.
+
+An account can have ten thousand deliveries open, from a draft to an uncertain
+outcome. That leaves room for the files that wait while one partner is away.
+More are refused until some have arrived: `evidence_bound_exceeded`, and in a
+schedule `delivery_capacity`, where the files are taken up later.
+
+## How long a delivery keeps trying
+
+| After attempt | It waits |
+| --- | --- |
+| 1, 2, 3 … | 2, 4, 8 … seconds, twice as long each time |
+| 11 and later | half an hour |
+| 60 | it gives up: `blocked` with `attempt_budget_exhausted` |
+
+That is about a day, so a partner's maintenance night costs nobody anything,
+and a file arrives at the latest half an hour after the server is back. A
+schedule's execution cutoff ends it earlier. The account that approved a
+delivery sees in the browser, under **Approvals**, why it waits and until when;
+Attention and the run's timeline show the same.
+
+These sixty attempts are for failures before the receiver could take the file.
+Once a file may have been published, a lost answer ends in `ambiguous`, and
+nothing is sent again by itself.
+
+## Try again now
+
+You need not wait for the next attempt, for example when the partner calls to
+say that the server is back. In the browser choose **Review trying again now**
+on the delivery, or **Try again now** in the list of **Runs**. The commands are:
+
+```sh
+freightctl delivery-retry --delivery-id "$delivery" --definition-hash "$hash" \
+  --expected-revision "$revision" --idempotency-key "$key" …
+freightctl workflow-retry --run-id "$run" --definition-hash "$workflow_hash" \
+  --expected-revision "$revision" --idempotency-key "$key" …
+```
+
+and over HTTPS `POST …/outbound-deliveries/{delivery}/retry` and
+`POST …/workflow-runs/{run}/retry`. The delivery is then due at once. One that
+has given up starts a new round of sixty attempts. Neither can deliver a file
+twice, because a delivery waits or gives up only while nothing was published.
+An uncertain one is refused: look it up first with `delivery-reconcile`.
+
+`delivery-retry` needs the management of deliveries (`admin` and
+`connections_manage`); `workflow-retry` needs `workflow_execute`, `read` and
+`deliver`.
+
+## Where a second person has to agree
+
+With [dispatch approvals](outbound-dispatch-approvals.md) the reviewer agrees to
+a number of attempts, which the review shows: sixty. It is counted over the
+delivery's whole life, so a new round cannot stretch the consent. When it is
+used up, `delivery-retry` answers `dispatch_approval_required`; create the
+delivery again and ask for a new approval. Consents given before schema 208
+name eight attempts, and cover eight.
+
+## When PostgreSQL is away
+
+The worker says `database_unavailable` once and goes on when it is back. A
+delivery that was under way is taken up again after its lease has run out.
+
+## What was tried
+
+`internal/workflow` (tags `integration sshpeer`), with a door in front of a
+stock OpenSSH that the test shuts and opens:
+
+- `TestDeliveryWorkersOutlastAPartnersOutage`: two workers side by side; the
+  open partner is served, the steps of a run keep their order, and the waiting
+  files arrive by themselves after the door opens, each exactly once.
+- `TestEveryPartnerHasItsTurn` and `TestALongLineCostsNoMoreThanItsHead`: more
+  files than one round takes wait behind a closed door, and every other partner
+  still has its turn at once. Of six thousand waiting files PostgreSQL reads
+  fewer than two hundred to say what comes next.
+- `TestADeliveryGivesUpAfterSixtyAttemptsAndStartsAnewWhenAsked`,
+  `TestARunIsTriedAgainWhereItStood` and
+  `TestAConsentCoversItsNumberOfAttempts`: the limits above, also against
+  forged rows in PostgreSQL.
+- `TestADeliveryWorkerSettlesALostAnswerByLooking`: the partner's last answer is
+  cut off after it took the file; the worker finds the file and settles it.
+
+`TestTheDeliveryWorkerCommandSendsWhatIsApproved` (`cmd/freightctl`) runs the
+command as a process and stops it by a signal, and two browser walks press the
+buttons. Not shown: a real outage of hours, and workers on several machines.

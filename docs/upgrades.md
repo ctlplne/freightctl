@@ -42,9 +42,12 @@ nothing.
    networks. The new release reaches those only by a
    [network rule](networks.md); without one that work fails with
    `network_not_allowed`.
-5. **Start the new release's processes.** Queued work proceeds. Work an old
-   worker held resumes after its lease expires: at most 30 seconds for
-   deliveries.
+5. **Start the new release's processes.** Queued work proceeds as soon as a
+   [delivery worker](delivery-worker.md) or your own scheduler takes it up. From
+   schema 208 on a delivery keeps trying for about a day instead of three
+   minutes; a second person's approval given before still covers eight attempts.
+   Work an old worker held resumes after its lease expires: at most 30 seconds
+   for deliveries.
 
 ## Going back
 

@@ -56,6 +56,8 @@ type DispatchDeliveryView struct {
 	State           string                       `json:"state"`
 	Revision        int64                        `json:"revision"`
 	Attempts        int                          `json:"attempts"`
+	Reason          string                       `json:"reason"`
+	NextAt          *time.Time                   `json:"next_at,omitempty"`
 	Policy          store.ApprovalPolicyBinding  `json:"policy"`
 	CurrentPolicy   store.ApprovalPolicyBinding  `json:"current_policy"`
 	CurrentApproval bool                         `json:"current_approval"`
@@ -282,6 +284,8 @@ type DeliveryListItem struct {
 	State     string                       `json:"state"`
 	Revision  int64                        `json:"revision"`
 	Attempts  int                          `json:"attempts"`
+	Reason    string                       `json:"reason"`
+	NextAt    *time.Time                   `json:"next_at,omitempty"`
 	ChangedAt time.Time                    `json:"changed_at"`
 	Source    store.File                   `json:"source"`
 	Effect    store.OutboundDispatchEffect `json:"effect"`
@@ -368,7 +372,7 @@ func (s *Service) DeliveriesInState(ctx context.Context, scope store.Scope, afte
 		if err != nil {
 			return nil, err
 		}
-		page.Deliveries = append(page.Deliveries, DeliveryListItem{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts,
+		page.Deliveries = append(page.Deliveries, DeliveryListItem{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts, Reason: Code(d), NextAt: due(d),
 			ChangedAt: rows[i].ChangedAt.UTC(), Source: spec.Source, Effect: *effect, HeldAfterRestore: heldAfterRestore(d)})
 	}
 	if err = t.Reauthorize(ctx); err != nil {
@@ -412,7 +416,7 @@ func (s *Service) DispatchDelivery(ctx context.Context, scope store.Scope, id st
 	if current != nil && current != store.ErrDispatchApproval {
 		return nil, current
 	}
-	v := &DispatchDeliveryView{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts, Policy: policy, CurrentPolicy: p.ApprovalPolicyBinding, CurrentApproval: current == nil, Reviewable: reviewable && policy == p.ApprovalPolicyBinding && policy.Mode == "independent", Source: spec.Source, Effect: *effect,
+	v := &DispatchDeliveryView{ID: d.ID, Hash: d.DefinitionHash, State: d.State, Revision: d.Revision, Attempts: d.Attempts, Reason: Code(d), NextAt: due(d), Policy: policy, CurrentPolicy: p.ApprovalPolicyBinding, CurrentApproval: current == nil, Reviewable: reviewable && policy == p.ApprovalPolicyBinding && policy.Mode == "independent", Source: spec.Source, Effect: *effect,
 		HeldAfterRestore: heldAfterRestore(d)}
 	if err = t.Reauthorize(ctx); err != nil {
 		return nil, err
@@ -464,7 +468,7 @@ func (s *Service) dispatchPreview(ctx context.Context, t *store.Transaction, x D
 	if err != nil {
 		return nil, err
 	}
-	out := &DispatchPreview{Definition: store.OutboundDispatchDefinition{Schema: spec.Schema, Author: t.Actor, Authority: t.AuthorityRevision, Reviewer: x.ReviewerID, ReviewerAuthority: authority, Policy: p.ApprovalPolicyBinding, DeliveryID: d.ID, DeliveryRevision: d.Revision, DeliveryHash: d.DefinitionHash, Source: spec.Source, StorageID: spec.StorageID, Root: spec.Root, Effect: *effect, AttemptLimit: 8}}
+	out := &DispatchPreview{Definition: store.OutboundDispatchDefinition{Schema: spec.Schema, Author: t.Actor, Authority: t.AuthorityRevision, Reviewer: x.ReviewerID, ReviewerAuthority: authority, Policy: p.ApprovalPolicyBinding, DeliveryID: d.ID, DeliveryRevision: d.Revision, DeliveryHash: d.DefinitionHash, Source: spec.Source, StorageID: spec.StorageID, Root: spec.Root, Effect: *effect, AttemptLimit: MaxAttempts}}
 	b, h, err := dispatchDigest(out.Definition)
 	if err != nil {
 		return nil, err

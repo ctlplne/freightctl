@@ -1,4 +1,5 @@
 import { ApiError, object, uuid } from "./types";
+import { maxDeliveryAttempts } from "./delivery-attempts";
 import { digestBytes } from "./crypto";
 import {
   asRecordedTest,
@@ -627,7 +628,7 @@ export function asProductionStatus(
         "cancelled",
         "succeeded",
       ].includes(String(s.state)) ||
-      num(s, "attempts", 0) > 8
+      num(s, "attempts", 0) > maxDeliveryAttempts
     )
       bad();
     return {

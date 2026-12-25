@@ -574,6 +574,14 @@ func (t *Transaction) CheckOutboundDispatch(ctx context.Context, id string) erro
 	}
 	return err
 }
+
+// DispatchAttempts is how often a delivery may be tried in all under the
+// consent of its reviewer, counted by its fence, or 0 if it needs none.
+func (t *Transaction) DispatchAttempts(ctx context.Context, id string) (int, error) {
+	var n int
+	err := t.Tx.QueryRow(ctx, `SELECT coalesce(freightctl_outbound_dispatch_attempts($1,$2,$3,$4),0)`, t.Scope.Tenant, t.Scope.Partner, t.Actor, id).Scan(&n)
+	return n, err
+}
 func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, lock bool) (*OutboundDispatchReview, error) {
 	if !ValidID(id) {
 		return nil, ErrNotFound

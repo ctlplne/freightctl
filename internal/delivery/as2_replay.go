@@ -42,7 +42,7 @@ func as2ReplayCodeAllowed(observation json.RawMessage) bool {
 
 func queueAS2Replay(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition) error {
 	a := spec.AS2
-	if !a.valid() || a.ReceiverContract == nil || d.State != "ambiguous" || d.Attempts >= 8 || !as2ReplayCodeAllowed(d.Observation) {
+	if !a.valid() || a.ReceiverContract == nil || d.State != "ambiguous" || d.Attempts >= MaxAttempts || !as2ReplayCodeAllowed(d.Observation) {
 		return store.ErrState
 	}
 	if err := t.CheckOutboundDispatch(ctx, d.ID); err != nil {

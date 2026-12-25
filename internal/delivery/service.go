@@ -507,7 +507,13 @@ func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, actio
 		}
 		d.State = "queued"
 	case "retry":
-		if err = queueAS2Replay(ctx, t, d, &spec); err != nil {
+		// An ambiguous AS2 delivery is sent once more if its contract with
+		// the receiver says so; anything else has nothing to repeat.
+		again := func() error { return TryAgain(ctx, t, d) }
+		if d.State == "ambiguous" {
+			again = func() error { return queueAS2Replay(ctx, t, d, &spec) }
+		}
+		if err = again(); err != nil {
 			return nil, err
 		}
 	case "release":
@@ -658,15 +664,20 @@ func (s *Service) Claim(ctx context.Context, scope store.Scope, id, owner string
 	if err != nil {
 		return nil, nil, err
 	}
+	spent, err := consentSpent(ctx, t, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	spent = spent || d.Attempts >= MaxAttempts
 	d.Revision++
-	if replay && (!as2ReplayInWindow(spec.AS2.ReceiverContract, now) || d.Attempts >= 8) {
+	if replay && (!as2ReplayInWindow(spec.AS2.ReceiverContract, now) || spent) {
 		d.State = "ambiguous"
 		clearLease(d)
 		d.Observation = observation(as2ReplayAbandoned)
-	} else if d.Attempts >= 8 {
+	} else if spent {
 		d.State = "blocked"
 		clearLease(d)
-		d.Observation = observation("attempt_budget_exhausted")
+		d.Observation = observation(exhausted)
 	} else {
 		until := now.Add(30 * time.Second)
 		d.State = "staging"
@@ -772,7 +783,7 @@ func (s *Service) prepareTransition(ctx context.Context, t *store.Transaction, d
 		}
 		d.State = next
 		clearLease(d)
-		d.NextAt = now.Add(time.Duration(1<<min(d.Attempts, 6)) * time.Second)
+		d.NextAt = now.Add(retryPause(d.Attempts))
 	default:
 		return store.ErrState
 	}

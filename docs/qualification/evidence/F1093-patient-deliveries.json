@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "id": "F1093",
+  "observed_at": "2026-12-25",
+  "base_candidate": "2cb65950",
+  "qualification_claim": false,
+  "scope": "A delivery outlasts its partner's outage, its owner can say 'try again', and one worker sends whatever an account has approved (D251, docs/delivery-worker.md).",
+  "contract": [
+    "A delivery is tried up to sixty times. The pauses double from two seconds to half an hour, so the attempts last for about a day instead of three minutes. Only failures before the receiver could take the file are repeated; a lost answer stays ambiguous and is never sent again.",
+    "Try again: delivery-retry and workflow-retry, the same over HTTPS, in the browser for a delivery and for a run, and the existing MCP tool. A waiting delivery is due at once; one that used up its attempts starts a new round with the same fence.",
+    "A second person's approval covers the number of attempts it names, counted over the delivery's whole life. Approvals given before schema 208 name eight and cover eight. Go and PostgreSQL both refuse more.",
+    "freightctl delivery-worker sends what is due for one account: direct deliveries, the step of a run whose turn it is, and work whose worker disappeared. It looks up uncertain outcomes of the last 24 hours and never sends them again. Every attempt passes the checks of one started by hand.",
+    "The partners' servers take turns, and so do sending and looking. A server that did not answer is left alone for ten seconds. PostgreSQL reads the head of each line only, however long the lines are.",
+    "An account may have 10,000 deliveries open instead of 128, because they now wait for a day. The count reads the open ones only, not the account's history. A schedule without room leaves the files for later.",
+    "Migration 208: the attempt limit in the table, the state guard, the approval guards and the handoff proof; the server of a delivery as a generated column with two partial indexes.",
+    "Lists say why a delivery waits and until when (reason, next_at), in the API and in words in the browser."
+  ],
+  "first_failures": [
+    "Found while recording F1092: a partner whose server was down for ten minutes lost the delivery after eight attempts in about three minutes, and there was no command to try it again. Nothing sent approved deliveries by itself except a schedule's worker.",
+    "My first version let a new round stretch the consent of the second person. The consent is counted by the fence now, which nothing lowers, and PostgreSQL enforces it.",
+    "On a slow machine --once could try one delivery twice, because its short pause was over before the round ended.",
+    "Reading my own change again before the commit showed what it would have broken: an account had room for 128 open deliveries, and one that waits for a day keeps its place for a day. After 128 files for one closed door the account could not have sent anything to anybody else. It has room for 10,000 now.",
+    "With so long a line a worker must not go through it in order, nor read it whole. The first question that gave every server its turn read every waiting delivery: about 1.5 seconds for 20,000 on the loaded development machine, in every round. With the stored server name and an ordered index it takes 10 to 30 milliseconds for 50,000. A test counts what PostgreSQL reads: fewer than 200 of 6,001.",
+    "The browser's accessibility check refused a button whose spoken name did not contain its visible words."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16, databases at schema 208; stock OpenSSH 10.3p1 as the partner; Brave 159 for the browser walks. No inference.",
+    "journeys": "internal/workflow (tags integration sshpeer), with doors in front of stock OpenSSH that the test shuts and opens: two workers side by side outlast an outage while the open partner is served and the steps of a run keep their order; more files than one round takes wait behind a closed door and every other partner still has its turn; a lost last answer is settled by looking; sixty attempts, a new round, and a consent to eight; forged rows are refused by PostgreSQL. TestTheDeliveryWorkerCommandSendsWhatIsApproved runs the command as a process and stops it by a signal. TestTryAgainOverHTTPS and two browser walks press 'try again'.",
+    "tests": "The suites of store, delivery, notify, as4recv, pesitrecv, oftprecv, checks, custody, workflow, api and the command line pass, except the known gaps of this machine: two lftp tests, two command line tests that need GitHub's Linux, one whose AEAD image is not here and two backup tests that need the stopped Docker database. Two more failed at first: one expected the old words for a taken sending place, and one hit its ten-second limit while other projects loaded the machine up to 142; both pass now. After the room for open deliveries was raised, the workflow suite and every test about schedules, collections, runs and deliveries ran again (final). Four hundred and sixty-eight console tests and 52 of 52 API contracts pass.",
+    "breaks": "Thirty-seven protections removed one at a time, SQL ones included: a test notices each. The sixty-first attempt is refused twice, by the guard and by the column's own limit; with both gone the test notices. One test was too weak at first (one call trying twice) and one path had none (a run whose step is asked for alone); both are covered now.",
+    "logs": {
+      "suites": {
+        "sha256": "93b62b608f0856534fd5d4f9d708579f6faab9009f72cdb6891ccc20b4ee851a",
+        "bytes": 6130
+      },
+      "final": {
+        "sha256": "e4d24d150bdacb261371cae77aca2e986bad9be19513657e787d2ecc84f8a43e",
+        "bytes": 3977
+      },
+      "breaks": {
+        "sha256": "76c6e113973c8b660b220cc33808f67e18bbf4109b78408c56f99532be69215c",
+        "bytes": 5511
+      },
+      "web": {
+        "sha256": "a0b8d287d4e64d9bc487c9e24be8003cbbd64cabcd19fc77c9efc55b963d05fb",
+        "bytes": 50321
+      },
+      "browser": {
+        "sha256": "cf98349abf901b15981c78a1e0d514a367bf9c760a2e1ff1112f7a39d760a34a",
+        "bytes": 986
+      }
+    }
+  },
+  "native": "Not run on GitHub yet; the tests with stock OpenSSH have their place in native-linux.yml.",
+  "limits": "No outage of hours was waited for: the pauses are calculated and the tests make deliveries due. One worker works for one account, and freightctl sends two files at a time for the whole installation. One attempt may last 90 seconds at most, which is too short for a large file on a slow line; this is older than this change and the next thing to work on. The evaluation deployment in containers starts no worker yet."
+}

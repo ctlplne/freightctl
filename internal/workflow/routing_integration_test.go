@@ -31,14 +31,17 @@ func TestBoundedProgramBatchRejectsUndecidableSiblingEvenWhenSendQueueIsFull(t *
 	captured := finishSealedCollection(t, f, job, owner, inputs)
 	ordinary := f.approved(t, f.definition())
 	request := RunRequest{Workflow: Reference{ID: ordinary.ID, Version: ordinary.Version, Hash: ordinary.Hash}, FileID: f.file.ID}
-	for index := 0; index < 64; index++ {
+	for index := range 2 {
 		if _, err := f.s.Run(f.ctx, f.scope, "fill-original-queue-"+strconv.Itoa(index), request); err != nil {
-			t.Fatal("cannot establish the unchanged 128-intent admission bound", index, err)
+			t.Fatal(err)
+		}
+		if index == 0 {
+			f.copies(t, f.anyDelivery(t), store.MaxOpenDeliveries-4, `'queued'`, `next_at`, `'127.0.0.1:9'::text`)
 		}
 	}
 	before := routingPreviewCounts(t, f)
-	if before[1] != 128 {
-		t.Fatal("fixture did not fill the real send queue", before[1])
+	if before[1] != store.MaxOpenDeliveries {
+		t.Fatal("fixture did not fill the send queue", before[1])
 	}
 	if _, err := f.s.Run(f.ctx, f.scope, "original-queue-overflow-refused", request); !errors.Is(err, store.ErrLimit) {
 		t.Fatal("ordinary admission exceeded its original queue bound", err)
