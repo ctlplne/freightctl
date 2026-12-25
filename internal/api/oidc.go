@@ -119,7 +119,11 @@ func (s *Server) oidcFailure(w http.ResponseWriter, r *http.Request, err error) 
 	default:
 		code, reason = errorStatus(err)
 	}
-	s.log.WarnContext(r.Context(), "oidc_sign_in_refused", "reason", reason)
+	line := []any{"reason", reason}
+	if short := (*oidc.Unconfirmed)(nil); errors.As(err, &short) {
+		line = append(line, "acr", short.ACR, "amr", short.AMR)
+	}
+	s.log.WarnContext(r.Context(), "oidc_sign_in_refused", line...)
 	refuseSignIn(w, r, code, reason)
 }
 

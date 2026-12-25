@@ -157,16 +157,24 @@ passport without one of those stamps is turned away, however genuine.
   is not an array of strings, counts as none. The check comes before any
   account is created, changed or disabled, so a refused person keeps
   whatever account they had, unchanged. The `oidc_sign_in` log line records
-  the `acr` and `amr` that were accepted.
+  the `acr` and `amr` that were accepted, and `oidc_sign_in_refused` with the
+  reason `oidc_mfa_required` those the token named instead.
 - **Classes are the IdP's names.** Configure the IdP to name the stronger
   sign-in, then list that name. In Keycloak, the step-up browser flow with
   "Condition - Level of Authentication" sub-flows and an ACR-to-level map on
   the client (`{"silver":1,"gold":2}`) issues `acr` `gold` only after the
   level-2 sub-flow, such as **OTP Form**, has run. Keycloak's
   **Authentication Method Reference (AMR)** mapper fills `amr` from each
-  executed step's reference value: `pwd` on **Username Password Form** and
-  `otp` on **OTP Form** (`default.reference.value` in the step's
-  configuration).
+  executed step's **Authenticator Reference** (`default.reference.value` in
+  the step's configuration): `pwd` on **Username Password Form** and `otp` on
+  **OTP Form**.
+- **Give each reference an age in Keycloak.** Next to it, set
+  **Authenticator Reference Max Age** (`default.reference.maxAge`) to at
+  least 60 seconds. Keycloak counts a reference only that long after the step
+  was done, and an empty field means 0: only within the same second. The
+  token is made a moment later, once the browser is back at freightctl. With
+  an empty field some sign-ins would therefore be refused with
+  `oidc_mfa_required` and others not, depending on when the second ended.
 
 Without either list, freightctl accepts any `acr` and `amr`, and an MFA
 step is whatever the IdP itself enforces.
@@ -179,7 +187,7 @@ step is whatever the IdP itself enforces.
 | 400 | `oidc_state_invalid` | The attempt cookie is missing, expired, replayed or belongs to another browser. Start again. |
 | 502 | `oidc_provider_unavailable` | The IdP refused the request or could not be reached, or a code was already redeemed. Check the IdP and its CA. |
 | 401 | `oidc_token_rejected` | The ID token's signature or claims failed verification. Check the issuer, client and clocks. |
-| 403 | `oidc_mfa_required` | `require_acr` or `require_amr` is set and the ID token's `acr` is not listed, or its `amr` lacks a listed method: the IdP did not confirm the extra step. Complete it at the IdP, or fix the IdP's flow or the lists. |
+| 403 | `oidc_mfa_required` | `require_acr` or `require_amr` is set and the ID token's `acr` is not listed, or its `amr` lacks a listed method: the IdP did not confirm the extra step. Complete it at the IdP, or fix the IdP's flow or the lists. If Keycloak confirms it only now and then, its reference has [no age](#requiring-the-idps-extra-step-mfa). |
 | 403 | `oidc_no_delegated_role` | None of the person's groups map to a role, or the groups name different roots. |
 | 403 | `permission_denied` | A role delegates more than the manager credential holds. |
 | 403 | `account_revoked` | An operator revoked this person's account. |

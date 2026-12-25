@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "F1091",
+  "observed_at": "2026-12-25",
+  "base_candidate": "573037fd",
+  "qualification_claim": false,
+  "scope": "The guide says how long Keycloak must remember a sign-in step (D249), a refused step is named in the log, and eight tests no longer read a child process's state while another goroutine waits for it.",
+  "contract": [
+    "docs/oidc-sign-in.md: give each step's Authenticator Reference in Keycloak an Authenticator Reference Max Age of at least 60 seconds.",
+    "oidc_sign_in_refused with oidc_mfa_required names the acr and amr of the token, saml_sign_in_refused with saml_mfa_required the classes of the assertion. The person still reads only that the step is missing."
+  ],
+  "first_failures": [
+    "GitHub x86_64 on 0be3b02c: TestOIDCStepUpThroughStockKeycloakNativeBrowser failed at 'gold'. The token had been issued; the workspace never opened.",
+    "Reproduced here every time once freightctl's callback arrives 1.5 seconds later. Keycloak 26.8.2 (AmrUtils.isAmrValid) counts a reference while its second plus the age is not before the present second, and an age left empty is 0. The guide named only the reference, and the test's realm had the age 0.",
+    "A first attempt to delay the callback in the browser changed nothing: Playwright does not hand a redirected request to its handler. The delay is in the test's own server now.",
+    "The race detector, during the suites of F1090: the gateway test and an agent test read ProcessState during cleanup."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Docker 29.10.2; stock Keycloak 26.8.2 pinned by digest; Brave. No inference.",
+    "tests": "With an age of 60 seconds both step-up journeys, OpenID Connect and SAML, pass with the late callback, and the refusals name acr silver, amr pwd and the silver class. The gateway and agent journeys pass with the race detector; so do the three workflow journeys changed the same way.",
+    "logs": {
+      "github": {
+        "sha256": "dad8ce06d9a384e7272b1ad1418e3b1709bff48b788497c409efc67d1555c544",
+        "bytes": 7325
+      },
+      "red": {
+        "sha256": "9c8ec16a3e6e2c8abd08029decafc1f381f21bce12b48c3233aefd724e2a4ae4",
+        "bytes": 4705
+      },
+      "green": {
+        "sha256": "9fd7550b12da4b8636b0579ae94e0c5750faa44158e16bfc053a850407e07ac0",
+        "bytes": 512
+      },
+      "child_processes": {
+        "sha256": "51606ee9c07b79a7e67ae3c9d41f2a0d605fd7b75523d428471fa89b45ace656",
+        "bytes": 115
+      },
+      "workflow_children": {
+        "sha256": "4bd78352d4458d0fe180a09c02446a3ff31e44c5ad604ffb4f7c47569da09ba9",
+        "bytes": 1275
+      }
+    }
+  },
+  "native": "The change has not run on GitHub yet. The rest of the run of 0be3b02c is compared once it is complete.",
+  "limits": "Shown with Keycloak only. Whether another provider forgets a step this fast is unknown. captured-routing, which once waited 15 seconds in vain on c1b434c7, passes on a7f40f98 and 0be3b02c; this does not explain it."
+}

@@ -20,6 +20,18 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
 
+// signInLines are the server's log lines about sign-ins. They name classes
+// and methods, and no secret.
+func signInLines(logs *lockedBuffer) string {
+	var said []string
+	for _, line := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(line, "_sign_in") {
+			said = append(said, line)
+		}
+	}
+	return strings.Join(said, "\n")
+}
+
 // startStepUpKeycloak runs the pinned stock Keycloak image as a task-owned
 // container (1 GiB, one CPU, loopback HTTPS with a task-owned certificate)
 // whose "freightctl" realm holds Keycloak's documented step-up browser flow:
@@ -72,9 +84,12 @@ func startStepUpKeycloak(t *testing.T, dir string, apiCA []byte, clients []map[s
 		"authenticatorConfig": []map[string]any{
 			{"alias": "level-1", "config": map[string]string{"loa-condition-level": "1", "loa-max-age": "36000"}},
 			{"alias": "level-2", "config": map[string]string{"loa-condition-level": "2", "loa-max-age": "0"}},
-			// The amr value each step contributes, for the AMR mapper.
+			// The amr value each step contributes, for the AMR mapper, and for
+			// how many seconds after the step. Without an age, or with 0, it
+			// counts only in the very second the step was done, and the token
+			// is often made in the next one (docs/oidc-sign-in.md).
 			{"alias": "says-pwd", "config": map[string]string{"default.reference.value": "pwd", "default.reference.maxAge": "36000"}},
-			{"alias": "says-otp", "config": map[string]string{"default.reference.value": "otp", "default.reference.maxAge": "0"}},
+			{"alias": "says-otp", "config": map[string]string{"default.reference.value": "otp", "default.reference.maxAge": "60"}},
 		},
 		"groups": []map[string]string{{"name": "freightctl-operators"}},
 		"users": []map[string]any{{"username": "ana", "enabled": true, "email": "ana@example.test", "emailVerified": true, "firstName": "Ana", "lastName": "Example",

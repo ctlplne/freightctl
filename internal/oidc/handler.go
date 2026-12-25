@@ -150,11 +150,11 @@ func (h *Handler) Finish(ctx context.Context, query url.Values, cookie string) (
 	// The required step is judged before any account is touched: a person
 	// who skipped it keeps whatever account they had, unchanged.
 	if len(h.cfg.RequireACR) > 0 && !slices.Contains(h.cfg.RequireACR, claims.ACR) {
-		return nil, ErrMFA
+		return nil, &Unconfirmed{ACR: claims.ACR, AMR: claims.AMR}
 	}
 	for _, m := range h.cfg.RequireAMR {
 		if !slices.Contains(claims.AMR, m) {
-			return nil, ErrMFA
+			return nil, &Unconfirmed{ACR: claims.ACR, AMR: claims.AMR}
 		}
 	}
 	// One sign-in attempt, one set of account command keys: a retried

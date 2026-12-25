@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -137,6 +138,7 @@ func TestSAMLStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	logs := &lockedBuffer{}
 	signer := func(s *served, class string) {
 		t.Helper()
 		cfg, err := saml.ParseConfig(strings.NewReader(fmt.Sprintf(`{"schema_version":1,"tenant":%q,"partner":%q,"idp_entity_id":%q,"idp_sso_url":%q,
@@ -151,7 +153,7 @@ func TestSAMLStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.handler = NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute, SAML: h})
+		s.handler = NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute, SAML: h, Logger: slog.New(slog.NewJSONHandler(logs, nil))})
 	}
 	signer(gold, samlGold)
 
@@ -212,7 +214,11 @@ func TestSAMLStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 	raw, _ := os.ReadFile(result)
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.AskedCode || !observed.SignedIn || !observed.Stripped ||
 		!observed.Refused2 || observed.StripCode == nil || *observed.StripCode || observed.InURL || observed.Axe != 2 || observed.External != 0 {
-		t.Fatalf("native SAML step-up proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
+		t.Fatalf("native SAML step-up proof failed at %q (%v), protected log %s; the servers said:\n%s", observed.Phase, runErr, filepath.Base(private), signInLines(logs))
+	}
+	// The refusal tells the operator what Keycloak did confirm.
+	if said := signInLines(logs); strings.Count(said, `"saml_sign_in_refused","reason":"saml_mfa_required","authn_contexts":["`+samlSilver+`"]`) != 1 {
+		t.Fatalf("the refusal does not say what was confirmed:\n%s", said)
 	}
 
 	// Exactly one browser session began, the gold one.

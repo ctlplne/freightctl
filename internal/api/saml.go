@@ -125,6 +125,10 @@ func (s *Server) samlFailure(w http.ResponseWriter, r *http.Request, err error) 
 	default:
 		code, reason = errorStatus(err)
 	}
-	s.log.WarnContext(r.Context(), "saml_sign_in_refused", "reason", reason)
+	line := []any{"reason", reason}
+	if short := (*saml.Unconfirmed)(nil); errors.As(err, &short) {
+		line = append(line, "authn_contexts", short.AuthnContexts)
+	}
+	s.log.WarnContext(r.Context(), "saml_sign_in_refused", line...)
 	refuseSignIn(w, r, code, reason)
 }

@@ -3976,6 +3976,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1089-edge-folder-mode.json"
       ]
+    },
+    {
+      "id": "D249",
+      "severity": "Major for a workspace that requires amr otp from Keycloak: some sign-ins were refused with oidc_mfa_required although the person had given the code",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "0be3b02c",
+      "journey": "TestOIDCStepUpThroughStockKeycloakNativeBrowser",
+      "title": "The guide left out the age that Keycloak needs, so a given code counted only within its second",
+      "first_failure": "oidc_step_up_browser_integration_test.go: native OIDC step-up proof failed at \"gold\"",
+      "cause": "Keycloak drops a step's reference from the token when it is older than its maximum age, which is 0 unless set. The guide told operators to set the reference and said nothing of the age.",
+      "resolution": "The guide names the setting and the symptom, the test's realm uses it and always crosses into a later second, and the log names what the provider confirmed.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1091-keycloak-reference-age.json"
+      ]
     }
   ]
 }

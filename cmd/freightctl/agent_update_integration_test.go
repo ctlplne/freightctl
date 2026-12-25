@@ -184,10 +184,10 @@ func TestRemoteAgentInstallsSignedReleasesAndRefusesTampering(t *testing.T) {
 			t.Fatal(err)
 		}
 		exited = make(chan error, 1)
-		go func(c *exec.Cmd, done chan error) { done <- c.Wait() }(agent, exited)
+		go func(c *exec.Cmd, done chan error) { done <- c.Wait(); close(done) }(agent, exited)
 	}
 	t.Cleanup(func() {
-		if agent != nil && agent.ProcessState == nil {
+		if agent != nil {
 			agent.Process.Kill()
 			<-exited
 		}

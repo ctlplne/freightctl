@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -99,7 +100,15 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 	}
 	listen := func() *served {
 		s := &served{handler: http.NotFoundHandler()}
-		s.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }))
+		s.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Keycloak remembers the second in which a step was done and makes
+			// the token only once freightctl asks for it. On a slow line that
+			// is a later second, so here it always is.
+			if r.URL.Path == oidc.CallbackPath {
+				time.Sleep(1500 * time.Millisecond)
+			}
+			s.handler.ServeHTTP(w, r)
+		}))
 		s.server.TLS = tlsConfig
 		s.server.Config.ReadHeaderTimeout = 5 * time.Second
 		s.server.StartTLS()
@@ -118,6 +127,7 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 			{"name": "amr", "protocol": "openid-connect", "protocolMapper": "oidc-amr-mapper", "config": map[string]string{"id.token.claim": "true", "access.token.claim": "false"}}}}
 	kcBase, kcCA, _, trusting := startStepUpKeycloak(t, private, apiCA, []map[string]any{client}, anaPW, anaOTP)
 	writeFile(t, filepath.Join(private, "issuer-ca.pem"), string(kcCA))
+	logs := &lockedBuffer{}
 	// requires is the configuration's requirement fields, as JSON members.
 	signer := func(s *served, requires string) {
 		t.Helper()
@@ -134,7 +144,7 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.handler = NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute, OIDC: h})
+		s.handler = NewWithOptions(service, &audit.Service{DB: service.DB}, Options{BrowserSessionLifetime: 10 * time.Minute, OIDC: h, Logger: slog.New(slog.NewJSONHandler(logs, nil))})
 	}
 	signer(gold, `"require_acr":["gold"],"require_amr":["otp"]`)
 	signer(platinum, `"require_acr":["platinum"]`)
@@ -197,7 +207,11 @@ func TestOIDCStepUpThroughStockKeycloakNativeBrowser(t *testing.T) {
 	if json.Unmarshal(raw, &observed) != nil || runErr != nil || observed.Phase != "complete" || !observed.AskedCode || !observed.SignedIn || !observed.Refused ||
 		observed.RefusedCode == nil || *observed.RefusedCode || !observed.RefusedOTP || observed.OTPCode == nil || *observed.OTPCode ||
 		observed.InURL || observed.Axe != 3 || observed.External != 0 {
-		t.Fatalf("native OIDC step-up proof failed at %q (%v), protected log %s", observed.Phase, runErr, filepath.Base(private))
+		t.Fatalf("native OIDC step-up proof failed at %q (%v), protected log %s; the servers said:\n%s", observed.Phase, runErr, filepath.Base(private), signInLines(logs))
+	}
+	// Both refusals tell the operator what Keycloak did confirm.
+	if said := signInLines(logs); strings.Count(said, `"oidc_sign_in_refused","reason":"oidc_mfa_required","acr":"silver","amr":["pwd"]`) != 2 {
+		t.Fatalf("the refusals do not say what was confirmed:\n%s", said)
 	}
 	// Keycloak ignores a class it does not know and stops at the password:
 	// asking is a request, and only freightctl's own checks refuse.

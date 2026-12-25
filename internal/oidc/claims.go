@@ -19,6 +19,17 @@ var (
 	ErrRevoked       = delegation.ErrRevoked
 )
 
+// Unconfirmed is ErrMFA together with what the provider did confirm. The
+// person is told only that the step is missing; the operator's log names the
+// class and the methods, because they say which setting to look at.
+type Unconfirmed struct {
+	ACR string
+	AMR []string
+}
+
+func (e *Unconfirmed) Error() string { return ErrMFA.Error() }
+func (e *Unconfirmed) Unwrap() error { return ErrMFA }
+
 // clockSkew tolerates small clock differences between IdP and freightctl.
 const clockSkew = 60 * time.Second
 

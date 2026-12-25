@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -314,8 +315,14 @@ func TestRequiredAuthnContextIsAskedForAndChecked(t *testing.T) {
 		"one listed, one not":      {"urn:example:gold", "urn:example:silver"},
 		"no authentication record": nil,
 	} {
-		if id, err := h.check(response(classes...), "_r", now); !errors.Is(err, ErrMFA) || id != nil {
+		id, err := h.check(response(classes...), "_r", now)
+		if !errors.Is(err, ErrMFA) || id != nil {
 			t.Fatal("accepted:", name, err)
+		}
+		// The operator's log gets what the provider did confirm.
+		var short *Unconfirmed
+		if !errors.As(err, &short) || !slices.Equal(short.AuthnContexts, classes) {
+			t.Fatal("what was confirmed:", name, err)
 		}
 	}
 	// Without the requirement, any class (or none) is accepted.

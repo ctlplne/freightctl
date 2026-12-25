@@ -77,13 +77,11 @@ func TestFrozenDeliveryWorkerLosesItsFenceAndCannotPublish(t *testing.T) {
 		if err := w.cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		go func() { w.done <- w.cmd.Wait() }()
+		go func() { w.done <- w.cmd.Wait(); close(w.done) }()
 		t.Cleanup(func() {
-			if w.cmd.ProcessState == nil {
-				_ = w.cmd.Process.Signal(syscall.SIGCONT)
-				_ = w.cmd.Process.Kill()
-				<-w.done
-			}
+			_ = w.cmd.Process.Signal(syscall.SIGCONT)
+			_ = w.cmd.Process.Kill()
+			<-w.done
 		})
 		return w
 	}

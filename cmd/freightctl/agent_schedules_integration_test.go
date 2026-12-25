@@ -120,12 +120,10 @@ func TestRemoteAgentDrainsAFolderThroughARecurringJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	exited := make(chan error, 1)
-	go func() { exited <- agent.Wait() }()
+	go func() { exited <- agent.Wait(); close(exited) }()
 	t.Cleanup(func() {
-		if agent.ProcessState == nil {
-			agent.Process.Kill()
-			<-exited
-		}
+		agent.Process.Kill()
+		<-exited
 	})
 
 	scheduleFile := filepath.Join(fx.server, "schedule.json")

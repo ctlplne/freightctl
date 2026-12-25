@@ -152,12 +152,10 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 		if err = p.cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		go func() { p.done <- p.cmd.Wait(); f.Close() }()
+		go func() { p.done <- p.cmd.Wait(); f.Close(); close(p.done) }()
 		t.Cleanup(func() {
-			if p.cmd.ProcessState == nil {
-				p.cmd.Process.Kill()
-				<-p.done
-			}
+			p.cmd.Process.Kill()
+			<-p.done
 		})
 		return p
 	}

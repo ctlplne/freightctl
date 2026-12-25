@@ -84,13 +84,11 @@ func TestCancelledWhileStagingNeverReachesTheStockReceiver(t *testing.T) {
 		t.Fatal(err)
 	}
 	exited := make(chan error, 1)
-	go func() { exited <- worker.Wait() }()
+	go func() { exited <- worker.Wait(); close(exited) }()
 	t.Cleanup(func() {
-		if worker.ProcessState == nil {
-			_ = worker.Process.Signal(syscall.SIGCONT)
-			_ = worker.Process.Kill()
-			<-exited
-		}
+		_ = worker.Process.Signal(syscall.SIGCONT)
+		_ = worker.Process.Kill()
+		<-exited
 	})
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(2 * time.Millisecond) {
 		if info, err := os.Stat(stage); err == nil && info.Size() >= 64<<10 {

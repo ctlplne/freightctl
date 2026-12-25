@@ -5,6 +5,11 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1091](docs/qualification/evidence/F1091-keycloak-reference-age.json) finds why
+a required one-time code from Keycloak sometimes counted for nothing: our
+guide left out how long Keycloak must remember it (D249). The log now names
+what a provider confirmed when a sign-in is refused.
+
 [F1090](docs/qualification/evidence/F1090-link-grace.json) lets account
 managers set how many days after somebody's sign-in through an identity
 provider their share links, packages, forms, invitations and guests keep

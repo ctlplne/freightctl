@@ -29,6 +29,15 @@ var (
 	ErrRevoked       = delegation.ErrRevoked
 )
 
+// Unconfirmed is ErrMFA together with the classes the provider did confirm,
+// one for each authentication statement. The person is told only that the
+// step is missing; the operator's log names them, because they say which
+// setting to look at.
+type Unconfirmed struct{ AuthnContexts []string }
+
+func (e *Unconfirmed) Error() string { return ErrMFA.Error() }
+func (e *Unconfirmed) Unwrap() error { return ErrMFA }
+
 // LoginCookie holds one sealed sign-in attempt. The response comes back as
 // a cross-site form POST from the IdP, which a SameSite=Lax cookie would
 // not accompany, so this cookie is SameSite=None; __Host- still makes the
@@ -218,11 +227,11 @@ func (h *Handler) check(r *secure.SAMLResponse, request string, now time.Time) (
 	// the required classes.
 	if len(h.cfg.RequireAuthnContext) > 0 {
 		if len(a.AuthnContexts) == 0 {
-			return nil, ErrMFA
+			return nil, &Unconfirmed{}
 		}
 		for _, class := range a.AuthnContexts {
 			if !slices.Contains(h.cfg.RequireAuthnContext, class) {
-				return nil, ErrMFA
+				return nil, &Unconfirmed{AuthnContexts: a.AuthnContexts}
 			}
 		}
 	}

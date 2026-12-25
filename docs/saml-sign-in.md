@@ -197,7 +197,8 @@ request off the envelope on its way to the office.
   listed classes in its `AuthnContextClassRef`. Otherwise sign-in is
   refused with `403 saml_mfa_required`, before any account is created,
   changed or disabled. The `saml_sign_in` log line records the accepted
-  class.
+  class, and `saml_sign_in_refused` with that reason the classes the
+  assertion named instead.
 - **Classes are the IdP's names.** In Keycloak, use the step-up browser
   flow, with "Condition - Level of Authentication" sub-flows (level 2 adding
   **OTP Form**), and give the SAML client an ACR-to-level map such as

@@ -100,12 +100,10 @@ func TestRemoteAgentEnrollsChecksInRotatesAndStopsOnRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	exited := make(chan error, 1)
-	go func() { exited <- agent.Wait() }()
+	go func() { exited <- agent.Wait(); close(exited) }()
 	t.Cleanup(func() {
-		if agent.ProcessState == nil {
-			agent.Process.Kill()
-			<-exited
-		}
+		agent.Process.Kill()
+		<-exited
 	})
 	status := func() store.Agent {
 		t.Helper()
@@ -148,8 +146,10 @@ func TestRemoteAgentEnrollsChecksInRotatesAndStopsOnRevocation(t *testing.T) {
 		return a.Presence.Sequence > first.Presence.Sequence && a.Presence.LastError != ""
 	})
 	t.Logf("after outage: last_error %q", back.Presence.LastError)
-	if agent.ProcessState != nil {
-		t.Fatal("agent stopped during the outage")
+	select {
+	case err := <-exited:
+		t.Fatal("agent stopped during the outage", err)
+	default:
 	}
 
 	// 5. Rotation to the agent's own proposal, while it runs.

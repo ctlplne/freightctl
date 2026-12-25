@@ -148,12 +148,10 @@ func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 			t.Fatal(err)
 		}
 		done := make(chan error, 1)
-		go func() { done <- c.Wait() }()
+		go func() { done <- c.Wait(); close(done) }()
 		t.Cleanup(func() {
-			if c.ProcessState == nil {
-				_ = c.Process.Kill()
-				<-done
-			}
+			_ = c.Process.Kill()
+			<-done
 		})
 		return c, &out, &errs, done
 	}
