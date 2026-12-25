@@ -285,7 +285,7 @@ const registrationFormColumns = `f.form_id::text,f.inviter_id::text,f.label,f.na
  (SELECT count(*) FROM guest_registration_requests r WHERE (r.tenant_id,r.partner_id,r.form_id)=(f.tenant_id,f.partner_id,f.form_id) AND r.state='pending' AND r.expires_at>clock_timestamp())::int,
  freightctl_guest_covered(f.tenant_id,f.partner_id,f.inviter_id,f.namespace_root,f.permissions)
   AND EXISTS(SELECT 1 FROM credentials c WHERE (c.tenant_id,c.partner_id,c.actor_id,c.authority_revision)=(f.tenant_id,f.partner_id,f.inviter_id,f.authority_revision)
-   AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp())),
+   AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp() OR freightctl_links_until(c.tenant_id,c.partner_id,c.signed_in_at)>clock_timestamp())),
  clock_timestamp()`
 
 func scanRegistrationForm(row pgx.Row) (*GuestRegistrationForm, error) {
@@ -802,10 +802,10 @@ func (s *Store) GuestRegistrationScope(ctx context.Context, tenant, partner, id,
 		return Scope{}, err
 	}
 	defer tx.Rollback(ctx)
-	var token *string
-	err = tx.QueryRow(ctx, `SELECT f.authority_revision,c.token_hash FROM guest_registration_forms f
+	var token, inviter *string
+	err = tx.QueryRow(ctx, `SELECT f.authority_revision,c.token_hash,c.actor_id::text FROM guest_registration_forms f
 		LEFT JOIN credentials c ON (c.tenant_id,c.partner_id,c.actor_id,c.authority_revision)=(f.tenant_id,f.partner_id,f.inviter_id,f.authority_revision)
-		WHERE f.form_id=$1 AND f.secret_hash=$2`, strings.ToLower(id), secretDigest).Scan(&scope.AuthorityRevision, &token)
+		WHERE f.form_id=$1 AND f.secret_hash=$2`, strings.ToLower(id), secretDigest).Scan(&scope.AuthorityRevision, &token, &inviter)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Scope{}, ErrRegistrationFormNotFound
 	}
@@ -815,7 +815,7 @@ func (s *Store) GuestRegistrationScope(ctx context.Context, tenant, partner, id,
 	if token == nil {
 		return Scope{}, ErrRegistrationUnavailable
 	}
-	scope.TokenHash = *token
+	scope.TokenHash, scope.Creator = *token, *inviter
 	return scope, tx.Commit(ctx)
 }
 

@@ -255,7 +255,7 @@ func TestOIDCSignInThroughStockDexAndOpenLDAP(t *testing.T) {
 	managerHash := secure.Digest(manager.Bytes)
 	manager.Close()
 	if _, err = service.DB.ChangeAccount(ctx, adminScope, "create-oidc-manager", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: managerHash,
-		Policy: &store.AccountPolicy{Label: "oidc manager", Root: "/", Permissions: []string{"accounts_manage", "admin", "list", "read", "write"}}}); err != nil {
+		Policy: &store.AccountPolicy{Label: "oidc manager", Root: "/", Permissions: []string{"accounts_manage", "admin", "deliver", "list", "read", "write"}}}); err != nil {
 		t.Fatal(err)
 	}
 	cookieKey := filepath.Join(dir, "cookie-key")
@@ -281,7 +281,7 @@ func TestOIDCSignInThroughStockDexAndOpenLDAP(t *testing.T) {
 	config := fmt.Sprintf(`{"schema_version":1,"tenant":%q,"partner":%q,"issuer":%q,"client_id":"freightctl",
 "client_secret_reference":%q,"redirect_url":%q,"issuer_ca_file":%q,"manager_token_reference":%q,"cookie_key_reference":%q,
 "extra_scopes":["email","groups","profile"],"account_lifetime_seconds":%d,
-"roles":[{"group":"freightctl-operators","permissions":["list","read","write"],"namespace_root":"/"},
+"roles":[{"group":"freightctl-operators","permissions":["deliver","list","read","write"],"namespace_root":"/"},
 {"group":"freightctl-auditors","permissions":["audit_read","read"],"namespace_root":"/"}]}`,
 		adminScope.Tenant, adminScope.Partner, issuer, filepath.Join(dir, "client-secret"), callback, filepath.Join(dir, "issuer-ca.pem"), managerPath, cookieKey, lifetime)
 	cfg, err := oidc.ParseConfig(strings.NewReader(config))
@@ -314,7 +314,7 @@ func TestOIDCSignInThroughStockDexAndOpenLDAP(t *testing.T) {
 		t.Fatalf("ana sign-in: %d %v", resp.StatusCode, resp.Header)
 	}
 	status, identity := currentIdentity(t, plain, api.URL, anaCookie)
-	if status != 200 || identity == nil || !slices.Equal(identity.Permissions, []string{"list", "read", "write"}) || identity.Actor == "" {
+	if status != 200 || identity == nil || !slices.Equal(identity.Permissions, []string{"deliver", "list", "read", "write"}) || identity.Actor == "" {
 		t.Fatalf("ana identity: %d %+v", status, identity)
 	}
 	anaActor := identity.Actor
@@ -555,4 +555,119 @@ func TestOIDCSignInThroughStockDexAndOpenLDAP(t *testing.T) {
 	if status, _ := currentIdentity(t, plain, api.URL, restored); status != 401 {
 		t.Fatal("account outlived its lifetime:", status)
 	}
+
+	// 8. Ana shares a file. Without the partner's link rule the link stops at
+	// her next sign-in. With it the link outlasts that sign-in and the end of
+	// its lifetime, until the directory tells freightctl that she has no
+	// group any more, which it learns when she tries to sign in.
+	enter := func(when string) *http.Cookie {
+		t.Helper()
+		resp, _ := signIn(t, newBrowser(), api.URL, "ana", anaPW)
+		resp.Body.Close()
+		cookie := sessionCookie(resp)
+		if resp.StatusCode != http.StatusSeeOther || cookie == nil {
+			t.Fatal(when, resp.StatusCode)
+		}
+		signedIn = time.Now()
+		return cookie
+	}
+	cookie := enter("ana signs in to share a file")
+	r, _ = http.NewRequest(http.MethodGet, api.URL+"/v1/browser/session", nil)
+	r.AddCookie(cookie)
+	if resp, err = plain.Do(r); err != nil {
+		t.Fatal(err)
+	}
+	var session struct {
+		CSRF string `json:"csrf_token"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&session)
+	resp.Body.Close()
+	if err != nil || session.CSRF == "" {
+		t.Fatal("her session", err)
+	}
+	byAna := func(method, target string, headers map[string]string, body []byte) []byte {
+		t.Helper()
+		r, _ := http.NewRequest(method, prefix+target, bytes.NewReader(body))
+		r.AddCookie(cookie)
+		r.Header.Set("Origin", api.URL)
+		r.Header.Set("X-CSRF-Token", session.CSRF)
+		r.Header.Set("Idempotency-Key", secure.NewID())
+		for k, v := range headers {
+			r.Header.Set(k, v)
+		}
+		resp, err := plain.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if resp.StatusCode != 201 {
+			t.Fatalf("ana %s %s: %d %.200s", method, target, resp.StatusCode, b)
+		}
+		return b
+	}
+	parcel := []byte("a parcel for somebody without an account\n")
+	b = byAna(http.MethodPut, "/namespace/file?path="+url.QueryEscape("/parcel.txt"), map[string]string{"Content-Type": "application/octet-stream", "X-File-Size": strconv.Itoa(len(parcel)), "X-Content-SHA256": secure.Digest(parcel)}, parcel)
+	if json.Unmarshal(b, &accepted) != nil {
+		t.Fatalf("parcel upload: %.200s", b)
+	}
+	raw, _ = json.Marshal(store.ShareInput{FileID: accepted.File.ID, FileName: "parcel.txt", Recipient: "Acme", ExpiresInSeconds: 3600, MaxDownloads: 9})
+	var share store.ShareIssue
+	if b = byAna(http.MethodPost, "/shares", map[string]string{"Content-Type": "application/json"}, raw); json.Unmarshal(b, &share) != nil {
+		t.Fatalf("share: %.200s", b)
+	}
+	// open is what the recipient does: the passcode first, then the bytes.
+	open := func(when string, works bool) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"secret": share.Secret, "passcode": share.Passcode})
+		resp, err := plain.Post(api.URL+"/v1/shared/"+adminScope.Tenant+"/"+adminScope.Partner+"/"+share.Share.ID+"/retrievals", "application/json", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !works {
+			if code := errorCode(t, resp); resp.StatusCode != 410 || code != "share_unavailable" {
+				t.Fatalf("%s: the link still answers %d %s", when, resp.StatusCode, code)
+			}
+			return
+		}
+		var admitted ShareAdmission
+		err = json.NewDecoder(resp.Body).Decode(&admitted)
+		resp.Body.Close()
+		if resp.StatusCode/100 != 2 || err != nil {
+			t.Fatalf("%s: the link answers %d", when, resp.StatusCode)
+		}
+		r, _ := http.NewRequest(http.MethodGet, api.URL+admitted.Download, nil)
+		r.Header.Set(shareSecretHeader, share.Secret)
+		if resp, err = plain.Do(r); err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || err != nil || !bytes.Equal(got, parcel) {
+			t.Fatalf("%s: the download answers %d with %d bytes: %v", when, resp.StatusCode, len(got), err)
+		}
+	}
+	open("right after sharing", true)
+	enter("ana's next sign-in")
+	open("after her next sign-in, no rule", false)
+	if status, b = asAdmin(http.MethodPut, prefix+"/link-grace", "", []byte(`{"grace_days":1,"expected_revision":0}`), "application/json"); status != 200 {
+		t.Fatalf("the link rule: %d %.200s", status, b)
+	}
+	open("after her next sign-in, one day", true)
+	cookie = enter("ana signs in once more")
+	time.Sleep(time.Until(signedIn.Add((lifetime + 2) * time.Second)))
+	if status, _ := currentIdentity(t, plain, api.URL, cookie); status != 401 {
+		t.Fatal("the rule kept ana herself signed in:", status)
+	}
+	open("after her sign-in ran out, one day", true)
+	ldapModify(t, ldapPort, rootPW, "dn: cn=freightctl-operators,ou=groups,dc=freightctl,dc=test\nchangetype: modify\ndelete: member\nmember: uid=ana,ou=people,dc=freightctl,dc=test\n-\n")
+	open("before freightctl hears of the removal", true)
+	resp, _ = signIn(t, newBrowser(), api.URL, "ana", anaPW)
+	if code := errorCode(t, resp); resp.StatusCode != 403 || code != "oidc_no_delegated_role" {
+		t.Fatal("ana after her second removal:", resp.StatusCode, code)
+	}
+	open("after she was refused", false)
+	ldapModify(t, ldapPort, rootPW, "dn: cn=freightctl-operators,ou=groups,dc=freightctl,dc=test\nchangetype: modify\nadd: member\nmember: uid=ana,ou=people,dc=freightctl,dc=test\n-\n")
+	enter("ana is back")
+	open("after she came back", false)
 }

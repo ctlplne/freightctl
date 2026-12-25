@@ -55,7 +55,9 @@ sign in.
 - **The owner's authority, every time:** the link secret resolves to the
   owner's credential and authority revision as they were at publishing. If the
   owner's credential is rotated or revoked, or their account policy changes,
-  the link answers `form_unavailable`. Publishing needs `read`, `write` and
+  the link answers `form_unavailable`. For an owner who signs in through an
+  identity provider the partner's [link rule](link-grace.md) says how long the
+  form outlasts a sign-in. Publishing needs `read`, `write` and
   `workflow_execute` at the root `/`.
 
 ## The link

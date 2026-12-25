@@ -121,7 +121,7 @@ sent once more on a fresh connection. A failure after a reply began is final.
 |---|---|
 | The server stops sending the `Class` | The next sign-in is refused (`radius_no_delegated_role`). The open session ends, because the account is rotated to a credential nobody holds. |
 | An operator revokes the account | Sign-in stays refused (`account_revoked`), even after the `Class` comes back. |
-| The person stops signing in | The account expires on its own. |
+| The person stops signing in | The account expires on its own. What they handed out ends with it, or some days later if the partner's [link rule](link-grace.md) says so. Revoke the account to end it at once. |
 
 ## Delegation bound
 

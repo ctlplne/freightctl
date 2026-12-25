@@ -36,6 +36,7 @@ template is the only removal, and it must be written down.
   ],
   "retention": {"minimum_seconds": 86400, "expire_after_seconds": 2592000, "expire_refused_after_seconds": 604800},
   "account_inactivity": {"inactive_days": 90},
+  "link_grace": {"grace_days": 7},
   "branding": {"display_name": "Acme Logistics", "accent": "#176249", "message": "Upload manifests here."}
 }
 ```
@@ -48,6 +49,7 @@ template is the only removal, and it must be written down.
 | `account_templates` | at most 100, by ID ([account templates](account-templates.md)); `"retired": true` with only the ID retires one; a retired template stays retired, so a new shape needs a new ID |
 | `retention` | the [retention policy](retention.md): minimum 0 to 10 years, expiry at least an hour and at least the minimum; optionally a shorter expiry for files that failed their check |
 | `account_inactivity` | the [unused-accounts rule](account-inactivity.md): `inactive_days` 7 to 3650, or `null` to keep the rule off; the field must be written out, so a file cannot turn the rule off by leaving it out |
+| `link_grace` | [how long links outlast their creator's sign-in](link-grace.md): `grace_days` 1 to 90, or `null` to keep the rule off; written out like `inactive_days` |
 | `branding` | name, accent (readable against white text) and message ([branding](branding.md)); the logo is set with `branding-set` and kept |
 | `workflows` | at most 50, each an existing workflow's `id` and the `definition` its newest version should hold ([workflows](workflows.md)), read as strictly as `workflow-draft` reads one; each named once |
 | `schedules` | at most 50, each an existing schedule's `id` and the `selection` its newest version should hold ([scheduled workflows](scheduled-workflows.md)), read as strictly as `workflow-schedule-draft` reads one; each named once |

@@ -878,7 +878,8 @@ func (s *Store) CloseForm(ctx context.Context, scope Scope, key, id string) (*Fo
 
 // FormScope resolves a form link to its owner's credential, so the
 // submitter's requests run under the owner's own current authority. A changed
-// owner credential or authority then fails authentication.
+// authority then fails authentication, and so does a changed credential that
+// the partner's link rule does not cover (link_grace.go).
 func (s *Store) FormScope(ctx context.Context, tenant, partner, id, secretDigest string) (Scope, error) {
 	if !ValidID(tenant) || !ValidID(partner) || !ValidID(id) || len(secretDigest) != 64 {
 		return Scope{}, ErrFormNotFound
@@ -891,7 +892,7 @@ func (s *Store) FormScope(ctx context.Context, tenant, partner, id, secretDigest
 		return Scope{}, err
 	}
 	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision FROM secure_forms WHERE form_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision)
+	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision,actor_id::text FROM secure_forms WHERE form_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision, &scope.Creator)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Scope{}, ErrFormNotFound
 	}

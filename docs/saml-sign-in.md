@@ -112,7 +112,9 @@ the entity ID, one HTTP-POST ACS, `AuthnRequestsSigned="false"` and
   (`saml_no_delegated_role`). That refusal also rotates the account to a
   credential nobody holds, so any open session ends at its next request.
 - **Re-added to the group.** The next sign-in restores the same account.
-- **Never signs in again.** The account expires on its own.
+- **Never signs in again.** The account expires on its own. What the person
+  handed out ends with it, or some days later if the partner's [link
+  rule](link-grace.md) says so. Revoke the account to end it at once.
 - **Revoked by an operator.** The account stays revoked, and sign-in returns
   `account_revoked`.
 

@@ -18,7 +18,10 @@ import (
 // pen. So the transaction signs the operator in as always, and then takes
 // the place of the file's owner. Everything that guards an owner's check
 // guards this one too, among them that the owner's account is alive and has
-// the same rights as when the file arrived. Every event carries operated_by.
+// the same rights as when the file arrived. An owner whose sign-in ran out is
+// alive as long as the partner's link rule says so (link_grace.go), because a
+// file sent through their form must not wait for them. Every event carries
+// operated_by.
 //
 // Only the held-check service opens such a transaction.
 
@@ -48,7 +51,7 @@ func (t *Transaction) actForOwner(ctx context.Context) error {
 	var root string
 	var revision int64
 	var expires *time.Time
-	err := t.Tx.QueryRow(ctx, `SELECT permissions,namespace_root,authority_revision,expires_at FROM credentials WHERE actor_id=$1 AND tenant_id=$2 AND partner_id=$3 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp()) AND freightctl_guest_live(tenant_id,partner_id,actor_id) AND freightctl_account_in_use(tenant_id,partner_id,actor_id)`, owner, t.Scope.Tenant, t.Scope.Partner).Scan(&permissions, &root, &revision, &expires)
+	err := t.Tx.QueryRow(ctx, `SELECT permissions,namespace_root,authority_revision,expires_at FROM credentials WHERE actor_id=$1 AND tenant_id=$2 AND partner_id=$3 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp() OR freightctl_links_until(tenant_id,partner_id,signed_in_at)>clock_timestamp()) AND freightctl_guest_live(tenant_id,partner_id,actor_id) AND freightctl_account_in_use(tenant_id,partner_id,actor_id)`, owner, t.Scope.Tenant, t.Scope.Partner).Scan(&permissions, &root, &revision, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrState // the check no longer has an owner who could answer for it
 	}
@@ -67,6 +70,7 @@ func (t *Transaction) actForOwner(ctx context.Context) error {
 	place := &pgx.Batch{}
 	place.Queue(`SELECT set_config('freightctl.actor_id',$1,true)`, owner)
 	place.Queue(groupsQuery, owner).QueryRow(t.memberOf)
+	place.Queue(byLinkRule)
 	return t.Tx.SendBatch(ctx, place).Close()
 }
 

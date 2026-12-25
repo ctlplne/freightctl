@@ -23,11 +23,10 @@ the account may do changes. Records fall into two groups:
   - exchange endpoints it receives through;
   - offers waiting for it.
 - **Records that borrow the exact credential** end whenever the credential is
-  replaced, renewal included, as they always have:
-  - browser sessions;
-  - share links and file packages;
-  - guest invitations;
-  - secure forms.
+  replaced, renewal included:
+  - browser sessions, always;
+  - share links, file packages, guest invitations and secure forms, unless
+    the partner's [link rule](link-grace.md) keeps them for some days.
 
 ## What each sign-in does
 
@@ -35,7 +34,7 @@ the account may do changes. Records fall into two groups:
 |---|---|---|---|
 | First sign-in | Creates a renewable account. | Starts at 1. | None yet. |
 | Same label, permissions and root as last time | **Renews**: a new credential, with an expiry of now plus the configured lifetime (at most a day ahead). | Stays. | Recorded as ended. |
-| The groups now give other permissions or another root | Updates the policy and rotates the credential. | Moves. | Ended. |
+| The groups now give other permissions or another root | Updates the policy, then renews the credential under it. | Moves. | Ended. |
 | No delegated group any more | Refuses the sign-in and rotates the account to a credential nobody holds. | Moves. | Ended. |
 | Back in the group later | Renews from the stamp the removal left. | Stays at that value, so records from before the removal stay ended. | Recorded as ended. |
 | An operator revokes the account | Refuses every later sign-in (`account_revoked`). | Moves. | Ended. |
@@ -81,19 +80,11 @@ The rules hold even for code that bypasses the application:
 - **One device at a time.** Each sign-in replaces the account's one credential.
   Signing in on a second device therefore ends the session on the first, as it
   always has.
-- **Links a person creates last only as long as their sign-in.** Share links,
-  packages, guest invitations and secure forms act as their creator's exact
-  credential each time they are used. So they stop at whichever comes first:
-  - the creator's next sign-in;
-  - the creator's account expiry, `account_lifetime_seconds` after their last
-    sign-in (15 minutes by default, at most a day).
-- **Guests depend on their inviter's account.** Guests a person invited can
-  sign in only while that person's account is unexpired, and again once the
-  person signs in.
-- **The link lifetime policy is not decided.** Letting links outlive their
-  creator's sign-in needs a policy: how long may a link keep working for
-  someone the identity provider has stopped vouching for? freightctl cannot
-  tell a person who left from one who has not signed in yet.
+- **Links and guests need a rule to outlast a sign-in.** Without one they
+  stop when their creator's sign-in runs out (`account_lifetime_seconds`, 15
+  minutes by default, at most a day), and most links also at the next
+  sign-in. An account manager can set [how many days they keep
+  working](link-grace.md).
 - **Agents.** See [agent sign-in](agent-token-exchange.md) for token exchange
   specifics. Each agent replica needs its own client, because each exchange
   replaces the previous credential.

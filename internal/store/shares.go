@@ -578,7 +578,9 @@ func (s *Store) RecallShare(ctx context.Context, scope Scope, key, id string) (*
 
 // ShareScope turns a presented link into the creator's scope: the share's
 // recorded credential digest and authority revision. Begin then proves that
-// credential is still current and unchanged, or the link does not work.
+// the creator still has that authority, and either still that credential or
+// signed in recently enough for the partner's link rule (link_grace.go), or
+// the link does not work.
 func (s *Store) ShareScope(ctx context.Context, tenant, partner, id, secretDigest string) (Scope, error) {
 	if !ValidID(tenant) || !ValidID(partner) || !ValidID(id) || len(secretDigest) != 64 {
 		return Scope{}, ErrShareNotFound
@@ -591,7 +593,7 @@ func (s *Store) ShareScope(ctx context.Context, tenant, partner, id, secretDiges
 		return Scope{}, err
 	}
 	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision FROM file_shares WHERE share_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision)
+	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision,actor_id::text FROM file_shares WHERE share_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision, &scope.Creator)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Scope{}, ErrShareNotFound
 	}

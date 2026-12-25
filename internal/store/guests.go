@@ -1000,8 +1000,9 @@ func (s *Store) GuestStatus(ctx context.Context, scope Scope, id string) (*Guest
 
 // GuestInvitationScope turns a presented invitation link into its inviter's
 // scope: the credential digest and authority revision recorded when it was
-// issued. Begin then proves that credential is still current and unchanged,
-// or the invitation does not work.
+// issued. Begin then proves that the inviter still has that authority, and
+// either still that credential or the cover of the partner's link rule
+// (link_grace.go), or the invitation does not work.
 func (s *Store) GuestInvitationScope(ctx context.Context, tenant, partner, id, secretDigest string) (Scope, error) {
 	if !ValidID(tenant) || !ValidID(partner) || !ValidID(id) || len(secretDigest) != 64 {
 		return Scope{}, ErrInvitationNotFound
@@ -1014,7 +1015,7 @@ func (s *Store) GuestInvitationScope(ctx context.Context, tenant, partner, id, s
 		return Scope{}, err
 	}
 	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision FROM guest_invitations WHERE invitation_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision)
+	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision,inviter_id::text FROM guest_invitations WHERE invitation_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision, &scope.Creator)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Scope{}, ErrInvitationNotFound
 	}

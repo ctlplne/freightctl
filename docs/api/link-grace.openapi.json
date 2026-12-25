@@ -1,0 +1,246 @@
+{
+  "components": {
+    "parameters": {
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "Named refusal. 400 invalid_link_grace (days outside 1 to 90, a missing field or a malformed body), 401 unauthorized, 403 permission_denied (only account managers change the rule), 409 revision_conflict (the rule changed meanwhile)."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "LinkGrace": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changed_event_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "grace_days": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grace_days",
+          "revision",
+          "changed_by",
+          "changed_event_id",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "LinkGraceCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer"
+          },
+          "grace_days": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "grace_days",
+          "expected_revision"
+        ],
+        "type": "object"
+      },
+      "LinkGraceResult": {
+        "additionalProperties": false,
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "rule": {
+            "additionalProperties": false,
+            "properties": {
+              "changed_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "changed_event_id": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "grace_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "observed_at": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "grace_days",
+              "revision",
+              "changed_by",
+              "changed_event_id",
+              "observed_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "rule",
+          "replayed"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Structural interface. Share links, packages, secure forms, guest invitations, guests and sign-up forms act with their creator's authority each time they are used. A person who signs in through an identity provider has a credential for minutes or hours only, so without a rule what they hand out stops with it. With grace_days (1 to 90) set by an account manager it works until so many days after their latest sign-in. The rule counts at once, also for what exists already, and never keeps the person themself signed in. It never outlasts what freightctl knows: a revoked account, a rotated credential, changed permissions or folder, or a sign-in refused because the person has no group any more ends everything at once. Accounts that do not sign in through a provider are not affected. A change names the revision it replaces (0 for a partner that never set one) and writes a LinkGraceChanged event; repeating the request that made the current revision is answered as a replay.",
+    "title": "freightctl link grace",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/link-grace": {
+      "get": {
+        "operationId": "getLinkGrace",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkGrace"
+                }
+              }
+            },
+            "description": "The rule (revision 0 and grace_days null if never set)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Any account of the partner: how long links outlast their creator's sign-in"
+      },
+      "put": {
+        "operationId": "setLinkGrace",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkGraceCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkGraceResult"
+                }
+              }
+            },
+            "description": "The saved rule, or the same answer again for a repeated request (replayed true)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Account manager: turn the rule on, change its days, or turn it off (grace_days null)"
+      }
+    }
+  }
+}

@@ -179,6 +179,15 @@ func (p *Provisioner) ProvisionUntil(ctx context.Context, subject, label string,
 		if err != nil {
 			return fail(err)
 		}
+		if updated.Account.Renewable {
+			// The update moved the authority. Renewing under it, and not
+			// rotating, records this as a sign-in, so that the partner's link
+			// rule covers what the person hands out from now on.
+			if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":renew", store.AccountCommand{Operation: "renew", ID: id, ExpectedRevision: updated.Account.Revision, CredentialHash: hash, Policy: policy}); err != nil {
+				return fail(err)
+			}
+			return credential, id, nil
+		}
 		if _, err = p.DB.ChangeAccount(ctx, p.Manager, key+":rotate", store.AccountCommand{Operation: "rotate", ID: id, ExpectedRevision: updated.Account.Revision, CredentialHash: hash, Renewable: true}); err != nil {
 			return fail(err)
 		}
@@ -188,10 +197,12 @@ func (p *Provisioner) ProvisionUntil(ctx context.Context, subject, label string,
 
 // Disable rotates an existing account to a credential nobody holds when the
 // person no longer has a delegated role: any open session ends at its next
-// request. Re-adding the group restores access at the next sign-in.
+// request, and so does everything they handed out, even if their credential
+// had run out and only the partner's link rule kept it alive. Re-adding the
+// group restores access at the next sign-in.
 func (p *Provisioner) Disable(ctx context.Context, subject, key string) {
 	account, err := p.DB.Account(ctx, p.Manager, p.AccountID(subject))
-	if err != nil || account.State != "active" {
+	if err != nil || (account.State != "active" && account.SignedInAt == nil) {
 		return
 	}
 	nobody, hash, err := secure.NewAccountCredential()

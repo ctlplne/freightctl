@@ -81,7 +81,7 @@ The request and response bodies are in [api/sign-in.openapi.json](api/sign-in.op
 |---|---|
 | The person is removed from the group | Their next sign-in is refused (`ldap_no_delegated_role`). Their open session ends, because the account is rotated to a credential nobody holds. |
 | An operator revokes the account | Sign-in stays refused (`account_revoked`), even after the person rejoins the group. |
-| The person stops signing in | The account expires on its own. |
+| The person stops signing in | The account expires on its own. What they handed out ends with it, or some days later if the partner's [link rule](link-grace.md) says so. Revoke the account to end it at once. |
 
 ## Delegation bound
 

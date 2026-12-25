@@ -68,6 +68,12 @@ func (a apiPartnerState) AccountInactivity(ctx context.Context) (*store.AccountI
 func (a apiPartnerState) SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error) {
 	return a.s.Service.DB.SetAccountInactivity(ctx, a.scope, c)
 }
+func (a apiPartnerState) LinkGrace(ctx context.Context) (*store.LinkGrace, error) {
+	return a.s.Service.DB.LinkGrace(ctx, a.scope)
+}
+func (a apiPartnerState) SetLinkGrace(ctx context.Context, c store.LinkGraceCommand) (*store.LinkGraceResult, error) {
+	return a.s.Service.DB.SetLinkGrace(ctx, a.scope, c)
+}
 func (a apiPartnerState) GroupInactivity(ctx context.Context, group string) (*store.AccountGroupInactivity, error) {
 	rule, _, err := a.s.Service.DB.AccountGroupInactivity(ctx, a.scope, group, 0)
 	return rule, err

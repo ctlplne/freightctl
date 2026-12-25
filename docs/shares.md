@@ -25,7 +25,9 @@ access changes, the transfer stops at its next 256 KiB read.
   file. The link records the creator's credential and authority revision. If
   that credential is rotated or revoked, or the account's policy changes, the
   link stops working (`share_unavailable`). A link never gives the recipient
-  more than the creator has at that moment.
+  more than the creator has at that moment. A creator who signs in through an
+  identity provider gets a new credential at each sign-in; the partner's
+  [link rule](link-grace.md) says how long their links outlast it.
 - **Limits:** expiry from 5 minutes to 30 days; 1 to 20 downloads; 200 open
   links per account; 5 wrong passcodes lock the link (a successful download
   resets the count, and so does a recall). The `file_name` the recipient saves as is a single name,

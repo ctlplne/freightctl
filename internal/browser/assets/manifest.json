@@ -67,7 +67,7 @@
     },
     {
       "path": "web/src/accounts.tsx",
-      "sha256": "e77db908222204d5f7e0ba291888a4a9da3047d9a918353d8c905a1fea4fdf19"
+      "sha256": "fff385cca880a21d70074244a3b941cb0b9d3e98e2819247be14857825fc6753"
     },
     {
       "path": "web/src/activity-report-types.ts",
@@ -350,6 +350,14 @@
       "sha256": "b035c57ce0ce4c80a698c1bd3044d8706cbf40a1a5b1a10b24c9975e455cc6e1"
     },
     {
+      "path": "web/src/link-grace-types.ts",
+      "sha256": "c38ff45017aceb23511b22a15e219220d4032be3d5069727c4af15801867421e"
+    },
+    {
+      "path": "web/src/link-grace.tsx",
+      "sha256": "8001b47c7a396a7f816c42c738c95708695ce78ec52d35656f3c784169a04294"
+    },
+    {
       "path": "web/src/mfa-types.ts",
       "sha256": "836d7f41034cf26aa2a64878090358114bc60d9ffe402670e3035775b44c8e81"
     },
@@ -479,11 +487,11 @@
     },
     {
       "path": "web/src/partner-config-types.ts",
-      "sha256": "140813e445cb071505bf45ad087f45d9bc3d56e1680644590f9e0495e2ea5300"
+      "sha256": "43928fe596a02f9151ecfb34335d9d899d31e4614be8d43344d6fb8d7870364a"
     },
     {
       "path": "web/src/partner-config.tsx",
-      "sha256": "969af031870170404196edcf9dbad45d63d9f11a8a9899c75d9f59d143693def"
+      "sha256": "d8362632992ff76834e6f18d89eaa9a9d91cde1358545ff8a285ba641eff6c7d"
     },
     {
       "path": "web/src/partner-storage-types.ts",
@@ -670,8 +678,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "8897deba8b5e70caf7446c1f429c34f7e93ff9c1685619f30f4e46add5994c01",
-      "size": 1480988
+      "sha256": "839dd184c167bb1fb49bdb45cc28479815666df51e94d75b310a641f987f109a",
+      "size": 1484752
     },
     {
       "name": "app.js.LEGAL.txt",

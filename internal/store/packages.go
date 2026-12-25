@@ -933,7 +933,7 @@ func (s *Store) PackageScope(ctx context.Context, tenant, partner, id, secretDig
 		return Scope{}, err
 	}
 	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision FROM file_packages WHERE package_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision)
+	err = tx.QueryRow(ctx, `SELECT credential_hash,authority_revision,actor_id::text FROM file_packages WHERE package_id=$1 AND secret_hash=$2`, id, secretDigest).Scan(&scope.TokenHash, &scope.AuthorityRevision, &scope.Creator)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Scope{}, ErrPackageNotFound
 	}

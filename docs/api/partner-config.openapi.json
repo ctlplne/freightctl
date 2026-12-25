@@ -231,6 +231,24 @@
               "array"
             ]
           },
+          "link_grace": {
+            "additionalProperties": false,
+            "properties": {
+              "grace_days": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "grace_days"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
           "retention": {
             "additionalProperties": false,
             "properties": {

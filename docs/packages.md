@@ -27,7 +27,8 @@ recall. It adds the approval step and a list of up to 32 files.
 - **The sender's authority:** the sender needs `read` and `deliver` and must
   be able to read every file now. As with share links, rotating or revoking
   the sender's credential, or changing its authority, closes the package
-  (`share_unavailable`).
+  (`share_unavailable`). The [link rule](link-grace.md) counts for packages
+  too.
 - **The approver's authority:** the approver must be a different account with
   `read`, `inspect` and `workflow_approve` at the partner root, and must be
   able to read every file. The package records the approver's authority

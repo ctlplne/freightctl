@@ -22,6 +22,7 @@ type fake struct {
 	groups    map[string]*store.AccountGroup
 	retention *store.RetentionPolicy
 	rule      store.AccountInactivity
+	links     store.LinkGrace
 	// groupRules are the groups' own unused-accounts rules.
 	groupRules map[string]store.AccountGroupInactivity
 	branding   *store.Branding
@@ -152,6 +153,19 @@ func (f *fake) SetAccountInactivity(_ context.Context, c store.AccountInactivity
 	f.rule = store.AccountInactivity{InactiveDays: c.InactiveDays, Revision: f.rule.Revision + 1}
 	r := f.rule
 	return &store.AccountInactivityResult{Rule: r}, nil
+}
+func (f *fake) LinkGrace(context.Context) (*store.LinkGrace, error) {
+	r := f.links
+	return &r, nil
+}
+func (f *fake) SetLinkGrace(_ context.Context, c store.LinkGraceCommand) (*store.LinkGraceResult, error) {
+	f.calls = append(f.calls, "link_grace")
+	if c.ExpectedRevision != f.links.Revision {
+		return nil, store.ErrRevision
+	}
+	f.links = store.LinkGrace{GraceDays: c.GraceDays, Revision: f.links.Revision + 1}
+	r := f.links
+	return &store.LinkGraceResult{Rule: r}, nil
 }
 func (f *fake) GroupInactivity(_ context.Context, group string) (*store.AccountGroupInactivity, error) {
 	g, ok := f.groups[group]
@@ -430,6 +444,44 @@ func TestGroupsArePlannedBeforeTheFoldersThatNameThem(t *testing.T) {
 	}
 	if _, err = Decode([]byte(`{"schema":"freightctl-partner-config/v1","account_groups":[{"id":"` + g + `","label":"F","members":["nobody"]}]}`)); !errors.Is(err, ErrConfig) {
 		t.Fatal("a member that is not an id", err)
+	}
+}
+
+// The link rule must name grace_days, is bounded like the API, and is planned
+// and applied against the revision it was found at.
+func TestLinkRuleIsPlannedAndAppliedLikeAnyOtherSetting(t *testing.T) {
+	ctx := context.Background()
+	head := `{"schema":"` + Schema + `","link_grace":`
+	for _, bad := range []string{`{}`, `{"grace_days":0}`, `{"grace_days":91}`, `{"grace_days":"7"}`, `{"grace_days":7,"extra":1}`, `{"days":7}`} {
+		if _, err := Decode([]byte(head + bad + `}`)); err == nil {
+			t.Fatal("decoded", bad)
+		}
+	}
+	f := newFake()
+	step := func(days, action string, revision int64) {
+		t.Helper()
+		c, err := Decode([]byte(head + `{"grace_days":` + days + `}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := MakePlan(ctx, f, c)
+		if err != nil || len(plan.Changes) != 1 || plan.Changes[0].Resource != "link_grace" || plan.Changes[0].Action != action || plan.Changes[0].ExpectedRevision != revision {
+			t.Fatal(days, plan, err)
+		}
+		if action == "unchanged" {
+			return
+		}
+		if report, err := Apply(ctx, f, f, c, plan.PlanSHA256); err != nil || report.Outcomes[0].Revision != revision+1 {
+			t.Fatal(days, report, err)
+		}
+	}
+	step("null", "unchanged", 0)
+	step("7", "create", 0)
+	step("7", "unchanged", 1)
+	step("30", "update", 1)
+	step("null", "update", 2)
+	if f.links.GraceDays != nil || f.links.Revision != 3 {
+		t.Fatal(f.links)
 	}
 }
 

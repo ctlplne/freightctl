@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1090](docs/qualification/evidence/F1090-link-grace.json) lets account
+managers set how many days after somebody's sign-in through an identity
+provider their share links, packages, forms, invitations and guests keep
+working ([links that outlast a sign-in](docs/link-grace.md)). Until now they
+stopped with the sign-in, by default after 15 minutes.
+
 [F1089](docs/qualification/evidence/F1089-edge-folder-mode.json) keeps the
 gateway edge's folder private (0700) whichever Docker version built the image
 (D248). GitHub confirms the fixes D243, D244 and D245.

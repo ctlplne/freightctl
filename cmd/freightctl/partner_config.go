@@ -47,6 +47,12 @@ func (s partnerState) AccountInactivity(ctx context.Context) (*store.AccountInac
 func (s partnerState) SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error) {
 	return s.db.SetAccountInactivity(ctx, s.scope, c)
 }
+func (s partnerState) LinkGrace(ctx context.Context) (*store.LinkGrace, error) {
+	return s.db.LinkGrace(ctx, s.scope)
+}
+func (s partnerState) SetLinkGrace(ctx context.Context, c store.LinkGraceCommand) (*store.LinkGraceResult, error) {
+	return s.db.SetLinkGrace(ctx, s.scope, c)
+}
 func (s partnerState) GroupInactivity(ctx context.Context, group string) (*store.AccountGroupInactivity, error) {
 	rule, _, err := s.db.AccountGroupInactivity(ctx, s.scope, group, 0)
 	return rule, err

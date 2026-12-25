@@ -326,6 +326,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, pattern := range accountInactivityRoutes {
 		m.HandleFunc(pattern, s.accountInactivity)
 	}
+	for _, pattern := range linkGraceRoutes {
+		m.HandleFunc(pattern, s.linkGrace)
+	}
 	for _, pattern := range attentionDigestRoutes {
 		m.HandleFunc(pattern, s.attentionDigests)
 	}
@@ -677,6 +680,9 @@ func errorStatus(err error) (int, string) {
 		return code, message
 	}
 	if code, message, ok := inactivityStatus(err); ok {
+		return code, message
+	}
+	if code, message, ok := linkGraceStatus(err); ok {
 		return code, message
 	}
 	if code, message, ok := digestStatus(err); ok {

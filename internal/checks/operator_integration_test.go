@@ -358,3 +358,57 @@ func TestAnOperatorsReleaseStartsTheFormsRun(t *testing.T) {
 		t.Fatal("the form's run did not start", started, h.runs(sub.FileID))
 	}
 }
+
+// TestAHeldSubmissionIsCheckedWhileItsOwnerIsAway: the form's owner signs in
+// through an identity provider and that sign-in has run out. Under the
+// partner's link rule the form takes the file, an operator's worker checks
+// and releases it, and the run starts; after the rule's days it waits.
+func TestAHeldSubmissionIsCheckedWhileItsOwnerIsAway(t *testing.T) {
+	h := heldForms(t)
+	runner := colleague(t, h.fixture, "/", "read", "write", "intake_manage", "check_run", "check_release")
+	days := 2
+	if _, err := h.wf.Custody.DB.SetLinkGrace(h.ctx, h.scope, store.LinkGraceCommand{GraceDays: &days}); err != nil {
+		t.Fatal(err)
+	}
+	// By the database's superuser and without triggers: the clock itself
+	// cannot be moved.
+	signedIn := func(ago string) {
+		t.Helper()
+		tx, err := h.admin.Begin(h.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(h.ctx)
+		if _, err = tx.Exec(h.ctx, `SET LOCAL session_replication_role=replica`); err != nil {
+			t.Fatal(err)
+		}
+		h.scope.TokenHash = secure.Digest([]byte(secure.NewID()))
+		tag, err := tx.Exec(h.ctx, `UPDATE credentials SET renewable=true,token_hash=$2,signed_in_at=clock_timestamp()-$3::interval,expires_at=clock_timestamp()-$3::interval+interval '15 minutes'
+			WHERE actor_id=(SELECT actor_id FROM secure_forms WHERE form_id=$1)`, h.form.Form.ID, h.scope.TokenHash, ago)
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatal(tag, err)
+		}
+		if err = tx.Commit(h.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signedIn("47 hours")
+	receipt := h.receive(h.form, goodCSV)
+	h.send(h.form, receipt.ID, goodCSV)
+	// A worker lets a refused file rest for a while, so each look is a new one.
+	once := func() (*WorkResult, error) {
+		return (&Worker{Checks: h.checks, Scope: runner, Release: true}).Once(h.ctx)
+	}
+	signedIn("49 hours")
+	if done, err := once(); err != nil || done.Released != 0 {
+		t.Fatal("a file was released after the rule's days", done, err)
+	}
+	signedIn("47 hours")
+	if done, err := once(); err != nil || done.Released != 1 {
+		t.Fatal("a file under the rule", done, err)
+	}
+	signedIn("0 hours")
+	if started := h.seen(h.form, receipt.ID); started.State != "started" || h.runs(started.FileID) != 1 {
+		t.Fatal("the form's run did not start", started)
+	}
+}

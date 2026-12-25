@@ -62,6 +62,10 @@ type Account struct {
 	// Absent while no rule is on, for account managers, and in command
 	// results.
 	StopsAt *time.Time `json:"stops_at,omitempty"`
+	// SignedInAt is when the account last signed in through its identity
+	// provider under its present authority. Absent for other accounts, after
+	// a change of authority until the next sign-in, and in command results.
+	SignedInAt *time.Time `json:"signed_in_at,omitempty"`
 	// inactive says an inactivity rule stops the account (state "inactive"
 	// unless it is also revoked or expired).
 	inactive bool
@@ -149,13 +153,13 @@ func (t *Transaction) account(ctx context.Context, id string, now time.Time) (Ac
 	a := Account{ObservedAt: now}
 	d := accountDefinition{}
 	err := t.Tx.QueryRow(ctx, `SELECT actor_id::text,account_label,permissions,namespace_root,expires_at,account_revision,authority_revision,revoked_at IS NOT NULL,token_hash,account_event_id::text,renewable,
-		(SELECT y.last_used_at FROM account_activity y WHERE y.actor_id=credentials.actor_id),NOT freightctl_account_in_use(tenant_id,partner_id,actor_id),`+stopsAtColumn+` FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID, &a.Renewable, &a.LastUsedAt, &a.inactive, &a.StopsAt)
+		(SELECT y.last_used_at FROM account_activity y WHERE y.actor_id=credentials.actor_id),NOT freightctl_account_in_use(tenant_id,partner_id,actor_id),`+stopsAtColumn+`,signed_in_at FROM credentials WHERE actor_id=$1`, id).Scan(&a.ID, &a.Label, &a.Permissions, &a.Root, &a.ExpiresAt, &a.Revision, &a.AuthorityRevision, &d.Revoked, &d.CredentialHash, &a.EventID, &a.Renewable, &a.LastUsedAt, &a.inactive, &a.StopsAt, &a.SignedInAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, d, ErrNotFound
 	}
 	// Answers give instants in UTC, whatever zone the server runs in.
 	a.ObservedAt = a.ObservedAt.UTC()
-	for _, at := range []**time.Time{&a.ExpiresAt, &a.LastUsedAt, &a.StopsAt} {
+	for _, at := range []**time.Time{&a.ExpiresAt, &a.LastUsedAt, &a.StopsAt, &a.SignedInAt} {
 		if *at != nil {
 			utc := (*at).UTC()
 			*at = &utc
@@ -425,7 +429,7 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 	// A command's event and result report the account's definition: its use
 	// stamp and whether the inactivity rule stops it are not part of it
 	// (migration 155), and the account projection checks the exact shape.
-	a.LastUsedAt, a.StopsAt, a.inactive = nil, nil, false
+	a.LastUsedAt, a.StopsAt, a.SignedInAt, a.inactive = nil, nil, nil, false
 	if a.State == "inactive" {
 		a.State = "active"
 	}

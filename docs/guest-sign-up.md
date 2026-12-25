@@ -36,7 +36,8 @@ Reaching them where they said they are is the identity check.
   the inviter's current credential, which must still carry that revision,
   and the delegation must still cover the folder and permissions. People
   whose provider sign-in [renews](sign-in-renewal.md) their credential keep
-  their forms. A change to what the inviter may do, a withdrawn or narrowed
+  their forms, and the partner's [link rule](link-grace.md) keeps the forms
+  open for some days after each sign-in. A change to what the inviter may do, a withdrawn or narrowed
   delegation, or a revoked inviter stops the form (`registration_form_unavailable`).
   It resumes if the same authority and delegation come back.
 
@@ -142,8 +143,9 @@ carries a passcode, because it never carries a link.
 - **The inviter still sees the passcode once.** A replay emails nothing.
 
 As with any [guest invitation](guests.md), the passcode works only while the
-inviter's credential is unchanged. If it is replaced first (for people who
-sign in through a provider, at their next sign-in), the person sees that the
+inviter's credential is unchanged or the partner's [link
+rule](link-grace.md) covers it. If it is replaced first (without that rule,
+for people who sign in through a provider, at their next sign-in), the person sees that the
 approval's passcode no longer works, and the inviter uses **Recover** on the
 guest row to send an ordinary invitation.
 

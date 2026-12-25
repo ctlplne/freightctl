@@ -3,6 +3,7 @@ import { Api } from "./api";
 import { newAccountCredential, operationKey } from "./crypto";
 import { BulkRevoke } from "./account-bulk";
 import { InactivityRulePanel } from "./account-inactivity";
+import { LinkGracePanel } from "./link-grace";
 import { NoticeAddressEditor } from "./account-notices";
 import { asReactivation, lastUsedWords, stopWords } from "./account-inactivity-types";
 import {
@@ -230,6 +231,7 @@ export function Accounts({
         </button>
       </div>
       <InactivityRulePanel api={api} refresh={reload} onChanged={() => setReload((v) => v + 1)} onNotice={setNotice} />
+      <LinkGracePanel api={api} refresh={reload} onNotice={setNotice} />
       <form
         role="search"
         aria-label="Find accounts"

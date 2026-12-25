@@ -168,6 +168,31 @@ try {
   await panel.getByRole("button", { name: "Turn on" }).waitFor();
   summary.turned_off = true;
 
+  // How long links outlast their creator's sign-in: on for a week, longer,
+  // and off again.
+  summary.phase = "links";
+  const links = page.getByRole("region", { name: "Links after sign-in" });
+  await links.getByText("Off: what somebody hands out", { exact: false }).waitFor();
+  const grace = links.getByLabel("Keep them working after a sign-in for (days)");
+  await grace.fill("91");
+  await links.getByText("Enter a number of days from 1 to 90.").waitFor();
+  assert.equal(await links.getByRole("button", { name: "Turn on" }).isDisabled(), true);
+  await grace.fill("7");
+  await links.getByRole("button", { name: "Turn on" }).click();
+  await notice("Link rule saved: 7 days.").waitFor();
+  await links.getByText("On: it keeps working until 7 days after their latest sign-in.", { exact: false }).waitFor();
+  await page.evaluate(axe.source);
+  const l = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => v.id));
+  assert.deepEqual(l, [], "link rule accessibility");
+  summary.accessibility++;
+  await grace.fill("1");
+  await links.getByRole("button", { name: "Save days" }).click();
+  await links.getByText("On: it keeps working until 1 day after their latest sign-in.", { exact: false }).waitFor();
+  await links.getByRole("button", { name: "Turn off" }).click();
+  await notice("Link rule turned off.").waitFor();
+  await links.getByText("Off: what somebody hands out", { exact: false }).waitFor();
+  summary.links_ruled = true;
+
   // A stricter rule for one group: the Contractors group gets 14 days.
   summary.phase = "group";
   await page.getByRole("button", { name: "Edit Contractors", exact: true }).click();

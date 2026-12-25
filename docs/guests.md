@@ -81,7 +81,10 @@ The invitation is also bound to the inviter's credential and authority at
 the moment it was issued. If the inviter's credential is rotated or their
 authority changes, unused invitations stop working (`invitation_unavailable`),
 but guests who already signed up keep working while the delegation still
-covers them.
+covers them. An inviter who signs in through an identity provider is
+unexpired for minutes at a time only. The partner's [link
+rule](link-grace.md) keeps their invitations and guests working for some days
+after each sign-in.
 
 ## freightctl emails the invitation
 

@@ -104,6 +104,12 @@
           "revision": {
             "type": "integer"
           },
+          "signed_in_at": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "state": {
             "type": "string"
           },
@@ -245,6 +251,12 @@
                 "revision": {
                   "type": "integer"
                 },
+                "signed_in_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
                 "state": {
                   "type": "string"
                 },
@@ -336,6 +348,12 @@
               },
               "revision": {
                 "type": "integer"
+              },
+              "signed_in_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
               },
               "state": {
                 "type": "string"

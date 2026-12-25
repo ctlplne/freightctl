@@ -54,7 +54,10 @@ type Config struct {
 	// AccountInactivity is the partner's unused-account rule
 	// (docs/account-inactivity.md).
 	AccountInactivity *AccountInactivity `json:"account_inactivity,omitempty"`
-	Branding          *Branding          `json:"branding,omitempty"`
+	// LinkGrace is how long links outlast their creator's sign-in
+	// (docs/link-grace.md).
+	LinkGrace *LinkGrace `json:"link_grace,omitempty"`
+	Branding  *Branding  `json:"branding,omitempty"`
 	// Workflows are existing workflows by ID with the definition their
 	// newest version should hold, so workflow definitions can live in Git
 	// beside the rest of the floor plan.
@@ -100,6 +103,24 @@ func (a *AccountInactivity) UnmarshalJSON(b []byte) error {
 		return errors.New("account_inactivity names exactly inactive_days (null keeps the rule off)")
 	}
 	return json.Unmarshal(raw["inactive_days"], &a.InactiveDays)
+}
+
+// LinkGrace keeps links working GraceDays (1 to 90) after their creator's
+// latest sign-in; null keeps the rule off. Like inactive_days it must be
+// written out.
+type LinkGrace struct {
+	GraceDays *int `json:"grace_days"`
+}
+
+func (l *LinkGrace) UnmarshalJSON(b []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if len(raw) != 1 || raw["grace_days"] == nil {
+		return errors.New("link_grace names exactly grace_days (null keeps the rule off)")
+	}
+	return json.Unmarshal(raw["grace_days"], &l.GraceDays)
 }
 
 // Folder is a folder that must exist with this mode (octal, such as
@@ -198,6 +219,7 @@ type State interface {
 	Retention(ctx context.Context) (*store.RetentionPolicy, error)
 	AccountInactivity(ctx context.Context) (*store.AccountInactivity, error)
 	GroupInactivity(ctx context.Context, group string) (*store.AccountGroupInactivity, error)
+	LinkGrace(ctx context.Context) (*store.LinkGrace, error)
 	Branding(ctx context.Context) (*store.Branding, error)
 	// Workflow is the workflow's newest version, whatever its state.
 	Workflow(ctx context.Context, id string) (*store.Configuration, error)
@@ -216,6 +238,7 @@ type Effects interface {
 	SetRetention(ctx context.Context, key string, c store.RetentionPolicyCommand) (*store.RetentionResult, error)
 	SetAccountInactivity(ctx context.Context, c store.AccountInactivityCommand) (*store.AccountInactivityResult, error)
 	SetGroupInactivity(ctx context.Context, group string, c store.AccountInactivityCommand) (*store.AccountGroupInactivityResult, error)
+	SetLinkGrace(ctx context.Context, c store.LinkGraceCommand) (*store.LinkGraceResult, error)
 	SetBranding(ctx context.Context, in store.BrandingInput) (*store.Branding, error)
 	DraftWorkflow(ctx context.Context, key string, r workflow.DraftRequest) (*workflow.Result, error)
 	DraftSchedule(ctx context.Context, key string, r workflow.ScheduleDraftRequest) (*workflow.Result, error)
@@ -366,6 +389,9 @@ func Decode(raw []byte) (*Config, error) {
 	}
 	if a := c.AccountInactivity; a != nil && a.InactiveDays != nil && (*a.InactiveDays < store.MinInactiveDays || *a.InactiveDays > store.MaxInactiveDays) {
 		return nil, problem("account_inactivity: inactive_days %d to %d, or null to keep the rule off", store.MinInactiveDays, store.MaxInactiveDays)
+	}
+	if l := c.LinkGrace; l != nil && l.GraceDays != nil && (*l.GraceDays < store.MinLinkGraceDays || *l.GraceDays > store.MaxLinkGraceDays) {
+		return nil, problem("link_grace: grace_days %d to %d, or null to keep the rule off", store.MinLinkGraceDays, store.MaxLinkGraceDays)
 	}
 	if b := c.Branding; b != nil {
 		if err := store.ValidBrandingInput(store.BrandingInput{DisplayName: b.DisplayName, Accent: b.Accent, Message: b.Message, KeepLogo: true}); err != nil {
@@ -541,6 +567,20 @@ func MakePlan(ctx context.Context, s State, c *Config) (*Plan, error) {
 			add(Change{Resource: "account_inactivity", Key: "partner", Action: "create", To: a})
 		default:
 			add(Change{Resource: "account_inactivity", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: AccountInactivity{cur.InactiveDays}, To: a})
+		}
+	}
+	if l := c.LinkGrace; l != nil {
+		cur, err := s.LinkGrace(ctx)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case (cur.GraceDays == nil) == (l.GraceDays == nil) && (l.GraceDays == nil || *cur.GraceDays == *l.GraceDays):
+			add(Change{Resource: "link_grace", Key: "partner", Action: "unchanged", ExpectedRevision: cur.Revision})
+		case cur.Revision == 0:
+			add(Change{Resource: "link_grace", Key: "partner", Action: "create", To: l})
+		default:
+			add(Change{Resource: "link_grace", Key: "partner", Action: "update", ExpectedRevision: cur.Revision, From: LinkGrace{cur.GraceDays}, To: l})
 		}
 	}
 	// Each group's own rule comes after the groups, so a group the file
@@ -754,6 +794,14 @@ func Apply(ctx context.Context, s State, e Effects, c *Config, reviewed string) 
 		case "account_inactivity":
 			var res *store.AccountInactivityResult
 			if res, err = e.SetAccountInactivity(ctx, store.AccountInactivityCommand{InactiveDays: c.AccountInactivity.InactiveDays, ExpectedRevision: ch.ExpectedRevision}); err == nil {
+				o.Revision = res.Rule.Revision
+				if res.Replayed {
+					o.Result = "replayed"
+				}
+			}
+		case "link_grace":
+			var res *store.LinkGraceResult
+			if res, err = e.SetLinkGrace(ctx, store.LinkGraceCommand{GraceDays: c.LinkGrace.GraceDays, ExpectedRevision: ch.ExpectedRevision}); err == nil {
 				o.Revision = res.Rule.Revision
 				if res.Replayed {
 					o.Result = "replayed"

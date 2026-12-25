@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1090",
+  "observed_at": "2026-12-25",
+  "base_candidate": "0be3b02c",
+  "qualification_claim": false,
+  "scope": "What a person hands out who signs in through an identity provider can outlast their sign-in by a number of days that the partner's account managers set (docs/link-grace.md).",
+  "contract": [
+    "Off unless set; without it nothing changes. 1 to 90 days, counted from the person's latest sign-in, at once and also for links that exist already.",
+    "It covers share links, packages, secure forms with their checks and workflow start, guest invitations, guests and sign-up forms. It never keeps the person signed in and gives schedules nothing.",
+    "A revocation, a rotation, changed permissions or folder, and a sign-in refused for want of a group end everything at once, the last also when the sign-in had run out before.",
+    "Migration 206: credentials.signed_in_at, set by a trigger only when a renewable account is made or renewed and cleared when its authority moves; link_grace_policies with forced row security, manager-only writes and an exact LinkGraceChanged event for each revision.",
+    "A provider sign-in that finds other groups now updates and renews a renewable account instead of updating and rotating it. Its authority revision moves by one instead of two.",
+    "GET and PUT /link-grace, link-grace and link-grace-set, Links after sign-in on the Accounts page, link_grace in the partner configuration file, signed_in_at in account reads."
+  ],
+  "first_failures": [
+    "Before the rule a link of a person who signs in through a provider stopped at their next sign-in or after 15 minutes (recorded after F782 as needing a policy). The journey with stock Dex still shows it: share_unavailable after the next sign-in while no rule is set.",
+    "A form under the rule took the file and did not start its workflow, because freightctl_schedule_owner asks for an unexpired owner. It accepts the rule now in transactions opened by a link or by an intake operator only.",
+    "Disable skipped accounts whose credential had run out, so a refused sign-in would have left their links standing under the rule. Found by reading, held by TestEverySignInIsRecordedAndARefusedOneClearsIt."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16, databases at schema 206; Docker 29.10.2 for stock Dex 2 with OpenLDAP and stock Keycloak; Brave. No inference.",
+    "tests": "The suites of store, delegation, checks, api, partnerconfig, custody, webdav, sftpd, ftpsd, workflow and the command line pass with the race detector, except: eleven signature tests whose one-hour GnuPG test keys had expired (they pass with fresh ones), two lftp tests and three others that need GitHub's Linux or the stopped Docker database, as before, and two tests in which the detector found a race in the test's own cleanup (F1091 fixes that; they pass). Sign-in through stock Dex, OpenLDAP and Keycloak SAML passes.",
+    "breaks": "Eighteen parts of the change put back or removed one at a time: a test notices each. Four were missed at first; two of those are held twice (by Go and by the database), and the tests now ask the database by itself.",
+    "logs": {
+      "suites": {
+        "sha256": "6f39750995f6eae6cd4aa27e0d9e875712c41df592bb6b0ebc9c712b46c2c2b8",
+        "bytes": 16360
+      },
+      "workflow": {
+        "sha256": "f4a0da9769ed0cbadb0e6e60809335d48183440c474680b21cd5867164b992c1",
+        "bytes": 382
+      },
+      "signatures": {
+        "sha256": "ead923cdecfec69bd6e861e661490adf9fadf8d6de7db039c755412238b9925a",
+        "bytes": 59
+      },
+      "sign_ins": {
+        "sha256": "5f9865a132591f54361842e2856dd5e58b868414779f6a9e50dcf00adbac3081",
+        "bytes": 391
+      },
+      "breaks": {
+        "sha256": "a93ba44662b68e052b5695faf27026910927d8fdf91315c33c18ff42c0c3748f",
+        "bytes": 2940
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "freightctl still has no signal when somebody leaves: until their next sign-in attempt, a revocation or the end of the days, their links work. RADIUS sign-in uses the same provisioning and was not run here (its FreeRADIUS image is not on this Mac). A run started by a form waits for a worker with its owner's credential, as before. Time was moved by the database's superuser in the tests that need days; the 20-second sign-in of the Dex journey ran out by itself."
+}
