@@ -23,7 +23,7 @@ import (
 // reports it.
 //
 // The receiver here accepts the TCP connection and then never says a word,
-// so the attempt waits in the SSH greeting, where only its own fifteen-second
+// so the attempt waits in the SSH greeting, where only its own one-minute
 // idle bound or a cancellation can end it. The connection is revoked while
 // it waits: the attempt must end within that bound (so the refused renewal
 // ended it), and with the revocation's refusal (operation state conflict:
@@ -93,7 +93,7 @@ func TestARefusedLeaseRenewalIsWhatTheStoppedAttemptReports(t *testing.T) {
 		if !errors.Is(o.err, store.ErrState) || errors.Is(o.err, context.Canceled) {
 			t.Fatalf("the attempt whose renewal was refused reported %v", o.err)
 		}
-		if o.took >= 15*time.Second {
+		if o.took >= time.Minute {
 			t.Fatalf("the attempt ran %s: the receiver's idle bound ended it, not the refused renewal", o.took)
 		}
 		t.Logf("the refused renewal stopped the attempt after %s and the attempt reported %q", o.took.Round(time.Millisecond), o.err)

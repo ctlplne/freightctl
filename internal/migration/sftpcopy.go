@@ -2,7 +2,6 @@ package migration
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -14,10 +13,10 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
-	"github.com/pkg/sftp"
 )
 
 // An estate copy moves one source account's files, read-only, into
@@ -89,56 +88,9 @@ func validRoot(root string) bool {
 	return strings.HasPrefix(root, "/") && path.Clean(root) == root && len(root) <= 1024 && !strings.ContainsAny(root, "\x00\r\n")
 }
 
-type sftpPackets struct {
-	io.ReadWriteCloser
-	header    [4]byte
-	pending   []byte
-	remaining uint32
-}
-
-func (s *sftpPackets) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if len(s.pending) > 0 {
-		n := copy(p, s.pending)
-		s.pending = s.pending[n:]
-		return n, nil
-	}
-	if s.remaining == 0 {
-		if _, err := io.ReadFull(s.ReadWriteCloser, s.header[:]); err != nil {
-			return 0, err
-		}
-		size := binary.BigEndian.Uint32(s.header[:])
-		if size < 1 || size > 256<<10 {
-			return 0, errors.New("source packet exceeds budget")
-		}
-		s.remaining = size
-		s.pending = s.header[:]
-		return s.Read(p)
-	}
-	if uint32(len(p)) > s.remaining {
-		p = p[:s.remaining]
-	}
-	n, err := s.ReadWriteCloser.Read(p)
-	s.remaining -= uint32(n)
-	return n, err
-}
-
-// open starts one read-only SFTP session. Sessions are short (the pinned
-// transport bounds each connection), so the copy opens one per file.
-func (src SFTPSource) open(ctx context.Context) (*sftp.Client, io.Closer, error) {
-	stream, err := secure.DialSFTP(egress.Configured(ctx), src.Destination)
-	if err != nil {
-		return nil, nil, err
-	}
-	client, err := sftp.NewClientPipe(&sftpPackets{ReadWriteCloser: stream}, stream, sftp.MaxPacket(32<<10), sftp.UseConcurrentReads(false), sftp.UseConcurrentWrites(false))
-	if err != nil {
-		stream.Close()
-		return nil, nil, err
-	}
-	return client, stream, nil
-}
+// treeTime bounds one walk through the source: a large tree on a far line has
+// many folders, and each costs a few questions.
+const treeTime = time.Hour
 
 type entry struct {
 	rel      string
@@ -149,7 +101,9 @@ type entry struct {
 
 // walk lists the source tree without following links, sorted by path.
 func (src SFTPSource) walk(ctx context.Context, limit int) ([]entry, error) {
-	client, stream, err := src.open(ctx)
+	ctx, cancel := context.WithTimeout(ctx, treeTime)
+	defer cancel()
+	client, stream, err := delivery.OpenSFTP(egress.Configured(ctx), src.Destination)
 	if err != nil {
 		return nil, err
 	}
@@ -191,9 +145,12 @@ func (src SFTPSource) walk(ctx context.Context, limit int) ([]entry, error) {
 }
 
 // fetch reads one source file into a private temporary file while hashing
-// it, and checks it did not change size while being read.
+// it, and checks it did not change size while being read. Each file has a
+// session of its own, and the time that its size needs on a slow line.
 func (src SFTPSource) fetch(ctx context.Context, e entry) (*os.File, string, error) {
-	client, stream, err := src.open(ctx)
+	ctx, cancel := context.WithTimeout(ctx, delivery.AttemptLimit(e.size))
+	defer cancel()
+	client, stream, err := delivery.OpenSFTP(egress.Configured(ctx), src.Destination)
 	if err != nil {
 		return nil, "", err
 	}
@@ -210,9 +167,8 @@ func (src SFTPSource) fetch(ctx context.Context, e entry) (*os.File, string, err
 		return nil, "", err
 	}
 	os.Remove(tmp.Name())
-	h := secure.NewDigest()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(f, e.size+1))
-	if err == nil && n != e.size {
+	digest, err := delivery.ReadExactly(stream, f, e.size, tmp, ctx.Err)
+	if sizeDiffers(err) {
 		err = fmt.Errorf("%s changed size while it was read", e.rel)
 	}
 	if err == nil {
@@ -228,7 +184,7 @@ func (src SFTPSource) fetch(ctx context.Context, e entry) (*os.File, string, err
 		tmp.Close()
 		return nil, "", err
 	}
-	return tmp, fmt.Sprintf("%x", h.Sum(nil)), nil
+	return tmp, digest, nil
 }
 
 func acceptKey(wave, rel string, size int64, modified time.Time) string {

@@ -131,6 +131,22 @@ func scanHostKey(ctx context.Context, address string, deadline time.Time) string
 	}
 }
 
+// peerSilence is how long a partner's server may say nothing before a
+// connection is given up, whatever the protocol. It may be bringing a large
+// file safely onto a slow disk, or opening a large message before it signs the
+// receipt.
+const peerSilence = time.Minute
+
+// peerDeadline is when a connection to a partner ends in any case: when the
+// caller's time is up, which depends on the size of the file, or after 90
+// seconds if the caller set no time.
+func peerDeadline(ctx context.Context) time.Time {
+	if deadline, ok := ctx.Deadline(); ok {
+		return deadline
+	}
+	return time.Now().Add(90 * time.Second)
+}
+
 // DialSFTP uses only the explicit key and pinned host wire. No SSH config, agent,
 // password, command execution or forwarding is consulted. A DNS name says only
 // where to knock; who opens is decided by the pinned host key.
@@ -152,11 +168,8 @@ func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error)
 			raw.Close()
 		}
 	}()
-	deadline := time.Now().Add(90 * time.Second)
-	if v, ok := ctx.Deadline(); ok && v.Before(deadline) {
-		deadline = v
-	}
-	wrapped := &idleConn{Conn: raw, deadline: deadline, idle: 15 * time.Second}
+	deadline := peerDeadline(ctx)
+	wrapped := &idleConn{Conn: raw, deadline: deadline, idle: peerSilence}
 	wrapped.active.Store(true)
 	wrapped.touch()
 	stop := make(chan struct{})

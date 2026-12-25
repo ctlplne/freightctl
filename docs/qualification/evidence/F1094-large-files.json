@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "F1094",
+  "observed_at": "2026-12-25",
+  "base_candidate": "edd01973",
+  "qualification_claim": false,
+  "scope": "Large files reach partners who are far away or on slow lines (D252, docs/delivery-worker.md, 'Large files, and partners far away').",
+  "contract": [
+    "SFTP keeps up to 64 pieces of 32 KiB under way, sent and asked for in the order of the file, for deliveries, their read-back, collections and the migration copy. They share one client (internal/delivery/sftp.go) with its bounded answers.",
+    "One attempt may last 90 seconds plus the time that the file needs three times over at 32 KiB a second. An attempt inside an HTTPS request has 80 seconds, because the server answers a request within 90.",
+    "When the time is up the attempt says so at once: attempt_time_exceeded before the publication, and an uncertain outcome once the partner may have the file. A worker that is stopped hands its delivery back at once (attempt_interrupted).",
+    "A partner's server may say nothing for a minute, whatever the protocol. It was 10 seconds for HTTPS and 15 for SFTP and FTPS, too short for a server that opens a large message before it signs the receipt.",
+    "Between the pieces of a file a yes from PostgreSQL is trusted for a quarter of a second (internal/pace). Before every step that a partner can see it is asked for anew.",
+    "The first lease stays at 30 seconds. An attempt that has lasted a minute renews for two minutes at a time, so an hour leaves about 40 events instead of 720. Migration 209 holds both bounds."
+  ],
+  "first_failures": [
+    "Found while looking at the 90 seconds: the sender waited for the answer to each 32 KiB. Over a line of 100 ms there and back 4 MiB took 52 seconds, so nothing above about 8 MB could arrive within the 90 seconds.",
+    "It also asked PostgreSQL before each piece. On the loaded development machine 64 MiB did not arrive in 90 seconds even without a line in between. Now they take 5 seconds.",
+    "My first version trusted a yes for a quarter of a second everywhere. TestGovernedFTPSWithdrawnConsentAfterStagePreventsRename showed what that means: a consent withdrawn after the file was staged no longer stopped the rename. Now only the pieces of a file use it.",
+    "An attempt whose time was up had left the delivery to its lease without a reason."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 40 to 170; Go 1.27.5; private native PostgreSQL 16.16, databases at schema 209; stock OpenSSH 10.3p1 behind a relay of the test that makes the line long, slow or silent. No inference.",
+    "journeys": "32 MiB cross a line of 100 ms three times within the 90 seconds of a small file, in 14 to 15 seconds. 2.5 MiB on a line of 64 KiB a second need two minutes and arrive, with leases of up to two minutes and 11 events. An attempt whose time is up is tried again, or looked up if the partner had the file. A stopped worker hands its delivery back. A worker cut off from PostgreSQL stops 0.21 to 0.24 seconds later and never publishes. A frozen worker ends 0.05 seconds after it wakes.",
+    "comparison": "lines: the old and the new sender on the same machine.",
+    "tests": "The suites of crypto, the FTPS client, delivery, migration, workflow, api, checks, custody, as4recv, pesitrecv, oftprecv, the command line and store pass, except the known gaps of this machine. Four workflow tests failed at first: the withdrawn consent above, one that expected the old 15 seconds, one that expected not one more byte after PostgreSQL is gone, and one of mine that depended on timing. All pass now (focus). After the last changes the suites of crypto, the FTPS client, delivery, migration and api, and everything about deliveries, collections, FTPS and encryption ran again (after).",
+    "breaks": "Twenty-five protections removed one at a time, SQL ones included: a test notices each. Four escaped at first: a test that builds its own program did not get the change, the FTPS rename was protected by timing only and has a direct test now, and two checks were aimed at the wrong place.",
+    "logs": {
+      "suites": {
+        "sha256": "96c3f3ced219683ba70d6fd63641b47836afde58d61e0cd84d6a3f31af541858",
+        "bytes": 6364
+      },
+      "focus": {
+        "sha256": "9c79690d0daf05459fa11762f23f2c0cac52ba8a53ef8b4df98104dabcdc1825",
+        "bytes": 7095
+      },
+      "after": {
+        "sha256": "f01ef746ff6fa615b5c69309ee546d015106fca4935fe923c9675f0e94c1cbbf",
+        "bytes": 3465
+      },
+      "lines": {
+        "sha256": "fe3502740d74f289d001e6e38516bad2bdabaac29ba8cbbf73d57bbd1a427496",
+        "bytes": 806
+      },
+      "breaks": {
+        "sha256": "bb22addfdbe3b2615554969e8b299638b5f5e6d01e3c9278346a355efd435b4c",
+        "bytes": 3298
+      }
+    }
+  },
+  "native": "Not run on GitHub yet; the tests with stock OpenSSH have their place in native-linux.yml.",
+  "limits": "An attempt that breaks off starts again with the first byte. Collections still have 90 seconds for a whole batch, and looking up an uncertain outcome 20 seconds, too short for a large file on a slow line. A worker sends one file at a time, and the installation two. These are the next things to work on. The lines are made by a relay on one machine, not by a network."
+}

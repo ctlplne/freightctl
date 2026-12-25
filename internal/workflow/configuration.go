@@ -7,6 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"reflect"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
@@ -18,6 +19,8 @@ import (
 type Service struct {
 	Custody   *custody.Service
 	Processor ProcessingPort
+	// Limit, if set, bounds the attempts of Work (delivery.Service.Limit).
+	Limit func(size int64) time.Duration
 }
 type ConnectionDefinition struct {
 	Schema      int                             `json:"schema_version"`

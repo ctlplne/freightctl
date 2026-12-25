@@ -14,7 +14,7 @@ func ProbeSFTP(ctx context.Context, destination secure.SSHDestination, directory
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	o := store.OnboardingProbeObservation{Code: "connection_failed"}
-	client, stream, err := connect(ctx, &Definition{Destination: destination})
+	client, stream, err := OpenSFTP(ctx, destination)
 	if err != nil {
 		if code := reachReason(err); code != "" {
 			o.Code = code

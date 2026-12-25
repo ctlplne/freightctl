@@ -15,6 +15,8 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -286,13 +288,21 @@ func walkTarget(ctx context.Context, svc *custody.Service, scope store.Scope, ro
 	return out, nil
 }
 
+// sizeDiffers says whether a file could not be read because it is longer or
+// shorter than expected.
+func sizeDiffers(err error) bool {
+	return errors.Is(err, delivery.ErrRemoteGrew) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
 // remove takes one copied file away from the incumbent, only while it still
 // holds exactly the copied bytes. The file is first renamed to a private
 // name beside it, so a writer racing the check cannot have its own newer
 // file removed: the bytes checked are the bytes deleted. A file that no
 // longer matches is renamed back and reported as a conflict.
 func (src SFTPSource) remove(ctx context.Context, rel string, size int64, digest, wave string) (string, error) {
-	client, stream, err := src.open(ctx)
+	ctx, cancel := context.WithTimeout(ctx, delivery.AttemptLimit(size))
+	defer cancel()
+	client, stream, err := delivery.OpenSFTP(egress.Configured(ctx), src.Destination)
 	if err != nil {
 		return "", err
 	}
@@ -317,13 +327,12 @@ func (src SFTPSource) remove(ctx context.Context, rel string, size int64, digest
 	if err != nil {
 		return "", err
 	}
-	h := secure.NewDigest()
-	n, err := io.Copy(h, io.LimitReader(f, size+1))
+	got, err := delivery.ReadExactly(stream, f, size, nil, ctx.Err)
 	f.Close()
-	if err != nil {
+	if err != nil && !sizeDiffers(err) {
 		return "", err
 	}
-	if fmt.Sprintf("%x", h.Sum(nil)) != digest || n != size {
+	if got != digest {
 		if err = client.Rename(aside, name); err != nil {
 			return "", fmt.Errorf("%s changed at the incumbent and could not be put back from %s: %w", rel, path.Base(aside), err)
 		}
@@ -343,32 +352,37 @@ func (src SFTPSource) remove(ctx context.Context, rel string, size int64, digest
 // conflict_present_at_source. The written file is read back and must hash
 // to the expected digest.
 func (src SFTPSource) put(ctx context.Context, rel string, body io.Reader, size int64, digest string) (string, error) {
-	client, stream, err := src.open(ctx)
+	ctx, cancel := context.WithTimeout(ctx, delivery.AttemptLimit(size))
+	defer cancel()
+	client, stream, err := delivery.OpenSFTP(egress.Configured(ctx), src.Destination)
 	if err != nil {
 		return "", err
 	}
 	defer stream.Close()
 	defer client.Close()
 	name := path.Join(src.Root, rel)
-	readBack := func() (string, int64, error) {
+	// readBack is "" for a file of another size.
+	readBack := func() (string, error) {
 		f, err := client.Open(name)
 		if err != nil {
-			return "", 0, err
+			return "", err
 		}
 		defer f.Close()
-		h := secure.NewDigest()
-		n, err := io.Copy(h, io.LimitReader(f, size+1))
-		return fmt.Sprintf("%x", h.Sum(nil)), n, err
+		got, err := delivery.ReadExactly(stream, f, size, nil, ctx.Err)
+		if sizeDiffers(err) {
+			return "", nil
+		}
+		return got, err
 	}
 	if st, err := client.Lstat(name); err == nil {
 		if !st.Mode().IsRegular() {
 			return "conflict_present_at_source", nil
 		}
-		got, n, err := readBack()
+		got, err := readBack()
 		if err != nil {
 			return "", err
 		}
-		if got == digest && n == size {
+		if got == digest {
 			return "already_returned", nil
 		}
 		return "conflict_present_at_source", nil
@@ -380,15 +394,15 @@ func (src SFTPSource) put(ctx context.Context, rel string, body io.Reader, size 
 	if err != nil {
 		return "", err
 	}
-	n, err := io.Copy(f, io.LimitReader(body, size+1))
+	n, err := f.ReadFromWithConcurrency(io.LimitReader(body, size+1), 0)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil || n != size {
 		return "", fmt.Errorf("writing %s back: %v (%d of %d bytes)", rel, err, n, size)
 	}
-	got, n, err := readBack()
-	if err != nil || got != digest || n != size {
+	got, err := readBack()
+	if err != nil || got != digest {
 		return "", fmt.Errorf("%s did not read back as the bytes sent", rel)
 	}
 	return "returned", nil

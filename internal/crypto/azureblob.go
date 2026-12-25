@@ -5,10 +5,8 @@ import (
 	"context"
 	"crypto/md5"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"io"
 	"net"
@@ -159,7 +157,6 @@ func NewAzureBlobDeliveryClient(ctx context.Context, d AzureBlobDestination, nam
 	// One exchange per connection: a write is never replayed on a reused
 	// connection.
 	transport.DisableKeepAlives = true
-	transport.ResponseHeaderTimeout = 30 * time.Second
 	return &AzureBlobDeliveryClient{ctx: root, cancel: cancel, transport: transport, dest: d, sas: sas, name: name, delivery: delivery, size: size, digest: digest, check: check,
 		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
@@ -450,22 +447,8 @@ func (c *AzureBlobDeliveryClient) VerifyFinal(ctx context.Context) (*AzureObject
 	if r.status != http.StatusOK || r.header.Get("ETag") != etag || !c.ours(r.header) || len(r.header.Values("Content-Range")) != 0 || len(encoding) > 1 || len(encoding) == 1 && encoding[0] != "identity" {
 		return nil, ErrAzure
 	}
-	hash := sha256.New()
-	buffer := make([]byte, 32<<10)
-	for copied := int64(0); copied < c.size; {
-		n, err := io.ReadFull(r.body, buffer[:min(int64(len(buffer)), c.size-copied)])
-		if err != nil {
-			return nil, ErrAzure
-		}
-		hash.Write(buffer[:n])
-		copied += int64(n)
-		if err = c.check(); err != nil {
-			return nil, err
-		}
-	}
-	var extra [1]byte
-	if n, err := r.body.Read(extra[:]); n != 0 || err != io.EOF || hex.EncodeToString(hash.Sum(nil)) != c.digest {
-		return nil, ErrAzure
+	if err = readBack(r.body, c.size, c.digest, c.check, ErrAzure); err != nil {
+		return nil, err
 	}
 	version := header.Get("x-ms-version-id")
 	if len(version) > 1024 || strings.IndexFunc(version, func(r rune) bool { return r < 0x21 || r > 0x7e }) >= 0 {

@@ -149,9 +149,17 @@ func TestHTTPSReadVerifiedTLSExactBytesAndCurrentAuthority(t *testing.T) {
 	if _, err = io.ReadFull(response.Body, first[:]); err != nil {
 		t.Fatal(err)
 	}
+	// The stream ends within a quarter of a second (internal/pace), and the
+	// machine may be busy.
 	revoked.Store(true)
-	if n, err := response.Body.Read(first[:]); n != 0 || !errors.Is(err, denied) {
-		t.Fatal("withdrawn authority retained an active byte stream")
+	for withdrawn := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+		n, err := response.Body.Read(first[:])
+		if n == 0 && errors.Is(err, denied) {
+			break
+		}
+		if err != nil || time.Since(withdrawn) > 2*time.Second {
+			t.Fatal("withdrawn authority retained an active byte stream", err)
+		}
 	}
 	if _, err = client.Get(egresstest.Here(t.Context()), "/remote/source.dat"); !errors.Is(err, denied) || hits.Load() != 2 {
 		t.Fatal("withdrawn authority contacted the peer again")

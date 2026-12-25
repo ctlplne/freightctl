@@ -289,6 +289,9 @@ func (h throttled) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // must not cut a request whose body is still being accepted. A peer that
 // stops reading, or stops answering after the request, still fails.
 func TestPinnedHTTPSUploadOutlivesTheIdleBoundWhileBytesMove(t *testing.T) {
+	if httpsIdleTimeout != time.Minute {
+		t.Error("a partner has a minute to answer, not", httpsIdleTimeout)
+	}
 	previous := httpsIdleTimeout
 	httpsIdleTimeout = time.Second
 	t.Cleanup(func() { httpsIdleTimeout = previous })

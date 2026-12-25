@@ -85,6 +85,42 @@ These sixty attempts are for failures before the receiver could take the file.
 Once a file may have been published, a lost answer ends in `ambiguous`, and
 nothing is sent again by itself.
 
+## Large files, and partners far away
+
+A partner's server may be a tenth of a second away and back. If freightctl
+waited for the answer to each piece of 32 KiB, no line could carry more than
+320 KiB a second to it. So up to 64 pieces are under way at once over SFTP, in
+the order of the file, as with the stock `sftp` program.
+
+One attempt may last 90 seconds, plus the time that the file needs to cross a
+slow line of a quarter of a megabit three times. It is sent once, and read back
+under its temporary and its final name.
+
+| File | One attempt may last |
+| --- | --- |
+| up to 1 MB | about 90 seconds to 3 minutes |
+| 64 MiB | about 1 hour and 45 minutes |
+| 1 GiB | about 27 hours |
+
+- A server that says nothing for a minute is given up sooner.
+- When the time is up the attempt says so (`attempt_time_exceeded`), and the
+  delivery is tried again. If the partner may have the file already, the
+  outcome is `ambiguous` and is looked up.
+- An attempt inside an HTTPS request (`POST …/work`) has 80 seconds, because the
+  server answers a request within 90. Use a worker for files that need longer.
+- When you stop a worker in the middle of a file, it hands the delivery back at
+  once (`attempt_interrupted`). If its machine dies, another worker takes over
+  after half a minute, or after two minutes if the attempt had lasted longer
+  than a minute.
+
+While a file is on its way the worker asks PostgreSQL four times a second
+whether it may go on, and always right before a step that the partner can see.
+So a withdrawn approval or a revoked connection stops a transfer within a
+quarter of a second, and never lets a file be published.
+
+An attempt that breaks off starts again with the first byte. freightctl does not
+continue a partner's half-finished file yet.
+
 ## Try again now
 
 You need not wait for the next attempt, for example when the partner calls to
@@ -140,6 +176,12 @@ stock OpenSSH that the test shuts and opens:
   forged rows in PostgreSQL.
 - `TestADeliveryWorkerSettlesALostAnswerByLooking`: the partner's last answer is
   cut off after it took the file; the worker finds the file and settles it.
+
+- `TestALargeFileReachesAPartnerFarAway`, `TestASlowLineHasTheTimeItNeeds` and
+  `TestAnAttemptWhoseTimeIsUpSaysSo`, over a line in front of the same OpenSSH
+  that the test makes long, slow or silent: 32 MiB cross a line of 100 ms three
+  times in about 15 seconds, where one piece at a time needed six minutes; an
+  attempt of two minutes on 64 KiB a second arrives.
 
 `TestTheDeliveryWorkerCommandSendsWhatIsApproved` (`cmd/freightctl`) runs the
 command as a process and stops it by a signal, and two browser walks press the

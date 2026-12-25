@@ -648,7 +648,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id, key string) (
 		}
 		return &WorkResult{Dispatch: *dispatch, Replayed: replayed, Status: view, Processing: processing}, nil
 	}
-	sender := &delivery.Service{Custody: s.Custody}
+	sender := &delivery.Service{Custody: s.Custody, Limit: s.Limit}
 	d, err := sender.Status(ctx, scope, dispatch.DeliveryID)
 	if err != nil {
 		return nil, err

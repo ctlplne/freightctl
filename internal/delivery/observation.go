@@ -22,7 +22,7 @@ func ObserveSFTP(ctx context.Context, destination secure.SSHDestination, directo
 	spec := &Definition{Destination: destination, Directory: directory}
 	spec.Source.Size = size
 	spec.Source.SHA256 = sha256
-	client, stream, err := connect(ctx, spec)
+	client, stream, err := OpenSFTP(ctx, spec.Destination)
 	if err != nil {
 		return false
 	}

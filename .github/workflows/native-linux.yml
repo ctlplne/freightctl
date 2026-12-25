@@ -244,7 +244,7 @@ jobs:
           umask 077
           sh scripts/go.sh run ./cmd/freightctl init
           sh scripts/go.sh test -tags=integration,sshpeer -count=1 -p 1 -race -v \
-            -run '^Test(RemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery|DeliveryWorkersOutlastAPartnersOutage|ARoundRingsOnceAtAClosedDoor|EveryPartnerHasItsTurn|ALongLineCostsNoMoreThanItsHead|ADeliveryWorkerWaitsForASendingPlace|ADeliveryWorkerSaysOnceWhatItCannotTry|ADeliveryGivesUpAfterSixtyAttemptsAndStartsAnewWhenAsked|ARunIsTriedAgainWhereItStood|ADeliveryWorkerLeavesAnEarlierGrantAlone|ADeliveryWorkerSettlesALostAnswerByLooking|ADeliveryWorkerWaitsForConsentWithoutHoldingOthersUp|AConsentCoversItsNumberOfAttempts|TheDatabaseGuardsNewRounds)$' ./internal/workflow
+            -run '^Test(RemoteSFTPStorageStockOpenSSHIdentityBytesOutageAndRecovery|DeliveryWorkersOutlastAPartnersOutage|ARoundRingsOnceAtAClosedDoor|EveryPartnerHasItsTurn|ALongLineCostsNoMoreThanItsHead|ADeliveryWorkerWaitsForASendingPlace|ADeliveryWorkerSaysOnceWhatItCannotTry|ADeliveryGivesUpAfterSixtyAttemptsAndStartsAnewWhenAsked|ARunIsTriedAgainWhereItStood|ADeliveryWorkerLeavesAnEarlierGrantAlone|ADeliveryWorkerSettlesALostAnswerByLooking|ADeliveryWorkerWaitsForConsentWithoutHoldingOthersUp|AConsentCoversItsNumberOfAttempts|TheDatabaseGuardsNewRounds|ALargeFileReachesAPartnerFarAway|ASlowLineHasTheTimeItNeeds|AnAttemptWhoseTimeIsUpSaysSo|AStoppedWorkerGivesItsDeliveryBack)$' ./internal/workflow
       - name: Remote FTPS storage and AS3 sending against stock pure-ftpd
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' && steps.pureftpd.outcome == 'success' }}
         env:

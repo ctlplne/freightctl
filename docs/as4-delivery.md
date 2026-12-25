@@ -289,9 +289,10 @@ An error signal is never proof that the partner did not deliver: signals
 are not authenticated, and a partner may report an error after it stored
 the message. So it stays ambiguous for an operator to look at.
 
-The connection gives up on a partner that makes no progress for 10 seconds
+The connection gives up on a partner that makes no progress for a minute
 in either direction, but not while it is still accepting the request's
-bytes: a slow link that keeps reading the upload is not stalled.
+bytes: a slow link that keeps reading the upload is not stalled. So a partner
+has a minute to open a large message, store it and sign the receipt.
 
 ## Recovering a lost receipt
 

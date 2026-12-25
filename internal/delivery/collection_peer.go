@@ -10,6 +10,7 @@ import (
 	"regexp"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/pace"
 	"github.com/ctlplne/freightctl/internal/vpath"
 	"github.com/pkg/sftp"
 )
@@ -35,7 +36,7 @@ func OpenCollectionPeer(ctx context.Context, destination secure.SSHDestination, 
 	if e := check(); e != nil {
 		return nil, e
 	}
-	c, stream, e := connect(ctx, &Definition{Destination: destination})
+	c, stream, e := OpenSFTP(ctx, destination)
 	if e != nil {
 		return nil, e
 	}
@@ -131,35 +132,16 @@ func (p *CollectionPeer) CopyVerified(ctx context.Context, name string, size int
 		return e
 	}
 	defer f.Close()
-	h := secure.NewDigest()
-	buffer := make([]byte, 32<<10)
-	var copied int64
-	for copied < size {
-		if e = ctx.Err(); e != nil {
+	read, e := ReadExactly(p.stream, f, size, output, pace.Sparingly(func() error {
+		if e := ctx.Err(); e != nil {
 			return e
 		}
-		if e = check(); e != nil {
-			return e
-		}
-		n, e := io.ReadFull(f, buffer[:min(int64(len(buffer)), size-copied)])
-		if e != nil {
-			return e
-		}
-		h.Write(buffer[:n])
-		written, e := output.Write(buffer[:n])
-		if e != nil {
-			return e
-		}
-		if written != n {
-			return io.ErrShortWrite
-		}
-		copied += int64(n)
+		return check()
+	}))
+	if e != nil {
+		return e
 	}
-	var tail [1]byte
-	if n, e := f.Read(tail[:]); n != 0 || e != io.EOF {
-		return errors.New("collection source grew")
-	}
-	if hex.EncodeToString(h.Sum(nil)) != digest {
+	if read != digest {
 		return errors.New("collection source digest differs from ready manifest")
 	}
 	st, e := f.Stat()

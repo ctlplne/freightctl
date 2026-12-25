@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1094](docs/qualification/evidence/F1094-large-files.json) lets large files
+reach partners who are far away or on slow lines ([large
+files](docs/delivery-worker.md#large-files-and-partners-far-away), D252).
+Until now nothing above about 8 MB could cross an ocean, because the sender
+waited for the answer to every 32 KiB and had 90 seconds for all of it.
+
 [F1093](docs/qualification/evidence/F1093-patient-deliveries.json) keeps
 trying a delivery for about a day while the partner's server is away, instead
 of three minutes, and lets its owner try again at once (D251). A

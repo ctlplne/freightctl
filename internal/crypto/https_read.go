@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ctlplne/freightctl/internal/egress"
+	"github.com/ctlplne/freightctl/internal/pace"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -168,15 +169,15 @@ func httpsReadTrust(d HTTPSReadDestination) (*tls.Config, error) {
 // Each socket operation has an idle deadline,not an aggregate file deadline.
 // Large streams can continue while making progress and retaining live authority.
 // httpsIdleTimeout is how long a pinned HTTPS connection may make no
-// progress in either direction before it is abandoned.
-var httpsIdleTimeout = 10 * time.Second
+// progress in either direction before it is abandoned. Only tests change it.
+var httpsIdleTimeout = peerSilence
 
 // httpsSendBuffer bounds the kernel's send buffer for pinned HTTPS
 // connections. Progress is judged by writes the kernel accepts; with
 // Linux's auto-tuned buffers (several MiB) the last write is accepted long
 // before a slow peer has read it, so the idle bound and the answer timer
 // would start while the peer is still reading. With 256 KiB (Linux doubles
-// it) a peer reading at least about 100 KiB/s is never taken for stalled,
+// it) a peer reading at least about 10 KiB/s is never taken for stalled,
 // at the cost of capping one connection at roughly that buffer per
 // round trip.
 const httpsSendBuffer = 256 << 10
@@ -259,7 +260,7 @@ func NewHTTPSReadClient(ctx context.Context, d HTTPSReadDestination, check func(
 func pinnedHTTPTransport(trust *tls.Config, peer string) *http.Transport {
 	transport := &http.Transport{Proxy: nil, TLSClientConfig: trust, DisableCompression: true,
 		MaxConnsPerHost: 1, MaxIdleConns: 1, MaxIdleConnsPerHost: 1, IdleConnTimeout: 10 * time.Second,
-		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10}
+		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: httpsIdleTimeout, MaxResponseHeaderBytes: 64 << 10}
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		if network != "tcp" || address != peer {
 			return nil, ErrHTTPSRead
@@ -295,6 +296,7 @@ type httpsReadBody struct {
 	body   io.ReadCloser
 	ctx    context.Context
 	check  func() error
+	glance func() error // check, asked sparingly
 	cancel context.CancelFunc
 	stop   func() bool
 }
@@ -303,12 +305,16 @@ func (b *httpsReadBody) Read(data []byte) (int, error) {
 	if err := b.ctx.Err(); err != nil {
 		return 0, err
 	}
-	if err := b.check(); err != nil {
+	if err := b.glance(); err != nil {
 		b.Close()
 		return 0, err
 	}
 	n, err := b.body.Read(data)
-	if e := b.check(); e != nil {
+	check := b.glance
+	if err != nil {
+		check = b.check // the end of the body, or of the connection
+	}
+	if e := check(); e != nil {
 		b.Close()
 		return 0, e
 	}
@@ -406,5 +412,5 @@ func (c *HTTPSReadClient) request(ctx context.Context, method, target string, bo
 	}
 	failed = false
 	return &HTTPSReadResponse{StatusCode: response.StatusCode, ContentLength: response.ContentLength,
-		Header: response.Header.Clone(), Body: &httpsReadBody{body: response.Body, ctx: op, check: c.check, cancel: cancel, stop: stop}}, nil
+		Header: response.Header.Clone(), Body: &httpsReadBody{body: response.Body, ctx: op, check: c.check, glance: pace.Sparingly(c.check), cancel: cancel, stop: stop}}, nil
 }

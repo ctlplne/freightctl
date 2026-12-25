@@ -46,8 +46,8 @@ nothing.
    [delivery worker](delivery-worker.md) or your own scheduler takes it up. From
    schema 208 on a delivery keeps trying for about a day instead of three
    minutes; a second person's approval given before still covers eight attempts.
-   Work an old worker held resumes after its lease expires: at most 30 seconds
-   for deliveries.
+   Work an old worker held resumes after its lease expires: for deliveries at
+   most 30 seconds, and two minutes from schema 209 on.
 
 ## Going back
 

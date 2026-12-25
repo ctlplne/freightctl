@@ -5,9 +5,15 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
+
+// requestLimit is how long an attempt may last that a request waits for. The
+// server answers a request within ninety seconds or not at all. A file that
+// needs longer is sent by a delivery worker (docs/delivery-worker.md).
+func requestLimit(int64) time.Duration { return 80 * time.Second }
 
 func workflowInput(w http.ResponseWriter, r *http.Request, target any) error {
 	return boundedControlInput(w, r, 32<<10, target)
@@ -62,7 +68,7 @@ func (s *Server) workflow(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	service := &workflow.Service{Custody: s.Service, Processor: s.Checks}
+	service := &workflow.Service{Custody: s.Service, Processor: s.Checks, Limit: requestLimit}
 	var result any
 	switch r.Pattern {
 	case "POST /v1/tenants/{tenant}/partners/{partner}/workflows/validate":

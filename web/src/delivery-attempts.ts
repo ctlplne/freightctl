@@ -29,6 +29,8 @@ const reasons: Record<string, string> = {
   receiver_certificate_name_mismatch: "the server’s certificate names another server",
   attempt_budget_exhausted: "every attempt was used and none got as far as publishing the file",
   reserved_destination_exists_or_unreadable: "the partner already has a file with the name agreed for this delivery",
+  attempt_time_exceeded: "the line was too slow for this file, or the partner’s server hardly moved",
+  attempt_interrupted: "the worker was stopped while it was sending",
   retry_requested: "a new round of attempts was asked for",
   publication_outcome_uncertain: "the partner’s last answer was lost, so it may have the file already; this is looked up, never sent again",
   worker_lost_during_publication: "the worker stopped while the partner took the file, so it may have it already; this is looked up, never sent again",

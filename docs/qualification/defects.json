@@ -4021,6 +4021,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1093-patient-deliveries.json"
       ]
+    },
+    {
+      "id": "D252",
+      "severity": "Blocker for real use of SFTP sending beyond small files: above about 8 MB no partner 100 ms away could be reached, and on a busy machine 64 MB no partner at all",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "edd01973",
+      "journey": "TestALargeFileReachesAPartnerFarAway",
+      "title": "The distance to a partner decided how large a file may be",
+      "first_failure": "internal/delivery/worker.go sent one piece of 32 KiB at a time, waited for its answer and asked PostgreSQL before the next, all within a fixed 90 seconds for sending and reading back twice",
+      "cause": "The profile was written and measured on the loopback of one machine, where an answer takes no time.",
+      "resolution": "Many pieces under way, a time limit that grows with the file, and one question to PostgreSQL every quarter of a second between pieces.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1094-large-files.json"
+      ]
     }
   ]
 }

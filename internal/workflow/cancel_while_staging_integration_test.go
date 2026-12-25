@@ -16,8 +16,9 @@ import (
 )
 
 // silentReceiver accepts TCP connections and never says a word, so an SFTP
-// attempt waits in the SSH greeting until its own fifteen-second idle bound
-// or a cancellation ends it: an attempt held in staging on purpose.
+// attempt waits in the SSH greeting until a cancellation ends it, or until it
+// gives a silent server up after a minute: an attempt held in staging on
+// purpose.
 func silentReceiver(t *testing.T) (string, <-chan net.Conn) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -100,7 +101,7 @@ func heldAttempt(t *testing.T, held <-chan net.Conn, work func() error) <-chan a
 // cancellation code, so a write that keeps the lease, or names another
 // reason, is refused by the database itself. After the cancel the delivery
 // is cancelled with the same fence and attempt count, the held worker stops
-// at its next renewal (inside its fifteen-second idle bound) reporting the
+// at its next renewal (long before a silent server is given up) reporting the
 // refusal, and no later work runs.
 //
 // Workflow run: cancelling the run while its step stages cancels the step's
@@ -191,7 +192,7 @@ func TestCancelWhileStagingStopsTheAttemptBeforeItPublishes(t *testing.T) {
 			if o.err == nil || errors.Is(o.err, context.Canceled) {
 				t.Fatalf("the cancelled attempt reported %v", o.err)
 			}
-			if stopped := time.Since(cancelledAt); stopped > 7*time.Second || o.took >= 15*time.Second {
+			if stopped := time.Since(cancelledAt); stopped > 7*time.Second || o.took >= time.Minute {
 				t.Fatalf("the attempt stopped %s after the cancel, %s after it began", stopped, o.took)
 			}
 			t.Logf("the cancelled attempt stopped %s after the cancel, reporting %q", time.Since(cancelledAt).Round(time.Millisecond), o.err)
@@ -251,7 +252,7 @@ func TestCancelWhileStagingStopsTheAttemptBeforeItPublishes(t *testing.T) {
 			if o.err == nil || errors.Is(o.err, context.Canceled) {
 				t.Fatalf("the cancelled run's attempt reported %v", o.err)
 			}
-			if stopped := time.Since(cancelledAt); stopped > 7*time.Second || o.took >= 15*time.Second {
+			if stopped := time.Since(cancelledAt); stopped > 7*time.Second || o.took >= time.Minute {
 				t.Fatalf("the attempt stopped %s after the cancel, %s after it began", stopped, o.took)
 			}
 			t.Logf("the cancelled run's attempt stopped %s after the cancel, reporting %q", time.Since(cancelledAt).Round(time.Millisecond), o.err)

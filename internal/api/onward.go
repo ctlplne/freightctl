@@ -22,7 +22,7 @@ func (s *Server) onwardRun(ctx context.Context, scope store.Scope, action onward
 	if !store.ValidID(action.RunID) {
 		return nil, workflow.ErrInput
 	}
-	service := &workflow.Service{Custody: s.Service}
+	service := &workflow.Service{Custody: s.Service, Limit: requestLimit}
 	accepted, err := service.OnwardReceipt(ctx, scope, workflow.OnwardLookup{Start: action.Start, ReceiptKey: action.ReceiptKey})
 	if err != nil {
 		return nil, err

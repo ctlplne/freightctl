@@ -16,6 +16,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/egress"
+	"github.com/ctlplne/freightctl/internal/pace"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
 
@@ -46,6 +47,7 @@ type Client struct {
 	reader    *bufio.Reader
 	ctx       context.Context
 	guard     func() error
+	sparing   func() error // guard, asked sparingly
 	commands  int
 }
 
@@ -64,12 +66,19 @@ func validHash(value string) bool {
 	}
 	return true
 }
-func (c *Client) check() error {
+
+// check asks whether this client may still act, before each command and before
+// a transfer is completed. Between the pieces of a file glance may trust the
+// last yes for a moment.
+func (c *Client) check() error  { return c.ask(c.guard) }
+func (c *Client) glance() error { return c.ask(c.sparing) }
+
+func (c *Client) ask(guard func() error) error {
 	if err := c.ctx.Err(); err != nil {
 		c.Close()
 		return err
 	}
-	if err := c.guard(); err != nil {
+	if err := guard(); err != nil {
 		c.Close()
 		return ErrAuthority
 	}
@@ -112,7 +121,7 @@ func New(ctx context.Context, d secure.FTPSDestination, guard func() error) (res
 	if err != nil {
 		return nil, ftpsFailure(err)
 	}
-	c := &Client{transport: t, reader: bufio.NewReaderSize(t, 4096), ctx: ctx, guard: guard}
+	c := &Client{transport: t, reader: bufio.NewReaderSize(t, 4096), ctx: ctx, guard: guard, sparing: pace.Sparingly(guard)}
 	ok := false
 	defer func() {
 		if !ok {
@@ -457,7 +466,7 @@ func (c *Client) StoreStage(name string, source io.Reader, size, offset int64, s
 	defer secure.Clear(buffer)
 	var consumed int64
 	for consumed < offset {
-		if err = c.check(); err != nil {
+		if err = c.glance(); err != nil {
 			return out, err
 		}
 		n, e := io.ReadFull(source, buffer[:min(int64(len(buffer)), offset-consumed)])
@@ -479,7 +488,7 @@ func (c *Client) StoreStage(name string, source io.Reader, size, offset int64, s
 		}
 	}()
 	for consumed < size {
-		if err = c.check(); err != nil {
+		if err = c.glance(); err != nil {
 			return out, err
 		}
 		n, e := io.ReadFull(source, buffer[:min(int64(len(buffer)), size-consumed)])
@@ -489,7 +498,7 @@ func (c *Client) StoreStage(name string, source io.Reader, size, offset int64, s
 		hash.Write(buffer[:n])
 		written := 0
 		for written < n {
-			if err = c.check(); err != nil {
+			if err = c.glance(); err != nil {
 				return out, err
 			}
 			count, e := d.Write(buffer[written:n])
@@ -548,7 +557,7 @@ func (c *Client) RetrieveToStage(name string, target io.Writer, size int64, sha2
 	defer secure.Clear(buffer)
 	var consumed int64
 	for consumed < size {
-		if err = c.check(); err != nil {
+		if err = c.glance(); err != nil {
 			return err
 		}
 		n, e := io.ReadFull(d, buffer[:min(int64(len(buffer)), size-consumed)])
@@ -556,7 +565,7 @@ func (c *Client) RetrieveToStage(name string, target io.Writer, size int64, sha2
 			return ErrIntegrity
 		}
 		hash.Write(buffer[:n])
-		if err = c.check(); err != nil {
+		if err = c.glance(); err != nil {
 			return err
 		}
 		written, e := target.Write(buffer[:n])
@@ -571,6 +580,9 @@ func (c *Client) RetrieveToStage(name string, target io.Writer, size int64, sha2
 	}
 	if fmt.Sprintf("%x", hash.Sum(nil)) != sha256 {
 		return ErrIntegrity
+	}
+	if err = c.check(); err != nil {
+		return err
 	}
 	if err = d.Close(); err != nil {
 		return ErrCompletionUnknown

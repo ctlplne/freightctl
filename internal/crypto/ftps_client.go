@@ -199,14 +199,14 @@ func DialFTPSClient(ctx context.Context, d FTPSDestination) (*FTPSClientTranspor
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	deadline := peerDeadline(ctx)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	raw, err := egress.Dial(ctx, d.Address, 5*time.Second)
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("%w: %w", ErrFTPSClient, err)
 	}
-	deadline, _ := ctx.Deadline()
-	wrapped := &idleConn{Conn: raw, deadline: deadline, idle: 15 * time.Second}
+	wrapped := &idleConn{Conn: raw, deadline: deadline, idle: peerSilence}
 	wrapped.active.Store(true)
 	wrapped.touch()
 	_, port, _ := net.SplitHostPort(d.Address)
@@ -334,7 +334,7 @@ func (t *FTPSClientTransport) OpenData(port int) (*FTPSClientData, error) {
 		raw.Close()
 		return nil, ErrFTPSClient
 	}
-	wrapped := &idleConn{Conn: raw, deadline: t.deadline, idle: 15 * time.Second}
+	wrapped := &idleConn{Conn: raw, deadline: t.deadline, idle: peerSilence}
 	wrapped.active.Store(true)
 	wrapped.touch()
 	d := &FTPSClientData{raw: wrapped, client: tls.Client(ftpsDataConn{wrapped}, cfg), parent: t}

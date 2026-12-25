@@ -78,7 +78,12 @@ type Result struct {
 	Delivery *store.Delivery `json:"delivery"`
 	Replayed bool            `json:"replayed"`
 }
-type Service struct{ Custody *custody.Service }
+type Service struct {
+	Custody *custody.Service
+	// Limit, if set, says how long one attempt may last instead of
+	// AttemptLimit.
+	Limit func(size int64) time.Duration
+}
 
 func require(t *store.Transaction, management bool) error {
 	if t.Root != "/" {
@@ -487,9 +492,9 @@ func (s *Service) Command(ctx context.Context, scope store.Scope, id, key, actio
 		return nil, store.ErrRevision
 	}
 	if d.Revision != revision {
-		// While an attempt stages, its worker renews the lease every five
-		// seconds and each renewal is a revision. A cancel aimed at that
-		// same attempt is still current; any other change makes it stale.
+		// While an attempt stages, its worker renews the lease now and then,
+		// and each renewal is a revision. A cancel aimed at that same attempt
+		// is still current; any other change makes it stale.
 		renewed := false
 		if action == "cancel" && d.State == "staging" {
 			if renewed, err = t.DeliveryStagedSince(ctx, d.ID, revision, d.Revision, d.Fence); err != nil {
@@ -679,7 +684,7 @@ func (s *Service) Claim(ctx context.Context, scope store.Scope, id, owner string
 		clearLease(d)
 		d.Observation = observation(exhausted)
 	} else {
-		until := now.Add(30 * time.Second)
+		until := now.Add(shortLease)
 		d.State = "staging"
 		d.Fence++
 		d.Attempts++
@@ -763,8 +768,11 @@ func (s *Service) prepareTransition(ctx context.Context, t *store.Transaction, d
 	}
 	d.Revision++
 	switch next {
-	case "renew":
-		until := now.Add(30 * time.Second)
+	case "renew", "renew-long":
+		until := now.Add(shortLease)
+		if next == "renew-long" {
+			until = now.Add(longLease)
+		}
 		d.LeaseUntil = &until
 	case "publishing":
 		if d.State != "staging" {

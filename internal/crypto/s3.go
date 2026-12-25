@@ -226,7 +226,6 @@ func NewS3DeliveryClient(ctx context.Context, d S3Destination, key, delivery str
 	// One exchange per connection: Go's transport never silently replays a
 	// request on a reused connection, so every write is sent at most once.
 	transport.DisableKeepAlives = true
-	transport.ResponseHeaderTimeout = 30 * time.Second
 	return &S3DeliveryClient{ctx: root, cancel: cancel, transport: transport, dest: d, secret: secret, key: key, delivery: delivery, size: size, digest: digest, check: check, now: time.Now,
 		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
@@ -716,22 +715,8 @@ func (c *S3DeliveryClient) VerifyFinal(ctx context.Context) (*S3Object, error) {
 	if r.status != http.StatusOK || r.header.Get("ETag") != etag || !c.ours(r.header) || len(r.header.Values("Content-Range")) != 0 || len(encoding) > 1 || len(encoding) == 1 && encoding[0] != "identity" {
 		return nil, ErrS3
 	}
-	hash := sha256.New()
-	buffer := make([]byte, 32<<10)
-	for copied := int64(0); copied < c.size; {
-		n, err := io.ReadFull(r.body, buffer[:min(int64(len(buffer)), c.size-copied)])
-		if err != nil {
-			return nil, errors.Join(ErrS3, err)
-		}
-		hash.Write(buffer[:n])
-		copied += int64(n)
-		if err = c.check(); err != nil {
-			return nil, err
-		}
-	}
-	var extra [1]byte
-	if n, err := r.body.Read(extra[:]); n != 0 || err != io.EOF || hex.EncodeToString(hash.Sum(nil)) != c.digest {
-		return nil, ErrS3
+	if err = readBack(r.body, c.size, c.digest, c.check, ErrS3); err != nil {
+		return nil, err
 	}
 	version := header.Get("x-amz-version-id")
 	if len(version) > 1024 || strings.IndexFunc(version, func(r rune) bool { return r < 0x21 || r > 0x7e }) >= 0 {

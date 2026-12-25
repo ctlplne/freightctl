@@ -79,13 +79,14 @@ func (p *partition) sever() {
 
 // TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes pins what a
 // network partition between a delivery worker and PostgreSQL does mid
-// transfer. A real delivery-work process streams a 4 MiB file to a stock
-// OpenSSH receiver through a relay to the database; once its stage holds
-// 64 KiB the relay is cut, so every database connection drops and new ones
-// are refused. The worker checks its lease before each 32 KiB it writes,
-// and that check can no longer be answered, so it must stop writing at once
-// (fail closed), exit with an error and no receipt, and never publish:
-// nothing it can no longer prove may reach the receiver. Its database
+// transfer. A real delivery-work process streams an 8 MiB file to a stock
+// OpenSSH receiver, over a line of 2 MiB a second, and reaches the database
+// through a relay; once its stage holds 64 KiB the relay is cut, so every
+// database connection drops and new ones are refused. The worker asks for its
+// lease in every quarter of a second, and that question can no longer be
+// answered. So it must stop writing (fail closed), exit with an error and no
+// receipt, and never publish. Its stage can still grow by what was under way
+// and by what it sent before it asked again. Its database
 // sessions ended with the cut, so its transfer slot is free again; its lease
 // is not, until the database clock passes it. Then a second worker, with
 // an ordinary connection, claims fence 2 and publishes the exact bytes. The
@@ -118,7 +119,7 @@ func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	payload := make([]byte, 4<<20)
+	payload := make([]byte, 8<<20)
 	for i := range payload {
 		payload[i] = byte(i*41 + i>>9)
 	}
@@ -126,7 +127,8 @@ func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, err := sender.Create(f.ctx, f.scope, "partition-delivery", delivery.Request{FileID: large.ID, Address: "127.0.0.1:" + receiver.port, User: receiver.user,
+	line := newFarLine(t, "127.0.0.1:"+receiver.port, 0, 2<<20)
+	created, err := sender.Create(f.ctx, f.scope, "partition-delivery", delivery.Request{FileID: large.ID, Address: line.address, User: receiver.user,
 		Directory: receiver.directory, Filename: "large.dat", HostPublicFile: filepath.Join(filepath.Dir(receiver.directory), "host.pub"),
 		KeyFile: receiver.client, KeyPublicFile: receiver.client + ".pub"})
 	if err != nil {
@@ -186,13 +188,21 @@ func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() <= 0 || firstOut.Len() != 0 {
 		t.Fatalf("the cut-off worker did not stop without a receipt: %v %q", err, firstOut.String())
 	}
+	// What was under way still arrives after the worker has ended.
 	left, err := os.Stat(stage("1"))
+	for quiet := time.Now(); err == nil && time.Since(quiet) < time.Second; time.Sleep(50 * time.Millisecond) {
+		now, e := os.Stat(stage("1"))
+		if e == nil && now.Size() != left.Size() {
+			quiet = time.Now()
+		}
+		left, err = now, e
+	}
 	if err != nil {
 		t.Fatal("the partial stage is gone", err)
 	}
-	// It may finish the 32 KiB write in flight when the cut lands, and no more.
-	if grew := left.Size() - atCut.Size(); grew > 64<<10 || left.Size() >= int64(len(payload)) {
-		t.Fatalf("the cut-off worker kept writing: %d bytes after the cut, %d of %d staged", grew, left.Size(), len(payload))
+	// Two megabytes may be under way, and a quarter of a second adds half of one.
+	if grew := left.Size() - atCut.Size(); grew > 3<<20 || left.Size() >= int64(len(payload)) || stopped > 10*time.Second {
+		t.Fatalf("the cut-off worker kept writing for %s: %d bytes after the cut, %d of %d staged", stopped, grew, left.Size(), len(payload))
 	}
 	if _, err = os.Stat(final); !os.IsNotExist(err) {
 		t.Fatal("the cut-off worker published", err)
@@ -220,6 +230,7 @@ func TestWorkerCutOffFromPostgreSQLStopsWritingAndNeverPublishes(t *testing.T) {
 	}
 
 	// 3. A worker with an ordinary connection takes over and publishes.
+	line.speed.Store(0)
 	_, secondOut, secondErr, secondDone := work(f.runtimePath)
 	select {
 	case err = <-secondDone:

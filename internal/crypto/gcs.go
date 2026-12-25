@@ -214,7 +214,6 @@ func NewGCSDeliveryClient(ctx context.Context, d GCSDestination, name, delivery 
 	// One exchange per connection: a write is never replayed on a reused
 	// connection.
 	transport.DisableKeepAlives = true
-	transport.ResponseHeaderTimeout = 30 * time.Second
 	c.ctx, c.cancel, c.transport = root, cancel, transport
 	c.client = &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return c, nil
@@ -536,22 +535,8 @@ func (c *GCSDeliveryClient) VerifyFinal(ctx context.Context, generation string) 
 		len(encoding) > 1 || len(encoding) == 1 && encoding[0] != "identity" {
 		return nil, ErrGCS
 	}
-	hash := sha256.New()
-	buffer := make([]byte, 32<<10)
-	for copied := int64(0); copied < c.size; {
-		n, err := io.ReadFull(r.body, buffer[:min(int64(len(buffer)), c.size-copied)])
-		if err != nil {
-			return nil, ErrGCS
-		}
-		hash.Write(buffer[:n])
-		copied += int64(n)
-		if err = c.check(); err != nil {
-			return nil, err
-		}
-	}
-	var extra [1]byte
-	if n, err := r.body.Read(extra[:]); n != 0 || err != io.EOF || hex.EncodeToString(hash.Sum(nil)) != c.digest {
-		return nil, ErrGCS
+	if err = readBack(r.body, c.size, c.digest, c.check, ErrGCS); err != nil {
+		return nil, err
 	}
 	return &GCSObject{Generation: o.Generation, MD5: o.MD5Hash, CRC32C: o.CRC32C}, nil
 }

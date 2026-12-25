@@ -13,6 +13,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/egress"
+	"github.com/ctlplne/freightctl/internal/pace"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -604,7 +605,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 				if e := open(); e != nil {
 					return e
 				}
-				return peer.CopyVerified(ctx, i.Name, i.Size, i.SHA256, output, check)
+				return peer.CopyVerified(ctx, i.Name, i.Size, i.SHA256, output, pace.Sparingly(check))
 			}); e != nil {
 				if errors.Is(e, store.ErrLimit) {
 					return fail("custody_capacity_unavailable", false)

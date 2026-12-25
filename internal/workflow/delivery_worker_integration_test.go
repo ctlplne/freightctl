@@ -887,4 +887,31 @@ func TestTheDatabaseGuardsNewRounds(t *testing.T) {
 	forge("a new round that counts on", func(d *store.Delivery) { round(d); d.Attempts = 60 })
 	forge("a new round with another worker's number", func(d *store.Delivery) { round(d); d.Fence = 1 })
 	forge("a new round without its reason", func(d *store.Delivery) { round(d); d.Observation = json.RawMessage(`{"code":"claimed"}`) })
+
+	// A worker may hold a delivery for half a minute at first, and for two
+	// minutes at a time once it renews.
+	in := func(wait time.Duration) *time.Time {
+		at := time.Now().Add(wait).UTC().Truncate(time.Microsecond)
+		return &at
+	}
+	const owner = "11111111-1111-4111-8111-111111111111"
+	set(`state='queued',attempts=0,fence=1,observation='{"code":"retry_requested"}',next_at=clock_timestamp()-interval '1 second'`)
+	forge("a first lease of two minutes", func(d *store.Delivery) {
+		d.State, d.Attempts, d.Fence, d.LeaseOwner, d.LeaseUntil = "staging", 1, 2, owner, in(110*time.Second)
+	})
+	set(`state='staging',attempts=1,lease_owner='` + owner + `',lease_until=clock_timestamp()+interval '20 seconds'`)
+	forge("a lease of ten minutes", func(d *store.Delivery) { d.LeaseUntil = in(10 * time.Minute) })
+	tx, err := w.fixture.s.Custody.DB.Begin(w.ctx, w.scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Tx.Rollback(w.ctx)
+	held, err := tx.Delivery(w.ctx, d.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.Revision, held.LeaseUntil = held.Revision+1, in(110*time.Second)
+	if err = tx.SaveDelivery(w.ctx, held, held.Revision-1); err != nil {
+		t.Error("a renewal for two minutes was refused:", err)
+	}
 }

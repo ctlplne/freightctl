@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,60 +13,12 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/pace"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
 	"github.com/pkg/sftp"
 )
 
-// packetStream bounds server-controlled packet lengths before the SFTP library
-// allocates its packet. One request at a time bounds outstanding payload buffers.
-type packetStream struct {
-	io.ReadWriteCloser
-	header    [4]byte
-	pending   []byte
-	remaining uint32
-}
-
-func (s *packetStream) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if len(s.pending) > 0 {
-		n := copy(p, s.pending)
-		s.pending = s.pending[n:]
-		return n, nil
-	}
-	if s.remaining == 0 {
-		if _, err := io.ReadFull(s.ReadWriteCloser, s.header[:]); err != nil {
-			return 0, err
-		}
-		size := binary.BigEndian.Uint32(s.header[:])
-		if size < 1 || size > 256<<10 {
-			return 0, errors.New("receiver packet exceeds budget")
-		}
-		s.remaining = size
-		s.pending = s.header[:]
-		return s.Read(p)
-	}
-	if uint32(len(p)) > s.remaining {
-		p = p[:s.remaining]
-	}
-	n, err := s.ReadWriteCloser.Read(p)
-	s.remaining -= uint32(n)
-	return n, err
-}
-func connect(ctx context.Context, spec *Definition) (*sftp.Client, io.Closer, error) {
-	stream, err := secure.DialSFTP(ctx, spec.Destination)
-	if err != nil {
-		return nil, nil, err
-	}
-	client, err := sftp.NewClientPipe(&packetStream{ReadWriteCloser: stream}, stream, sftp.MaxPacket(32<<10), sftp.UseConcurrentReads(false), sftp.UseConcurrentWrites(false))
-	if err != nil {
-		stream.Close()
-		return nil, nil, err
-	}
-	return client, stream, nil
-}
 func remoteDirectory(client *sftp.Client, directory string) error {
 	current := "/"
 	for _, part := range strings.Split(strings.TrimPrefix(directory, "/"), "/") {
@@ -98,31 +49,16 @@ func verifyRemote(ctx context.Context, client *sftp.Client, name string, spec *D
 	if err != nil || !st.Mode().IsRegular() || st.Size() != spec.Source.Size {
 		return errors.New("remote descriptor differs")
 	}
-	hash := secure.NewDigest()
-	buffer := make([]byte, 32<<10)
-	var offset int64
-	for offset < spec.Source.Size {
-		if err = ctx.Err(); err != nil {
+	digest, err := ReadExactly(client, f, spec.Source.Size, nil, pace.Sparingly(func() error {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err = check(); err != nil {
-			return err
-		}
-		want := min(int64(len(buffer)), spec.Source.Size-offset)
-		n, readErr := io.ReadFull(f, buffer[:want])
-		if n > 0 {
-			hash.Write(buffer[:n])
-			offset += int64(n)
-		}
-		if readErr != nil {
-			return readErr
-		}
+		return check()
+	}))
+	if err != nil {
+		return err
 	}
-	var tail [1]byte
-	if n, readErr := f.Read(tail[:]); n != 0 || readErr != io.EOF {
-		return errors.New("remote file extended")
-	}
-	if fmt.Sprintf("%x", hash.Sum(nil)) != spec.Source.SHA256 {
+	if digest != spec.Source.SHA256 {
 		return errors.New("remote digest differs")
 	}
 	return f.Close()
@@ -134,16 +70,91 @@ func receipt(d *store.Delivery, spec *Definition, reconciled bool) json.RawMessa
 	return result
 }
 
+// admit asks for the current approvals before a sending place is taken.
+func (s *Service) admit(ctx context.Context, scope store.Scope, id string) (*Definition, error) {
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	t, _, planned, err := s.begin(ctx, scope, id, false)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	if err = t.CheckExecutionBinding(ctx, planned.Binding); err != nil {
+		return nil, err
+	}
+	if err = t.CheckOutboundDispatch(ctx, id); err != nil {
+		return nil, err
+	}
+	return planned, t.Tx.Commit(ctx)
+}
+
+// A worker that disappears gives its delivery up when its lease runs out. The
+// first minute that is soon, so that small files are not held up. An attempt
+// that has lasted longer gets longer leases, because each renewal is an event
+// and a large file on a slow line would leave thousands of them.
+const (
+	shortLease = 30 * time.Second
+	longLease  = 2 * time.Minute
+)
+
+// holdLease keeps the lease of a running attempt until stop closes or ctx ends.
+// Every five seconds it asks whether the attempt may go on at all; it renews
+// when a third of the lease has passed.
+func (s *Service) holdLease(ctx context.Context, stop <-chan struct{}, scope store.Scope, id, owner string, fence int64) error {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	began := time.Now()
+	renewed, lease, renewal := began, shortLease, "renew"
+	for {
+		select {
+		case <-stop:
+			return nil
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+		if time.Since(renewed) < lease/3 {
+			if err := s.checkLease(ctx, scope, id, owner, fence); err != nil {
+				return err
+			}
+			continue
+		}
+		if time.Since(began) > time.Minute {
+			lease, renewal = longLease, "renew-long"
+		}
+		renewed = time.Now()
+		if _, err := s.transition(ctx, scope, id, owner, fence, renewal, nil); err != nil {
+			return err
+		}
+	}
+}
+
+// giveBack ends an attempt whose time is up, or whose worker was told to stop,
+// and says so, instead of leaving the delivery to its lease. Nothing was
+// published while it was staging; after that the partner may have the file. It
+// returns nil if the attempt no longer held the delivery.
+func (s *Service) giveBack(ctx context.Context, scope store.Scope, id, owner string, fence int64, why string) *store.Delivery {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if d, err := s.transition(ctx, scope, id, owner, fence, "retry", observation(why)); err == nil {
+		return d
+	}
+	d, err := s.transition(ctx, scope, id, owner, fence, "ambiguous", observation("worker_lost_during_publication"))
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
 // Work executes one intent, with one leased stream. It never scans unrelated
 // actors or retries an uncertain publication. Calls may be safely scheduled again.
 func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *store.Delivery, err error) {
 	// A refused lease renewal stops the attempt. The refusal is the cause
 	// of that stop, so the attempt reports it (usually the fence: another
 	// worker holds the lease) rather than a bare "context canceled".
+	asked := ctx
 	ctx, refuse := context.WithCancelCause(ctx)
 	defer refuse(nil)
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
 	defer func() {
 		if err != nil && errors.Is(err, context.Canceled) {
 			if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) && !errors.Is(cause, context.DeadlineExceeded) {
@@ -160,21 +171,12 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if ctx, err = s.Custody.DB.Connecting(ctx, scope.Tenant); err != nil {
 		return nil, err
 	}
-	admission, _, planned, err := s.begin(ctx, scope, id, false)
+	planned, err := s.admit(ctx, scope, id)
 	if err != nil {
 		return nil, err
 	}
-	if err = admission.CheckExecutionBinding(ctx, planned.Binding); err != nil {
-		admission.Tx.Rollback(ctx)
-		return nil, err
-	}
-	if err = admission.CheckOutboundDispatch(ctx, id); err != nil {
-		admission.Tx.Rollback(ctx)
-		return nil, err
-	}
-	if err = admission.Tx.Commit(ctx); err != nil {
-		return nil, err
-	}
+	ctx, cancel := context.WithTimeout(ctx, s.limit(planned.Source.Size))
+	defer cancel()
 	slot := s.Custody.DB.DeliveryWorkerSlot
 	if planned.Encryption != nil {
 		slot = s.Custody.DB.EncryptionWorkerSlot
@@ -200,24 +202,23 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		return d, nil
 	}
 	fence := d.Fence
+	defer func() {
+		switch {
+		case err == nil:
+		case ctx.Err() == context.DeadlineExceeded:
+			if late := s.giveBack(asked, scope, id, owner, fence, "attempt_time_exceeded"); late != nil {
+				d, err = late, nil
+			}
+		case asked.Err() != nil:
+			s.giveBack(asked, scope, id, owner, fence, "attempt_interrupted")
+		}
+	}()
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if _, err := s.transition(ctx, scope, id, owner, fence, "renew", nil); err != nil {
-					refuse(err)
-					return
-				}
-			}
+		if err := s.holdLease(ctx, stop, scope, id, owner, fence); err != nil {
+			refuse(err)
 		}
 	}()
 	defer func() { close(stop); cancel(); <-done }()
@@ -299,7 +300,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if spec.FTPS != nil {
 		return s.workFTPS(ctx, scope, d, spec, owner, fence, check, source)
 	}
-	client, stream, err := connect(ctx, spec)
+	client, stream, err := OpenSFTP(ctx, spec.Destination)
 	if err != nil {
 		// A host key other than the pinned one is named, with the key the
 		// receiver showed: it needs the partner, not the network, before a
@@ -347,25 +348,17 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	if err = remote.Chmod(0600); err != nil {
 		return stageFailure("receiver_stage_mode_failed")
 	}
-	hash := secure.NewDigest()
-	buffer := make([]byte, 32<<10)
-	var offset int64
-	for offset < spec.Source.Size {
-		if err = check(); err != nil {
-			return nil, err
-		}
-		n, readErr := io.ReadFull(source, buffer[:min(int64(len(buffer)), spec.Source.Size-offset)])
-		if readErr != nil {
-			return stageFailure("source_read_failed")
-		}
-		hash.Write(buffer[:n])
-		written, writeErr := remote.Write(buffer[:n])
-		if writeErr != nil || written != n {
-			return stageFailure("receiver_stage_write_failed")
-		}
-		offset += int64(n)
+	out := &outgoing{from: source, left: spec.Source.Size, hash: secure.NewDigest(), glance: orHangUp(pace.Sparingly(check), func() { stream.Close() })}
+	_, err = remote.ReadFromWithConcurrency(out, underWay)
+	switch {
+	case out.refused != nil:
+		return nil, out.refused
+	case out.broken != nil:
+		return stageFailure("source_read_failed")
+	case err != nil:
+		return stageFailure("receiver_stage_write_failed")
 	}
-	if fmt.Sprintf("%x", hash.Sum(nil)) != spec.Source.SHA256 {
+	if fmt.Sprintf("%x", out.hash.Sum(nil)) != spec.Source.SHA256 {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("source_changed_during_delivery"))
 	}
 	if err = remote.Sync(); err != nil {
@@ -496,6 +489,7 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	if err = check(); err != nil {
 		return err
 	}
+	glance := pace.Sparingly(check)
 	if spec.AS2 != nil {
 		// This profile has no read-only peer receipt query. Preserve an
 		// ambiguous result or the sealed MDN already recorded by Work.
@@ -508,40 +502,40 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 	var gcsObject *secure.GCSObject
 	var graphItem *secure.GraphItem
 	if spec.AS1 != nil {
-		receiptObserved, err = s.observeAS1(ctx, t.Scope, d, spec, check)
+		receiptObserved, err = s.observeAS1(ctx, t.Scope, d, spec, glance)
 	} else if spec.AS3 != nil {
-		receiptObserved, err = observeAS3(ctx, d, spec, check)
+		receiptObserved, err = observeAS3(ctx, d, spec, glance)
 	} else if spec.S3 != nil {
-		object, err = observeS3(ctx, d, spec, check)
+		object, err = observeS3(ctx, d, spec, glance)
 	} else if spec.AzureBlob != nil {
-		blob, err = observeAzureBlob(ctx, d, spec, check)
+		blob, err = observeAzureBlob(ctx, d, spec, glance)
 	} else if spec.GCS != nil {
-		gcsObject, err = observeGCS(ctx, d, spec, check)
+		gcsObject, err = observeGCS(ctx, d, spec, glance)
 	} else if spec.GraphDrive != nil {
-		graphItem, err = observeGraphDrive(ctx, d, spec, check)
+		graphItem, err = observeGraphDrive(ctx, d, spec, glance)
 	} else if spec.SMB != nil {
-		err = observeSMB(ctx, d, spec, check)
+		err = observeSMB(ctx, d, spec, glance)
 	} else if spec.AS4 != nil {
-		receiptObserved, err = s.observeAS4(ctx, t.Scope, d, spec, check)
+		receiptObserved, err = s.observeAS4(ctx, t.Scope, d, spec, glance)
 	} else if spec.OFTP2 != nil {
-		receiptObserved, err = s.observeOFTP2(ctx, t.Scope, d, spec, check)
+		receiptObserved, err = s.observeOFTP2(ctx, t.Scope, d, spec, glance)
 	} else if spec.PeSIT != nil {
-		receiptObserved, err = s.observePeSIT(ctx, t.Scope, d, spec, check)
+		receiptObserved, err = s.observePeSIT(ctx, t.Scope, d, spec, glance)
 	} else if spec.JetStream != nil {
-		sequence, err = observeJetStream(ctx, d, spec, check)
+		sequence, err = observeJetStream(ctx, d, spec, glance)
 	} else if spec.DAV != nil {
-		err = observeDAV(ctx, d, spec, check)
+		err = observeDAV(ctx, d, spec, glance)
 	} else if spec.FTPS != nil {
-		err = observeFTPS(ctx, d, spec, check)
+		err = observeFTPS(ctx, d, spec, glance)
 	} else {
 		var client *sftp.Client
 		var stream io.Closer
-		client, stream, err = connect(ctx, spec)
+		client, stream, err = OpenSFTP(ctx, spec.Destination)
 		if err == nil {
 			defer stream.Close()
 			defer client.Close()
 			if err = remoteDirectory(client, spec.Directory); err == nil {
-				err = verifyRemote(ctx, client, finalPath(d, spec), spec, check)
+				err = verifyRemote(ctx, client, finalPath(d, spec), spec, glance)
 			}
 		}
 	}

@@ -299,7 +299,6 @@ func newGraphClient(ctx context.Context, d GraphDriveDestination, check func() e
 		// One exchange per connection: a write is never replayed on a
 		// reused connection.
 		transport.DisableKeepAlives = true
-		transport.ResponseHeaderTimeout = 60 * time.Second
 		return graphPeer{address: address, serverName: serverName, transport: transport,
 			client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 	}
