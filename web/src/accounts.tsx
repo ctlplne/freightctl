@@ -10,6 +10,7 @@ import {
   ApiError,
   asAccount,
   asAccountPage,
+  grantablePermissions,
   object,
   type Account,
   type AccountCommand,
@@ -260,7 +261,7 @@ export function Accounts({
         <BulkRevoke
           api={api}
           selected={[...picked.values()]}
-          grantable={session.identity.permissions}
+          grantable={grantablePermissions(session)}
           onClear={() => setPicked(new Map())}
           onDone={() => setReload((v) => v + 1)}
           onNotice={setNotice}
@@ -370,7 +371,7 @@ export function Accounts({
           </label>
           <fieldset className="account-grants">
             <legend>Permissions</legend>
-            {session.identity.permissions.map((p) => (
+            {grantablePermissions(session).map((p) => (
               <label key={p}>
                 <input
                   type="checkbox"
@@ -382,6 +383,8 @@ export function Accounts({
                   }
                 />
                 {p}
+                {p === "operate" &&
+                  " (carries out what every account has approved; for a worker's own account)"}
               </label>
             ))}
           </fieldset>

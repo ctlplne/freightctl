@@ -1,8 +1,8 @@
 # Send what is approved
 
 An approved delivery is a decision, not yet a transfer. A **delivery worker**
-carries it out: it sends whatever one account has approved as soon as it is
-due, and keeps trying while a partner's server is away.
+carries it out: it sends whatever has been approved as soon as it is due, and
+keeps trying while a partner's server is away.
 
 ELI5: the postmen of one office. They take what lies ready, one parcel for each
 partner in turn. One rings at a new door and comes back later where nobody
@@ -12,9 +12,22 @@ nobody is sure that a parcel was taken they look, and never leave a second one.
 
 ## Start one
 
+One worker serves a whole workspace. It gets an account of its own whose only
+permission is `operate`. In the browser choose **Accounts**, then **New account**,
+the root `/` and `operate`, or on the command line:
+
 ```sh
-freightctl delivery-worker --dsn-file .private/pg-runtime.dsn --storage .private/custody \
-  --token-file .private/operator.token --tenant "$tenant" --partner "$partner"
+freightctl token --token-file .private/worker.token
+echo '{"operation":"create","account_id":"'$(uuidgen | tr A-Z a-z)'","expected_revision":0,"policy":{"label":"Delivery worker","namespace_root":"/","permissions":["operate"]}}' > .private/worker.json
+freightctl account-create --tenant "$tenant" --partner "$partner" --token-file .private/manager.token \
+  --new-token-file .private/worker.token --request-file .private/worker.json --idempotency-key delivery-worker
+```
+
+Then start it on a machine that reaches the custody storage:
+
+```sh
+freightctl delivery-worker --all-accounts --dsn-file .private/pg-runtime.dsn --storage .private/custody \
+  --token-file .private/worker.token --tenant "$tenant" --partner "$partner"
 ```
 
 It runs until it is stopped, with a pause of five seconds (`--poll`, one
@@ -26,16 +39,53 @@ Each attempt is one line of JSON on standard output:
 
 ```json
 {"delivery_id":"…","state":"succeeded","code":"remote_file_integrity_observed","attempts":1}
-{"delivery_id":"…","run_id":"…","state":"retry","code":"receiver_connection_failed","attempts":3,"next_at":"2026-12-25T07:50:41Z"}
+{"delivery_id":"…","run_id":"…","account_id":"…","state":"retry","code":"receiver_connection_failed","attempts":3,"next_at":"2026-12-25T07:50:41Z"}
 ```
 
-The worker acts for the account whose credential it has, with that account's
-rights. It needs `read` and `deliver` at the root `/`, `workflow_execute` for
-workflow runs, and `connections_manage` with `admin` to look up uncertain
-outcomes. Start one for each account that approves deliveries or starts runs.
-The [schedule worker](scheduled-workflows.md#run-the-worker) also sends the
-runs of its schedule; both may work side by side, and so may several delivery
-workers.
+`account_id` is the account that approved it. Several workers may work side by
+side. The [schedule worker](scheduled-workflows.md#run-the-worker) also sends the
+runs of its schedule.
+
+### In the owner's place
+
+ELI5: an office has one postman, not one for each desk. He carries what lies in
+the trays for outgoing mail. He writes no letter, opens none and decides nothing,
+and the book says of every letter who sent it and who carried it.
+
+An account with `operate` and the whole workspace (`/`) as its folder carries out
+what other accounts approved. For each delivery freightctl takes the place of its
+owner, and asks everything that it would ask the owner: whether the account is
+alive, has the rights and the authority of the moment of approval, whether the
+approvals hold and the connection is active. Each step in the book has the owner
+as `actor_id` and the worker's account as `operated_by`.
+
+- In that place the worker has three rights of the owner: `read`, `deliver` and
+  `workflow_execute`. It can approve nothing, make no delivery and no connection
+  in the owner's name. If the owner has `admin`, the worker may read the approved
+  file also where it belongs to somebody else in the workspace, and does nothing
+  else with that right.
+- For itself the account sees no delivery, no run and no file. PostgreSQL tells
+  it which delivery is next, whose it is and to which server it goes.
+- A stolen credential of such an account can therefore only do what the worker
+  does: send what was approved, to the servers for which it was approved.
+- An owner who may not manage connections has uncertain outcomes looked up as
+  well.
+- An operator that sends for somebody counts as [use of that
+  account](account-inactivity.md).
+
+People who sign in through an identity provider are signed in for minutes. What
+they approved in the evening is sent at night if the workspace has a
+[rule for what people leave behind](link-grace.md): so many days after their latest
+sign-in, and the consent of a second person holds as long. Without the rule the
+worker says that something waits (`owner_access_changed`), and sends it after their
+next sign-in. It says the same when the owner's rights were changed since; then the
+delivery has to be approved anew.
+
+### For one account only
+
+Without `--all-accounts` a worker acts for the account whose credential it has. That
+account needs `read` and `deliver` at the root `/`, `workflow_execute` for workflow
+runs, and `connections_manage` with `admin` to look up uncertain outcomes.
 
 ## What it takes up
 
@@ -46,6 +96,7 @@ workers.
 | was left by a worker that disappeared | takes it over once the old lease has run out |
 | has an uncertain outcome (`ambiguous`) of the last 24 hours | looks at the receiver whether the exact file is there, soon at first and then at least every half hour, and never sends it again. AS2 has no such question; its receipt decides |
 | still needs a second person's approval | says how many there are (`independent_dispatch_approval_required`) and goes on with the others |
+| belongs to an account that may not send now, or has other rights than when it was approved | says how many there are (`owner_access_changed`, with `--all-accounts`) and goes on with the others |
 | cannot be tried at all, for example because its connection was revoked | says so once (`attempt_not_possible`, with the reason) and asks again after five seconds, a minute, and then up to every five minutes |
 
 Every attempt passes the same checks as one started by hand: current rights,
@@ -221,6 +272,11 @@ stock OpenSSH that the test shuts and opens:
 - `TestASlowPartnerLeavesAHandForTheOthers` and `TestOneHandRingsAtANewDoor`: a
   partner on a slow line gets two of three hands, and a small file for somebody
   else, queued much later, arrives meanwhile.
+- `TestOneWorkerCarriesWhatEverybodyApproved`, `TestAnOperatorDecidesNothing`,
+  `TestWhatPeopleApprovedOutlastsTheirSignIn` and
+  `TestAnOperatorSettlesALostAnswerForItsOwner`: one worker sends for two people,
+  and has none of their other rights; what they approved arrives twenty hours after
+  their sign-in with the rule, and waits without it.
 - `TestADeliveryGivesUpAfterSixtyAttemptsAndStartsAnewWhenAsked`,
   `TestARunIsTriedAgainWhereItStood` and
   `TestAConsentCoversItsNumberOfAttempts`: the limits above, also against

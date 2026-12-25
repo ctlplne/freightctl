@@ -3,10 +3,13 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 )
@@ -83,8 +86,42 @@ func TestPartnerEnrollmentRequiresSeparateAuthorityAndPreservesScope(t *testing.
 	if _, err = db.RegisterPartner(ctx, scope, "enroll", changed); !errors.Is(err, ErrConflict) {
 		t.Fatal("changed enrollment replayed", err)
 	}
-	page, err := db.Partners(ctx, scope, "", 1)
-	if err != nil || len(page.Partners) != 1 || page.Next == "" {
+	// An administrator from before the right to operate enrolls a partner whose
+	// first administrator has it, and still gives nobody another right.
+	admin, err := connect(ctx, adminPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	older := func(change string) {
+		t.Helper()
+		tx, err := admin.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		for _, sql := range []string{`SET LOCAL session_replication_role=replica`, `UPDATE credentials SET permissions=` + change + ` WHERE actor_id='` + identity.Actor + `'`} {
+			if _, err = tx.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	older(`array_remove(array_remove(permissions,'operate'),'ai_manage')`)
+	more := c
+	more.Partner, more.Admin, more.Label, more.Credential = secure.NewID(), secure.NewID(), "Partner of an older workspace", secure.Digest([]byte("another synthetic token"))
+	if _, err = db.RegisterPartner(ctx, scope, "older-more", more); !errors.Is(err, ErrForbidden) {
+		t.Fatal("an administrator gave away a right that they do not have", err)
+	}
+	more.Permissions = []string{"accounts_manage", "admin", "operate"}
+	if _, err = db.RegisterPartner(ctx, scope, "older", more); err != nil {
+		t.Fatal("a partner enrolled from an older workspace", err)
+	}
+	older(`permissions||ARRAY['operate','ai_manage']`)
+	page, err := db.Partners(ctx, scope, "", 2)
+	if err != nil || len(page.Partners) != 2 || page.Next == "" {
 		t.Fatal("directory pagination", err)
 	}
 	page2, err := db.Partners(ctx, scope, page.Next, 1)
@@ -331,5 +368,82 @@ func TestTenantDirectoryGrantCannotExpandInitialAdministratorPermissions(t *test
 	identity, err := db.Identity(ctx, Scope{Tenant: c.Tenant, Partner: request.Partner, TokenHash: request.Credential})
 	if err != nil || identity.TenantAdministration || len(identity.Permissions) != len(grants) {
 		t.Fatal("initial administrator authority changed", err)
+	}
+}
+
+// The program refuses to give away a right that a manager does not have, and so
+// does PostgreSQL if something wrote past the program. "operate" is the one that
+// every manager may give.
+func TestPostgreSQLGivesNobodyARightThatTheirManagerLacks(t *testing.T) {
+	f := newBrowserFixture(t)
+	admin, err := connect(f.ctx, f.adminPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	identity, err := f.db.Identity(f.ctx, f.scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = AdministerTenant(f.ctx, f.adminPath, f.scope.Tenant, f.scope.Partner, "grant", TenantAdminCommand{Operation: "grant", Actor: identity.Actor, ExpectedAuthority: identity.AuthorityRevision}); err != nil {
+		t.Fatal(err)
+	}
+	older, err := admin.Begin(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer older.Rollback(f.ctx)
+	for _, sql := range []string{`SET LOCAL session_replication_role=replica`, `UPDATE credentials SET permissions=array_remove(array_remove(permissions,'operate'),'ai_manage')`} {
+		if _, err = older.Exec(f.ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = older.Commit(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	hash := secure.Digest([]byte("past the program"))
+	written := map[string]func(tx *Transaction, now time.Time, permissions []string) error{
+		"account": func(tx *Transaction, now time.Time, permissions []string) error {
+			id, event := secure.NewID(), secure.NewID()
+			definition := accountDefinition{AccountPolicy: AccountPolicy{Label: "Made past the program", Root: "/", Permissions: permissions}, CredentialHash: hash}
+			account := Account{ID: id, AccountPolicy: definition.AccountPolicy, Revision: 1, AuthorityRevision: 1, State: "active", EventID: &event, ObservedAt: now}
+			payload, _ := json.Marshal(map[string]any{"account_id": id, "revision": 1, "authority_revision": 1, "operation": "create", "request_key": "past", "request_hash": hash, "definition": definition, "account": account})
+			encoded, _ := json.Marshal(definition)
+			if _, err := tx.Tx.Exec(f.ctx, `INSERT INTO events(tenant_id,partner_id,event_id,actor_id,kind,resource_id,payload,happened_at) VALUES($1,$2,$3,$4,'AccountChanged',$5,$6,$7)`, f.scope.Tenant, f.scope.Partner, event, tx.Actor, id, payload, now); err != nil {
+				t.Fatal(err)
+			}
+			_, err := tx.Tx.Exec(f.ctx, `INSERT INTO account_revisions(tenant_id,partner_id,manager_actor_id,account_id,revision,authority_revision,operation,request_key,request_hash,definition,event_id) VALUES($1,$2,$3,$4,1,1,'create','past',$5,$6,$7)`, f.scope.Tenant, f.scope.Partner, tx.Actor, id, hash, encoded, event)
+			return err
+		},
+		"partner": func(tx *Transaction, now time.Time, permissions []string) error {
+			c := PartnerCommand{ExpectedAuthority: 1, ExpectedTenant: 1, Partner: secure.NewID(), Admin: secure.NewID(), Label: "Made past the program", AdminLabel: "Administrator", Credential: hash, Permissions: append([]string{"accounts_manage", "admin"}, permissions...)}
+			enrolled := secure.NewID()
+			r := Partner{ID: c.Partner, Admin: c.Admin, Label: c.Label, AdminLabel: c.AdminLabel, Root: "/", Permissions: c.Permissions, Event: secure.NewID(), RegisteredAt: &now}
+			result, _ := json.Marshal(r)
+			data, _ := json.Marshal(c)
+			payload, _ := json.Marshal(map[string]any{"request_key": "past", "request_hash": hash, "definition": c, "partner": r, "enrollment_event_id": enrolled})
+			if _, err := tx.Tx.Exec(f.ctx, `INSERT INTO events(tenant_id,partner_id,event_id,actor_id,kind,resource_id,payload,happened_at) VALUES($1,$2,$3,$4,'PartnerRegistered',$5,$6,$7)`, f.scope.Tenant, f.scope.Partner, r.Event, tx.Actor, c.Partner, payload, now); err != nil {
+				t.Fatal(err)
+			}
+			_, err := tx.Tx.Exec(f.ctx, `INSERT INTO partner_registrations(tenant_id,partner_id,actor_id,target_partner_id,admin_id,request_key,request_hash,definition,event_id,enrollment_event_id,result) VALUES($1,$2,$3,$4,$5,'past',$6,$7,$8,$9,$10)`, f.scope.Tenant, f.scope.Partner, tx.Actor, c.Partner, c.Admin, hash, data, r.Event, enrolled, result)
+			return err
+		},
+	}
+	for what, write := range written {
+		for right, may := range map[string]bool{"operate": true, "ai_manage": false} {
+			tx, err := f.db.Begin(f.ctx, f.scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now, err := tx.DatabaseTime(f.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = write(tx, now.UTC(), []string{right})
+			if may && err != nil || !may && (err == nil || !strings.Contains(err.Error(), "manager authority")) {
+				t.Errorf("%s with %s: %v", what, right, err)
+			}
+			tx.Tx.Rollback(f.ctx)
+		}
 	}
 }

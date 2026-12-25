@@ -65,7 +65,7 @@ func (t *Transaction) Entry(ctx context.Context, actual string) (*PathEntry, err
 // account group gives its group bits only to that group's members and its
 // other bits to everyone else.
 func (t *Transaction) EntryMode(e *PathEntry, mask uint32) error {
-	if t.Has("admin") {
+	if t.opensAll() {
 		return nil
 	}
 	bits := (e.Mode >> 3) & 7
@@ -774,7 +774,7 @@ func (t *Transaction) FileAccessibleMode(ctx context.Context, id string, mask ui
 }
 
 func (t *Transaction) fileAccessibleMode(ctx context.Context, id string, mask uint32) error {
-	if t.Has("admin") && t.Root == "/" {
+	if t.opensAll() && t.Root == "/" {
 		return nil
 	}
 	var ownRaw bool

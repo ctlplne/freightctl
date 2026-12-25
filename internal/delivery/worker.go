@@ -537,7 +537,8 @@ func (s *Service) mayLook(ctx context.Context, t *store.Transaction, d *store.De
 	if err := t.Reauthorize(ctx); err != nil {
 		return err
 	}
-	if err := require(t, management); err != nil {
+	// Looking for somebody else is what an operator is there for.
+	if err := require(t, management && !t.CarriesOut()); err != nil {
 		return err
 	}
 	if err := t.CheckExecutionObservationBinding(ctx, spec.Binding); err != nil {

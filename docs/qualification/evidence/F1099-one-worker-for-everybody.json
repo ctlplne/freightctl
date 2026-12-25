@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "id": "F1099",
+  "observed_at": "2026-12-26",
+  "base_candidate": "7667844c",
+  "qualification_claim": false,
+  "scope": "One delivery worker sends what every account of a workspace has approved, single files and workflow runs, with an account of its own that may do nothing else (docs/delivery-worker.md#in-the-owners-place).",
+  "contract": [
+    "A new right, operate, is all that the worker's account needs. For itself it reads no delivery, no run and no file, and approves and creates nothing. PostgreSQL tells it which delivery is next, whose it is and to which server it goes, and tells nobody else (migration 212).",
+    "For each delivery the worker takes the place of its owner. Everything that would be asked of the owner is asked: whether the account is alive, its rights and authority of the moment of approval, approvals, connection, network rules, lease and fence. Of the owner's rights it uses read, deliver and workflow_execute. Each step in the journal names the owner as actor and the worker's account as operated_by.",
+    "A fetched file goes on if the owner may still fetch it, and an administrator's approved file goes out also where it belongs to somebody else. Both are questions about the owner's rights; the worker gets neither right.",
+    "What people approved who sign in through an identity provider is sent for so many days after their latest sign-in, if the workspace has the rule for what people leave behind. The consent of a second person holds as long. Without the rule the worker says that something waits, and for how many deliveries.",
+    "An owner who leaves, or whose rights changed, stops their own deliveries and nobody else's. When the worker's own account ends, so does the worker.",
+    "Every manager may give operate, and only operate, without having it. Otherwise nobody in a workspace from before this version could start a worker. PostgreSQL holds the same rule for accounts and for the first administrator of a new partner."
+  ],
+  "first_failures": [
+    "Before: a worker had the credential of the account that approved. Ten people who approve needed ten processes, and people who sign in through a provider could have none, because they have no credential that lasts.",
+    "Found by tests written for this slice, before it was committed: a manager of an older workspace could not make the worker's account, neither in the program nor in PostgreSQL; enrolling a partner failed with the twenty-second right (F1099-store.log, F1099-suites.log).",
+    "Found by the calendar worker that builds on this: a run of a fetched file, and a file of somebody else that an administrator approved, ended in 'permission denied' (the test for both failed first)."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 60 to 180; Go 1.27.5; private native PostgreSQL 16.16 at schema 212; stock OpenSSH as the partner. No inference.",
+    "journeys": "One worker sends single files, a run in its order, somebody else's file and a fetched file for two people; the journal names both accounts. Somebody leaves in the middle. A file approved twenty hours after nobody signed in arrives with the rule and waits without it. A lost answer is looked up for an owner who may not manage connections. Of six thousand waiting files PostgreSQL reads fewer than two hundred. The command runs as a process with an account made by the documented commands.",
+    "tests": "On the final tree (F1099-focus.log): the worker's and the delivery worker's sixteen tests with the race detector; the whole store and architecture packages; 147 tests of the commands; 23 of the API about accounts, partners, held files and workflows; 186 of the workflows about collections, schedules, consents and runs. Two tests fail as before, because they dump a database with the pg_dump of a Docker container that is stopped here. The broad run (F1099-suites.log) was ended at the workflow package after 78 minutes on the busy machine and had shown the partner defect that is named above; its other failures were programs that refused a database made from an earlier text of migration 212. Four hundred and seventy-four console tests pass, and 52 of 52 API contracts are valid.",
+    "breaks": "Each of twenty-seven rules was taken out once, and a test noticed it. Four were noticed only after a test was made stricter, and two needed a new one, because the program refuses before PostgreSQL is asked (F1099-breaks.log, F1099-breaks2.log).",
+    "logs": {
+      "operator": {
+        "sha256": "f093867505198270fc6742a6fb558b0a2dbf3bf61d2a0582d51eff04e248e82d",
+        "bytes": 711
+      },
+      "store": {
+        "sha256": "63f35b102c131b5e24d9675896319035d71b8a0528126ed91d1d7bc0c79139ef",
+        "bytes": 1041
+      },
+      "breaks": {
+        "sha256": "54db8fc4fb033b9e5aa63efc08ead8a79a288a09ab4015e43c432a5eacc6bbf3",
+        "bytes": 3557
+      },
+      "breaks2": {
+        "sha256": "03114fb78f95dd3df2fadb9189ade5ff0f0100a4cf64c84d1ee8d90821fcb7a3",
+        "bytes": 2026
+      },
+      "suites": {
+        "sha256": "c29606cf6dade8cc40ab669bbe1fc090c11aadb3b85a36e4a04aaf387990a725",
+        "bytes": 57881
+      },
+      "focus": {
+        "sha256": "4b252e61410f804f83aa841144d26e28e2d98c8303bb801d54b450d4208107ee",
+        "bytes": 131412
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "Schedules and collections still need a worker of their owner each. The evaluation deployment starts no worker. Workers on several machines were not run."
+}

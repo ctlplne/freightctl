@@ -3,10 +3,11 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
-// DueDelivery is one of the caller's own deliveries that something can be
-// done for now: it may be sent, or its uncertain outcome may be looked at.
+// DueDelivery is a delivery that something can be done for now: it may be sent, or its uncertain outcome may be looked at.
 type DueDelivery struct {
 	ID string
 	// RunID and StepID name the workflow run it belongs to, if any.
@@ -16,6 +17,8 @@ type DueDelivery struct {
 	Server string
 	// ChangedAt is when it came into this state.
 	ChangedAt time.Time
+	// Owner is the account that approved it, where an operator asks for all.
+	Owner string
 }
 
 // DueQuestion is what a worker knows when it asks what comes next.
@@ -116,4 +119,74 @@ func listed(names []string) []string {
 		return []string{}
 	}
 	return names
+}
+
+// WaitingForSomebody counts deliveries that are due and that no worker carries
+// for now: those that still need a second person, and those whose owner may no
+// longer send, or has other rights than when it was approved.
+type WaitingForSomebody struct{ Consent, Owner int }
+
+// OwnersWhoSend lists the accounts whose approved deliveries an operator may
+// carry out now, by the same rule as actForOwner, as three lists that
+// PostgreSQL's functions of migration 212 take: their IDs, their authority and
+// whether each may run workflows.
+type OwnersWhoSend struct {
+	id        []string
+	authority []int64
+	mayRun    []bool
+}
+
+// OwnersWhoSend asks for them.
+func (t *Transaction) OwnersWhoSend(ctx context.Context) (*OwnersWhoSend, error) {
+	if !t.Operates() {
+		return nil, ErrForbidden
+	}
+	o := &OwnersWhoSend{id: []string{}, authority: []int64{}, mayRun: []bool{}}
+	rows, err := t.Tx.Query(ctx, `SELECT c.actor_id::text,c.authority_revision,'workflow_execute'=ANY(c.permissions) FROM credentials c
+		WHERE c.namespace_root='/' AND c.permissions @> ARRAY['read','deliver']::text[] AND c.revoked_at IS NULL
+		 AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp() OR freightctl_links_until(c.tenant_id,c.partner_id,c.signed_in_at)>clock_timestamp())
+		 AND freightctl_account_in_use(c.tenant_id,c.partner_id,c.actor_id)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var authority int64
+		var mayRun bool
+		if err = rows.Scan(&id, &authority, &mayRun); err != nil {
+			return nil, err
+		}
+		o.id, o.authority, o.mayRun = append(o.id, id), append(o.authority, authority), append(o.mayRun, mayRun)
+	}
+	return o, rows.Err()
+}
+
+// DueForAll is DueDeliveries for the deliveries of all owners. The caller hears
+// which delivery is next, whose it is and where it goes, and nothing else of it.
+func (t *Transaction) DueForAll(ctx context.Context, owners *OwnersWhoSend, ask DueQuestion) ([]DueDelivery, error) {
+	// The reader that may look at everybody's deliveries must still be the
+	// isolated role that owns only its three functions.
+	var safe bool
+	if err := t.Tx.QueryRow(ctx, `SELECT freightctl_drain_reader_safe()`).Scan(&safe); err != nil {
+		return nil, err
+	}
+	if !safe {
+		return nil, ErrIsolation
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT delivery_id::text,owner_id::text,coalesce(run_id::text,''),coalesce(step_id,''),state,server,changed_at FROM freightctl_deliveries_due($1::uuid[],$2,$3,$4::uuid[],$5,$6,$7,$8)`,
+		owners.id, owners.authority, owners.mayRun, listed(ask.Skip), listed(ask.Closed), listed(ask.Served), ask.Limit, uncertainFor.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (d DueDelivery, err error) {
+		err = row.Scan(&d.ID, &d.Owner, &d.RunID, &d.StepID, &d.State, &d.Server, &d.ChangedAt)
+		return d, err
+	})
+}
+
+// WaitingForAll counts what waits for somebody.
+func (t *Transaction) WaitingForAll(ctx context.Context, owners *OwnersWhoSend) (w WaitingForSomebody, err error) {
+	err = t.Tx.QueryRow(ctx, `SELECT consent,access FROM freightctl_deliveries_waiting($1::uuid[],$2)`, owners.id, owners.authority).Scan(&w.Consent, &w.Owner)
+	return w, err
 }

@@ -81,7 +81,7 @@ func collectionConnection(ctx context.Context, t *store.Transaction, source *Col
 		return nil, nil, ErrInput
 	}
 	for _, grant := range []string{"write", "list"} {
-		if e := t.Require(grant); e != nil {
+		if e := t.RequireOwner(grant); e != nil {
 			return nil, nil, e
 		}
 	}

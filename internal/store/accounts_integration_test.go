@@ -234,6 +234,45 @@ func TestAccountManagerCannotEscalateOrCrossScope(t *testing.T) {
 	}
 }
 
+// In a workspace that is older than the right to operate nobody has it. Its
+// managers can make, change and revoke the account of a worker all the same, and
+// still give nobody any other right that they do not have.
+func TestAManagerMakesTheAccountOfAWorker(t *testing.T) {
+	f := newBrowserFixture(t)
+	admin, err := connect(f.ctx, f.adminPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	tx, err := admin.Begin(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(f.ctx)
+	for _, sql := range []string{`SET LOCAL session_replication_role=replica`, `UPDATE credentials SET permissions=array_remove(array_remove(permissions,'operate'),'ai_manage')`} {
+		if _, err = tx.Exec(f.ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = tx.Commit(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	made := AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: secure.Digest([]byte(secure.NewID())), Policy: &AccountPolicy{Label: "Delivery worker", Root: "/", Permissions: []string{"operate"}}}
+	if _, err = f.db.ChangeAccount(f.ctx, f.scope, "make", made); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.db.ChangeAccount(f.ctx, f.scope, "rename", AccountCommand{Operation: "update", ID: made.ID, ExpectedRevision: 1, Policy: &AccountPolicy{Label: "Postman", Root: "/", Permissions: []string{"operate"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.db.ChangeAccount(f.ctx, f.scope, "revoke", AccountCommand{Operation: "revoke", ID: made.ID, ExpectedRevision: 2}); err != nil {
+		t.Fatal(err)
+	}
+	made.ID, made.CredentialHash, made.Policy = secure.NewID(), secure.Digest([]byte(secure.NewID())), &AccountPolicy{Label: "More than its maker", Root: "/", Permissions: []string{"ai_manage", "operate"}}
+	if _, err = f.db.ChangeAccount(f.ctx, f.scope, "more", made); err == nil {
+		t.Fatal("a manager gave away a right that they do not have")
+	}
+}
+
 func TestAccountConcurrentManagersSerializeBeforeSessionLocks(t *testing.T) {
 	f := newBrowserFixture(t)
 	scopes := []Scope{}

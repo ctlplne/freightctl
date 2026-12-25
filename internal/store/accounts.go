@@ -143,6 +143,15 @@ func normalizeAccount(c AccountCommand) (AccountCommand, error) {
 	}
 	return c, nil
 }
+
+// mayGive says whether a manager may give these rights, and change an account
+// that has them. Nobody gives away a right that they do not have, but for
+// "operate": in a workspace that is older than it nobody has it, and it lets an
+// account see and decide nothing.
+func (t *Transaction) mayGive(permissions []string) bool {
+	return !slices.ContainsFunc(permissions, func(p string) bool { return p != "operate" && !t.Has(p) })
+}
+
 func (t *Transaction) requireAccountManager() error {
 	if t.Root != "/" || !t.Has("admin") || !t.Has("accounts_manage") {
 		return ErrForbidden
@@ -359,10 +368,8 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 		if d.Revoked {
 			return nil, ErrState
 		}
-		for _, p := range a.Permissions {
-			if !t.Has(p) {
-				return nil, ErrForbidden
-			}
+		if !t.mayGive(a.Permissions) {
+			return nil, ErrForbidden
 		}
 		a.Revision++
 		switch c.Operation {
@@ -405,10 +412,8 @@ func (t *Transaction) changeAccount(ctx context.Context, key string, c AccountCo
 			a.AuthorityRevision++
 		}
 	}
-	for _, p := range a.Permissions {
-		if !t.Has(p) {
-			return nil, ErrForbidden
-		}
+	if !t.mayGive(a.Permissions) {
+		return nil, ErrForbidden
 	}
 	if c.Operation == "create" || c.Operation == "update" {
 		if a.ExpiresAt != nil && !a.ExpiresAt.After(now) {

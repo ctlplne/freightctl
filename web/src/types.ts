@@ -19,6 +19,8 @@ export interface PartnerCommand {
   credential_sha256: string;
   permissions: string[];
 }
+/** As many rights as there are (DefaultPermissions in internal/store/store.go). */
+export const mostPermissions = 22;
 export interface Partner {
   id: string;
   label: string;
@@ -31,7 +33,7 @@ export interface Partner {
 }
 export function asPartner(value: unknown): Partner {
   const o = object(value),
-    permissions = array(o, "permissions", 21).map((v) => {
+    permissions = array(o, "permissions", mostPermissions).map((v) => {
       if (typeof v !== "string" || v.length > 64)
         throw new ApiError("invalid_server_response", 502);
       return v;
@@ -773,6 +775,15 @@ export interface Account {
   // unless it is used; absent while the rule is off and for managers.
   stops_at?: string;
 }
+/**
+ * The rights that a manager can give in the browser: their own, and the one for a
+ * worker that carries out what everybody approved. Managers of a workspace that
+ * is older than that right do not have it themselves.
+ */
+export function grantablePermissions(session: Session): string[] {
+  const own = session.identity.permissions;
+  return own.includes("operate") ? own : [...own, "operate"];
+}
 export interface AccountCommand {
   operation: "create" | "update" | "rotate" | "revoke";
   account_id: string;
@@ -806,7 +817,7 @@ export function asAccount(value: unknown): Account {
   return {
     id: id(o, "id"),
     label: text(o, "label", 128),
-    permissions: array(o, "permissions", 21).map((v) => {
+    permissions: array(o, "permissions", mostPermissions).map((v) => {
       if (typeof v !== "string" || v.length > 64)
         throw new ApiError("invalid_server_response", 502);
       return v;

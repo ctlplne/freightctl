@@ -6,6 +6,7 @@ import {
   ApiError,
   asPartnerPage,
   asPartnerResult,
+  grantablePermissions,
   type Partner,
   type PartnerCommand,
   type Session,
@@ -304,7 +305,7 @@ export function Partners({
             These grants apply inside the new partner. Tenant directory
             authority requires a separate approval.
           </p>
-          {[...session.identity.permissions].sort().map((p) => (
+          {[...grantablePermissions(session)].sort().map((p) => (
             <label key={p}>
               <input
                 type="checkbox"

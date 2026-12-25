@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -149,7 +150,25 @@ func TestTheDeliveryWorkerCommandSendsWhatIsApproved(t *testing.T) {
 		t.Fatalf("after workflow-retry the run's step: %+v", v.Steps)
 	}
 
-	// As a process of its own, started once and stopped by a signal.
+	// As a process of its own, for everybody: with an account that may do nothing
+	// else, made with the commands of docs/delivery-worker.md, started once and
+	// stopped by a signal.
+	workers := filepath.Join(dir, "worker.token")
+	if err = run([]string{"token", "--token-file", workers}); err != nil {
+		t.Fatal(err)
+	}
+	request := filepath.Join(dir, "worker.json")
+	if err = os.WriteFile(request, []byte(`{"operation":"create","account_id":"`+secure.NewID()+`","expected_revision":0,"policy":{"label":"Delivery worker","namespace_root":"/","permissions":["operate"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = run(append([]string{"account-create"}, append(flags, "--new-token-file", workers, "--request-file", request, "--idempotency-key", "delivery-worker")...)); err != nil {
+		t.Fatal("account-create", err)
+	}
+	everybody := append([]string{"--all-accounts", "--token-file", workers}, flags[:4]...)
+	everybody = append(everybody, flags[6:]...)
+	if err = runDeliveryWorker(append(everybody[1:], "--once"), io.Discard, io.Discard); !errors.Is(err, store.ErrForbidden) {
+		t.Fatal("the worker's account sends something of its own:", err)
+	}
 	binary := filepath.Join(dir, "freightctl")
 	build := exec.CommandContext(ctx, "sh", "scripts/go.sh", "build", "-o", binary, "./cmd/freightctl")
 	build.Dir = filepath.Join("..", "..")
@@ -157,7 +176,7 @@ func TestTheDeliveryWorkerCommandSendsWhatIsApproved(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	var out bytes.Buffer
-	process := exec.CommandContext(ctx, binary, append([]string{"delivery-worker", "--poll", "1s"}, flags...)...)
+	process := exec.CommandContext(ctx, binary, append([]string{"delivery-worker", "--poll", "1s"}, everybody...)...)
 	process.Stdout, process.Stderr = &out, io.Discard
 	if err = process.Start(); err != nil {
 		t.Fatal(err)
@@ -175,7 +194,7 @@ func TestTheDeliveryWorkerCommandSendsWhatIsApproved(t *testing.T) {
 	if err = process.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	if err = process.Wait(); err != nil || !strings.Contains(out.String(), late.ID) || strings.Contains(out.String(), key) || strings.Contains(out.String(), receiver.inbox) {
+	if err = process.Wait(); err != nil || !strings.Contains(out.String(), late.ID) || !strings.Contains(out.String(), `"account_id"`) || strings.Contains(out.String(), key) || strings.Contains(out.String(), receiver.inbox) {
 		t.Fatal("the worker's end and its lines", err)
 	}
 	for name, args := range map[string][]string{"no account": {"--tenant", in.scope.Tenant}, "a pause of nothing": append(flags, "--poll", "0s"), "a word": append(flags, "now")} {

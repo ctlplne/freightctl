@@ -173,10 +173,8 @@ func (s *Store) RegisterPartner(ctx context.Context, scope Scope, key string, re
 	if err != nil {
 		return nil, err
 	}
-	for _, permission := range c.Permissions {
-		if !t.Has(permission) {
-			return nil, ErrForbidden
-		}
+	if !t.mayGive(c.Permissions) {
+		return nil, ErrForbidden
 	}
 	data, _ := json.Marshal(c)
 	meaning := secure.Digest(data)

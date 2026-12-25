@@ -1334,7 +1334,8 @@
         "docs/qualification/evidence/F1095-several-at-once.json",
         "docs/qualification/evidence/F1096-interrupted-uploads.json",
         "docs/qualification/evidence/F1097-every-server-by-name.json",
-        "docs/qualification/evidence/F1098-workflows-over-every-storage.json"
+        "docs/qualification/evidence/F1098-workflows-over-every-storage.json",
+        "docs/qualification/evidence/F1099-one-worker-for-everybody.json"
       ],
       "remaining_details": [
         "F037 adds reviewed outbound SFTP schedules: frozen time-zone rules, weekday/holiday and missing/repeated-time policy, complete published-file selection, once-per-family revision claims, atomic admission/events/receipts, bounded missed-run/capacity handling and live sending cutoff. Browser/API/CLI share ordinary workflow/file/connection/key and independent exact-file dispatch guards. Thirteen new real PostgreSQL/race cases pass within 82 workflow cases;62 frontend contracts and six calendar cases pass. The selected native replay passes111 steps on 360 unchanged inputs, with 285 operation outputs, three unique browser summaries and 15 selected WCAG states. Original staged worker death retains the 30-second lease; takeover uses attempt/fence2. Actual uncertain publication reconciles under stock read-only SFTP after cutoff without another attempt/fence/write. Full J03 collection/late arrivals/batches/downstream business receipt, general triggers/connectors/migration, native platforms, scale and independent adoption remain required. No model/scanner started; full F026 aggregate remains owner-deferred.",
@@ -1476,7 +1477,8 @@
         "F1095: a delivery worker sends up to ten files at once and leaves one hand free for other partners; 32 sending places, eight for one workspace; looks and collections have the time that their files need. Open: the evaluation deployment starts no worker.",
         "F1096 (D253): an upload that breaks off goes on where it stopped over SFTP and FTPS, and is repeated without a trace over WebDAV; it no longer leaves a half file or an uncertain outcome. Open: Azure, Google Cloud Storage, SharePoint and SMB start again with the first byte; a cancelled delivery's half file stays with the partner.",
         "F1097 (migration 210, D254): PostgreSQL takes a server's name for every kind of delivery, as the program does; S3, Azure and Google Cloud Storage journeys run by name. Tests that connect to stock servers name their network rules.",
-        "F1098 (migration 211): workflows, schedules and collected batches send over WebDAV, S3, Azure Blob Storage, Google Cloud Storage, SharePoint, SMB and JetStream. Open: AS1, AS2, AS3, AS4, OFTP2 and PeSIT are single deliveries; recipient encryption is for SFTP and FTPS; one worker process is needed for each account and each schedule."
+        "F1098 (migration 211): workflows, schedules and collected batches send over WebDAV, S3, Azure Blob Storage, Google Cloud Storage, SharePoint, SMB and JetStream. Open: AS1, AS2, AS3, AS4, OFTP2 and PeSIT are single deliveries; recipient encryption is for SFTP and FTPS; one worker process is needed for each schedule.",
+        "F1099 (migration 212): one delivery worker with an account that may only operate sends what every account of a workspace approved, in the owner's place; with the rule for what people leave behind also for people who sign in through a provider. Open: a schedule or a collection still needs a worker with its owner's credential."
       ],
       "current_item": {
         "id": "F341",

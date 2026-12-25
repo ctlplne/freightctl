@@ -12,48 +12,86 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// An account that manages intake may check and release the held files of
-// every account. Think of a deputy who signs "for" somebody: the paper is
-// valid because of the other person's authority, and it says who held the
-// pen. So the transaction signs the operator in as always, and then takes
-// the place of the file's owner. Everything that guards an owner's check
-// guards this one too, among them that the owner's account is alive and has
-// the same rights as when the file arrived. An owner whose sign-in ran out is
-// alive as long as the partner's link rule says so (link_grace.go), because a
-// file sent through their form must not wait for them. Every event carries
-// operated_by.
+// One account may act for others in two ways. One that manages intake checks and
+// releases the held files of every account. One that may operate carries out what
+// others have approved: their deliveries and the runs of their workflows.
 //
-// Only the held-check service opens such a transaction.
+// Think of a deputy who signs "for" somebody: the paper is valid because of the
+// other person's authority, and it says who held the pen. So the transaction
+// signs the operator in as always, and then takes the place of the owner.
+// Everything that guards what an owner does guards this too, among them that the
+// owner's account is alive and has the same rights as when the file arrived or
+// the delivery was approved. An owner whose sign-in ran out is alive as long as
+// the partner's link rule says so (link_grace.go), because what they left behind
+// must not wait for them. Every event carries operated_by.
+//
+// Only the held-check service and the delivery worker open such a transaction.
 
 // ActsOnChecks says whether the account may work on other accounts' checks.
 func (t *Transaction) ActsOnChecks() bool { return t.Root == "/" && t.Has("intake_manage") }
 
+// Operates says whether the account may carry out what others have approved.
+func (t *Transaction) Operates() bool { return t.Root == "/" && t.Has("operate") }
+
+// CarriesOut says that this transaction carries out, in the owner's place, what
+// the owner has approved.
+func (t *Transaction) CarriesOut() bool { return t.Operator != "" && t.Scope.WorkOwner != "" }
+
+// carried are the rights of an owner that carrying out needs. The transaction
+// has no others, so it can neither approve anything in the owner's name nor make
+// a delivery or a connection.
+var carried = []string{"read", "deliver", "workflow_execute"}
+
+// opensAll says whether the modes of files and folders do not bind this account.
+// It is the one thing for which an operator uses the "admin" of an owner: what an
+// administrator approved may be somebody else's file.
+func (t *Transaction) opensAll() bool { return t.RequireOwner("admin") == nil }
+
+// RequireOwner asks for a right on which something approved rests. An operator
+// uses only the few rights of an owner that its work needs. Whether what the owner
+// approved still stands is a question about all rights that the owner has today.
+// Whoever changes something asks Require instead.
+func (t *Transaction) RequireOwner(permission string) error {
+	if slices.Contains(t.ownerHas, permission) {
+		return nil
+	}
+	return t.Require(permission)
+}
+
 func (t *Transaction) actForOwner(ctx context.Context) error {
-	owner := t.Scope.CheckOwner
+	owner, may := t.Scope.CheckOwner, t.ActsOnChecks()
+	// Reading for a check, running it and releasing are the operator's to be
+	// allowed; whatever a release then does is the owner's.
+	mine := []string{"read", "check_run", "check_release"}
+	if t.Scope.WorkOwner != "" {
+		if owner != "" {
+			return ErrForbidden
+		}
+		owner, may, mine = t.Scope.WorkOwner, t.Operates(), nil
+	}
 	if owner == "" || owner == t.Actor {
 		return nil
 	}
 	if !ValidID(owner) {
 		return ErrNotFound
 	}
-	if !t.ActsOnChecks() {
+	if !may {
 		return ErrForbidden
 	}
-	// Reading for a check, running it and releasing are the operator's to be
-	// allowed; whatever a release then does is the owner's.
-	var may []string
-	for _, grant := range []string{"read", "check_run", "check_release"} {
+	var has []string
+	for _, grant := range mine {
 		if t.Has(grant) {
-			may = append(may, grant)
+			has = append(has, grant)
 		}
 	}
 	var permissions []string
 	var root string
 	var revision int64
 	var expires *time.Time
-	err := t.Tx.QueryRow(ctx, `SELECT permissions,namespace_root,authority_revision,expires_at FROM credentials WHERE actor_id=$1 AND tenant_id=$2 AND partner_id=$3 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp() OR freightctl_links_until(tenant_id,partner_id,signed_in_at)>clock_timestamp()) AND freightctl_guest_live(tenant_id,partner_id,actor_id) AND freightctl_account_in_use(tenant_id,partner_id,actor_id)`, owner, t.Scope.Tenant, t.Scope.Partner).Scan(&permissions, &root, &revision, &expires)
+	var due bool
+	err := t.Tx.QueryRow(ctx, `SELECT permissions,namespace_root,authority_revision,expires_at,`+useDueColumn("credentials.")+` FROM credentials WHERE actor_id=$1 AND tenant_id=$2 AND partner_id=$3 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp() OR freightctl_links_until(tenant_id,partner_id,signed_in_at)>clock_timestamp()) AND freightctl_guest_live(tenant_id,partner_id,actor_id) AND freightctl_account_in_use(tenant_id,partner_id,actor_id)`, owner, t.Scope.Tenant, t.Scope.Partner).Scan(&permissions, &root, &revision, &expires, &due)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrState // the check no longer has an owner who could answer for it
+		return ErrState // nobody could answer for it any more
 	}
 	if err != nil {
 		return err
@@ -62,11 +100,14 @@ func (t *Transaction) actForOwner(ctx context.Context) error {
 		return ErrIsolation
 	}
 	for _, p := range permissions {
-		if p != "read" && p != "check_run" && p != "check_release" {
-			may = append(may, p)
+		if t.Scope.WorkOwner != "" && slices.Contains(carried, p) || t.Scope.CheckOwner != "" && !slices.Contains(mine, p) {
+			has = append(has, p)
 		}
 	}
-	t.Operator, t.Actor, t.Permissions, t.Root, t.AuthorityRevision, t.ExpiresAt = t.Actor, owner, may, root, revision, expires
+	t.Operator, t.Actor, t.Permissions, t.Root, t.AuthorityRevision, t.ExpiresAt, t.useDue = t.Actor, owner, has, root, revision, expires, due
+	if t.Scope.WorkOwner != "" {
+		t.ownerHas = permissions
+	}
 	place := &pgx.Batch{}
 	place.Queue(`SELECT set_config('freightctl.actor_id',$1,true)`, owner)
 	place.Queue(groupsQuery, owner).QueryRow(t.memberOf)

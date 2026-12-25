@@ -20,6 +20,7 @@ counts at once, also for links that exist already.
 |---|---|---|
 | [Share links](shares.md), [packages](packages.md), [secure forms](forms.md), [guest invitations](guests.md) | at the person's next sign-in, or when the present one runs out | the grace days after their latest sign-in |
 | [Guests](guests.md), [sign-up forms](guest-sign-up.md) | when the present sign-in runs out, and works again after the next | the grace days after their latest sign-in |
+| Approved [deliveries](delivery-worker.md) and workflow runs, sent by a worker for the whole workspace; a second person's [consent](outbound-dispatch-approvals.md) | when the present sign-in runs out, and works again after the next | the grace days after their latest sign-in |
 
 Each keeps its own limits: a link's expiry, its number of downloads, a
 guest's end date. The rule never extends those, and it never keeps the person
@@ -95,16 +96,15 @@ is not revoked, and either that very credential is still good or
 again every 256 KiB, so it stops too when the answer changes.
 
 A workflow's owner normally has to be signed in. That question accepts the
-rule only in a transaction opened by a link, or by an intake operator in the
-owner's place. A schedule, for example, gets nothing from the rule.
+rule only in a transaction opened by a link, or by an operator in the owner's
+place. A [schedule worker](scheduled-workflows.md#run-the-worker) has its owner's
+own credential and gets nothing from the rule.
 
 ## Limits
 
 - After an upgrade the rule covers a person from their first sign-in on.
 - Links an [agent](agent-token-exchange.md) makes that exchanges its
   provider's token follow the rule like a person's.
-- A run that a form started waits, as before, for a worker with its owner's
-  credential.
 - Turning the rule off, or shortening it, ends the links it alone kept alive.
   Lengthening it brings them back if their own expiry has not passed.
 

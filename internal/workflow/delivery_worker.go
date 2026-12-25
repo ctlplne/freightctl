@@ -13,8 +13,9 @@ import (
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
-// DeliveryWorker sends what one account has approved as soon as it is due,
-// and keeps trying while a partner's server is away.
+// DeliveryWorker sends what one account has approved, or with All what every
+// account of the workspace has, as soon as it is due, and keeps trying while a
+// partner's server is away.
 //
 // ELI5: the postmen of one office. They take what lies ready, one parcel for
 // each partner in turn. One rings at a new door, and comes back later where
@@ -35,15 +36,20 @@ type DeliveryWorker struct {
 	AtOnce int
 	// Once gives each delivery that is due one turn and then ends Run.
 	Once bool
+	// All carries out what any account of the workspace has approved, each in the
+	// place of its owner. Scope is then an account that may operate
+	// (store/intake_operator.go).
+	All bool
 
 	// What one process remembers between rounds. Losing it costs nothing.
-	under   map[string]string    // deliveries under way, and to which server
-	done    chan outcome         // how they ended
-	aside   map[string]pause     // deliveries that are left alone for now
-	away    map[string]time.Time // servers where nobody opened a moment ago, until then
-	open    map[string]bool      // servers that took a file since the last time nobody opened
-	served  []string             // servers in the order of their last turn
-	waiting int                  // how many deliveries waited for a second person last time
+	under   map[string]string        // deliveries under way, and to which server
+	done    chan outcome             // how they ended
+	aside   map[string]pause         // deliveries that are left alone for now
+	away    map[string]time.Time     // servers where nobody opened a moment ago, until then
+	open    map[string]bool          // servers that took a file since the last time nobody opened
+	served  []string                 // servers in the order of their last turn
+	waiting store.WaitingForSomebody // how many deliveries waited last time
+	counted time.Time                // when All counted them
 }
 
 // outcome is how one delivery ended that was under way.
@@ -64,6 +70,7 @@ type pause struct {
 type DeliveryWork struct {
 	DeliveryID string     `json:"delivery_id,omitempty"`
 	RunID      string     `json:"run_id,omitempty"`
+	AccountID  string     `json:"account_id,omitempty"`
 	State      string     `json:"state"`
 	Code       string     `json:"code"`
 	Attempts   int        `json:"attempts,omitempty"`
@@ -78,6 +85,8 @@ const (
 	// awayFor keeps the worker from ringing at one closed door for every
 	// delivery that goes there, while the other partners wait.
 	awayFor = 10 * time.Second
+	// countEvery is how often All counts what waits for somebody.
+	countEvery = 30 * time.Second
 	// never is longer than an uncertain outcome is looked at, and than any
 	// call with Once lasts.
 	never = 1000 * time.Hour
@@ -183,8 +192,11 @@ func (w *DeliveryWorker) start(ctx context.Context, most int, report func(Delive
 	if err != nil {
 		return 0, err
 	}
-	if waiting > w.waiting {
-		report(DeliveryWork{State: "waiting", Code: "independent_dispatch_approval_required", Deliveries: waiting})
+	if waiting.Consent > w.waiting.Consent {
+		report(DeliveryWork{State: "waiting", Code: "independent_dispatch_approval_required", Deliveries: waiting.Consent})
+	}
+	if waiting.Owner > w.waiting.Owner {
+		report(DeliveryWork{State: "waiting", Code: "owner_access_changed", Deliveries: waiting.Owner})
 	}
 	w.waiting = waiting
 	started := 0
@@ -224,9 +236,11 @@ func (w *DeliveryWorker) room(server string) bool {
 
 // settle remembers how a delivery ended, and says whether it had its turn at
 // all. It had none if every sending place was taken, if PostgreSQL could not be
-// reached, or if this account or its storage is no longer what it was.
+// reached, or if this account or its storage is no longer what it was. With All
+// it may be the owner who is not: that is a matter of this delivery, and if it
+// was the worker's own account, the next question says so.
 func (w *DeliveryWorker) settle(o outcome, report func(DeliveryWork)) bool {
-	if errors.Is(o.err, delivery.ErrBusy) || errors.Is(o.err, store.ErrUnauthorized) || errors.Is(o.err, custody.ErrStorageIdentity) || store.IsDatabaseUnreachable(o.err) {
+	if errors.Is(o.err, delivery.ErrBusy) || errors.Is(o.err, store.ErrUnauthorized) && !w.All || errors.Is(o.err, custody.ErrStorageIdentity) || store.IsDatabaseUnreachable(o.err) {
 		return false
 	}
 	if o.err != nil {
@@ -268,7 +282,7 @@ func (w *DeliveryWorker) keep(d store.DueDelivery, result *DeliveryWork, report 
 func (w *DeliveryWorker) leave(d store.DueDelivery, err error, report func(DeliveryWork)) {
 	p := w.aside[d.ID]
 	p.refused++
-	said := DeliveryWork{DeliveryID: d.ID, RunID: d.RunID, State: d.State}
+	said := DeliveryWork{DeliveryID: d.ID, RunID: d.RunID, AccountID: d.Owner, State: d.State}
 	if errors.Is(err, store.ErrDispatchApproval) {
 		if p.refused == 1 {
 			said.Code = "independent_dispatch_approval_required"
@@ -289,27 +303,15 @@ func (w *DeliveryWorker) leave(d store.DueDelivery, err error, report func(Deliv
 
 // due asks what comes next, without what is left alone for now, and without the
 // servers that have no room.
-func (w *DeliveryWorker) due(ctx context.Context, most int) ([]store.DueDelivery, int, error) {
+func (w *DeliveryWorker) due(ctx context.Context, most int) (due []store.DueDelivery, waiting store.WaitingForSomebody, err error) {
 	w.forget()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	t, err := w.Service.Custody.DB.Begin(ctx, w.Scope)
 	if err != nil {
-		return nil, 0, err
+		return nil, waiting, err
 	}
 	defer t.Tx.Rollback(ctx)
-	if t.Root != "/" {
-		return nil, 0, store.ErrForbidden
-	}
-	for _, permission := range []string{"read", "deliver"} {
-		if err = t.Require(permission); err != nil {
-			return nil, 0, err
-		}
-	}
-	waiting, err := t.DeliveriesWithoutConsent(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
 	ask := store.DueQuestion{Skip: slices.Collect(maps.Keys(w.under)), Closed: slices.Collect(maps.Keys(w.away)), Served: w.served, Limit: most}
 	now := time.Now()
 	for id, p := range w.aside {
@@ -322,11 +324,49 @@ func (w *DeliveryWorker) due(ctx context.Context, most int) ([]store.DueDelivery
 			ask.Closed = append(ask.Closed, server)
 		}
 	}
-	due, err := t.DueDeliveries(ctx, ask)
+	if w.All {
+		due, waiting, err = w.dueForAll(ctx, t, ask)
+	} else {
+		due, waiting.Consent, err = dueForOne(ctx, t, ask)
+	}
+	if err != nil {
+		return nil, waiting, err
+	}
+	return due, waiting, t.Tx.Commit(ctx)
+}
+
+func dueForOne(ctx context.Context, t *store.Transaction, ask store.DueQuestion) ([]store.DueDelivery, int, error) {
+	if t.Root != "/" {
+		return nil, 0, store.ErrForbidden
+	}
+	for _, permission := range []string{"read", "deliver"} {
+		if err := t.Require(permission); err != nil {
+			return nil, 0, err
+		}
+	}
+	waiting, err := t.DeliveriesWithoutConsent(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
-	return due, waiting, t.Tx.Commit(ctx)
+	due, err := t.DueDeliveries(ctx, ask)
+	return due, waiting, err
+}
+
+func (w *DeliveryWorker) dueForAll(ctx context.Context, t *store.Transaction, ask store.DueQuestion) ([]store.DueDelivery, store.WaitingForSomebody, error) {
+	waiting := w.waiting
+	owners, err := t.OwnersWhoSend(ctx)
+	if err != nil {
+		return nil, waiting, err
+	}
+	// Counting looks at every delivery that is due, so it is done now and then.
+	if time.Since(w.counted) > countEvery {
+		if waiting, err = t.WaitingForAll(ctx, owners); err != nil {
+			return nil, waiting, err
+		}
+		w.counted = time.Now()
+	}
+	due, err := t.DueForAll(ctx, owners, ask)
+	return due, waiting, err
 }
 
 // forget drops what no longer matters, so that the memory stays small.
@@ -341,14 +381,16 @@ func (w *DeliveryWorker) forget() {
 
 func (w *DeliveryWorker) work(ctx context.Context, d store.DueDelivery) (*DeliveryWork, error) {
 	sender := &delivery.Service{Custody: w.Service.Custody}
+	scope := w.Scope
+	scope.WorkOwner = d.Owner
 	key := "delivery-worker:" + d.RunID + ":" + d.StepID
 	var err error
 	if d.State == "ambiguous" || d.State == "publishing" {
-		err = w.look(ctx, sender, d)
+		err = w.look(ctx, scope, sender, d)
 	} else if d.RunID != "" {
-		_, err = w.Service.Work(ctx, w.Scope, d.RunID, key)
+		_, err = w.Service.Work(ctx, scope, d.RunID, key)
 	} else {
-		_, err = sender.Work(ctx, w.Scope, d.ID)
+		_, err = sender.Work(ctx, scope, d.ID)
 	}
 	if err != nil && ctx.Err() == nil {
 		return nil, err
@@ -357,7 +399,7 @@ func (w *DeliveryWorker) work(ctx context.Context, d store.DueDelivery) (*Delive
 	// became of the delivery.
 	after, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	now, unknown := sender.Status(after, w.Scope, d.ID)
+	now, unknown := sender.Status(after, scope, d.ID)
 	if err != nil && (unknown != nil || delivery.Code(now) != "attempt_interrupted") {
 		return nil, err
 	}
@@ -365,11 +407,11 @@ func (w *DeliveryWorker) work(ctx context.Context, d store.DueDelivery) (*Delive
 		return nil, unknown
 	}
 	if now.State == "succeeded" && d.State == "ambiguous" && d.RunID != "" {
-		if _, err = w.Service.RefreshRun(after, w.Scope, d.RunID, key+":settled"); err != nil {
+		if _, err = w.Service.RefreshRun(after, scope, d.RunID, key+":settled"); err != nil {
 			return nil, err
 		}
 	}
-	result := &DeliveryWork{DeliveryID: d.ID, RunID: d.RunID, State: now.State, Code: delivery.Code(now), Attempts: now.Attempts}
+	result := &DeliveryWork{DeliveryID: d.ID, RunID: d.RunID, AccountID: d.Owner, State: now.State, Code: delivery.Code(now), Attempts: now.Attempts}
 	if now.State == "retry" {
 		at := now.NextAt.UTC()
 		result.NextAt = &at
@@ -380,10 +422,10 @@ func (w *DeliveryWorker) work(ctx context.Context, d store.DueDelivery) (*Delive
 // look settles an uncertain outcome if the receiver shows the exact file. It
 // reads and never sends. That needs the right to manage connections; without
 // it the worker can still record that a publication lost its worker.
-func (w *DeliveryWorker) look(ctx context.Context, sender *delivery.Service, d store.DueDelivery) error {
-	_, err := sender.Reconcile(ctx, w.Scope, d.ID)
+func (w *DeliveryWorker) look(ctx context.Context, scope store.Scope, sender *delivery.Service, d store.DueDelivery) error {
+	_, err := sender.Reconcile(ctx, scope, d.ID)
 	if errors.Is(err, store.ErrForbidden) && d.State == "publishing" {
-		_, err = sender.Work(ctx, w.Scope, d.ID)
+		_, err = sender.Work(ctx, scope, d.ID)
 	}
 	return err
 }

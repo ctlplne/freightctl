@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1099](docs/qualification/evidence/F1099-one-worker-for-everybody.json) lets one
+worker send what everybody in a workspace has approved, with an account that may do
+nothing else ([in the owner's place](docs/delivery-worker.md#in-the-owners-place)).
+Until now each person who approves needed a worker process of their own, and people
+who sign in through an identity provider could have none.
+
 [F1098](docs/qualification/evidence/F1098-workflows-over-every-storage.json) lets
 workflows send to S3, Azure Blob Storage, Google Cloud Storage, SharePoint, SMB
 servers, WebDAV and NATS JetStream, by hand, by the calendar or with files that
