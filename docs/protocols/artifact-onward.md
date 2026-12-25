@@ -1,8 +1,8 @@
 # Reviewed artifact onward delivery
 
 `ordered-workflow-onward-v1` connects an owned,available artifact to an already
-approved schema1 ordered sending workflow. Its steps reference registered SFTP or
-FTPS connections. It accepts no arbitrary URL,host path,recipient,script,new
+approved schema1 ordered sending workflow. Its steps reference registered
+connections of any [kind that a workflow sends over](../workflows.md). It accepts no arbitrary URL,host path,recipient,script,new
 credential or approval flag. It does not adopt collection inputs or schema2
 routing programs. Those bridges and complete AX-J02 qualification remain owed.
 

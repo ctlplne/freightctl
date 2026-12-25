@@ -26,6 +26,12 @@ import {
   asFTPSConnectionProof,
   type FTPSConnectionProof,
 } from "./ftps-metadata";
+import {
+  asReceiverEffect,
+  isReceiverProtocol,
+  type DispatchEffect,
+  type ReceiverProtocol,
+} from "./outbound-approvals-types";
 export interface Reference {
   id: string;
   version: number;
@@ -102,9 +108,11 @@ export interface ScheduleEffect {
   encryption?: { key: Reference; profile: string };
   recipient_fingerprint?: string;
   encryption_fingerprint?: string;
-  protocol?: "ftps";
+  protocol?: "ftps" | ReceiverProtocol;
   user?: string;
   ftps?: FTPSConnectionProof;
+  // The whole effect of a delivery over the protocols beside SFTP and FTPS.
+  receiver?: DispatchEffect;
 }
 export interface ScheduleDefinition {
   schema_version: 1 | 2;
@@ -399,10 +407,38 @@ export function calendarContains(c: CalendarDefinition, at: string): boolean {
         : t === candidates.at(-1)))
   );
 }
+// A step over one of the protocols beside SFTP and FTPS shows where its files go
+// once in short and once in full, and both have to agree.
+function receiverStep(o: Record<string, unknown>, step: string): ScheduleEffect {
+  const expected = ["step_id", "connection", "address", "directory", "final_name_pattern", "host_fingerprint", "protocol", "receiver", ...(o.user === undefined ? [] : ["user"])];
+  const receiver = asReceiverEffect(o.receiver);
+  if (
+    Object.keys(o).sort().join("\0") !== expected.sort().join("\0") ||
+    o.host_fingerprint !== "" ||
+    o.protocol !== receiver.protocol ||
+    o.address !== receiver.address ||
+    o.directory !== receiver.directory ||
+    (o.user ?? "") !== receiver.user ||
+    o.final_name_pattern !== "<delivery UUID>-" + receiver.filename
+  )
+    bad();
+  return {
+    step_id: step,
+    connection: reference(o.connection),
+    address: receiver.address,
+    directory: receiver.directory,
+    final_name_pattern: str(o, "final_name_pattern", 160),
+    host_fingerprint: "",
+    protocol: receiver.protocol as ReceiverProtocol,
+    ...(receiver.user === "" ? {} : { user: receiver.user }),
+    receiver,
+  };
+}
 function effect(v: unknown): ScheduleEffect {
   const o = object(v),
     step = str(o, "step_id", 64);
   if (!/^[a-z][a-z0-9_]{0,63}$/.test(step)) bad();
+  if (isReceiverProtocol(o.protocol)) return receiverStep(o, step);
   const ftps = o.protocol === "ftps";
   if (o.protocol !== undefined && !ftps) bad();
   if (ftps) {

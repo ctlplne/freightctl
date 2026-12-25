@@ -300,7 +300,7 @@ func TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyRecon
 		}
 		var valid, equal bool
 		expected, _ := json.Marshal(preview.Definition.Effect)
-		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_jetstream_delivery_definition(definition),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
+		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_jetstream_delivery_definition(definition-'workflow_binding'),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
 		tx.Tx.Rollback(t.Context())
 		if err != nil || !valid || !equal {
 			t.Fatal("PostgreSQL definition shape or reviewed effect differs from Go", err)
@@ -314,6 +314,9 @@ func TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyRecon
 		}
 		reviewerHeaders := map[string]string{"Authorization": "Bearer " + string(reviewerToken.Bytes), "Idempotency-Key": fmt.Sprintf("jetstream-approve-%d", step)}
 		exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-reviews/"+review.Review.ID+"/approve", nil, reviewerHeaders, exchangeAPIJSON(t, delivery.DispatchDecision{Hash: review.Review.Hash, Revision: review.Review.Revision}), 200)
+		if d.State != "draft" {
+			return // a workflow has queued it already
+		}
 		if _, err = engine.Command(t.Context(), scope, d.ID, fmt.Sprintf("jetstream-queue-%d", step), "approve", d.DefinitionHash, d.Revision); err != nil {
 			t.Fatal(err)
 		}
@@ -581,6 +584,17 @@ func TestJetStreamDeliveryIndependentApprovalLostAcknowledgementAndReadOnlyRecon
 	op.Close()
 	if reconciled, err = engine.Reconcile(t.Context(), scope, d5.ID); err != nil || reconciled.State != "ambiguous" {
 		t.Fatalf("reconcile accepted a substituted message: %+v %v", reconciled, err)
+	}
+	// The same stream as a step of a workflow.
+	nightly := []byte("invoice 12012\n")
+	dw := byWorkflow(t, consumer, scope, delivery.Receiver{JetStream: definition(peer.address)}, nightly, approve)
+	if op, err = jetstream.Dial(egresstest.Here(t.Context()), peer.operatorDestination()); err != nil {
+		t.Fatal(err)
+	}
+	stored, err = op.LastBySubject(t.Context(), "FILES", "files.acme.invoices."+dw.ID)
+	op.Close()
+	if err != nil || !bytes.Equal(stored.Data, nightly) {
+		t.Fatal("the operator finds something else after the workflow", err)
 	}
 	t.Logf("stock nats-server: 2 lost acknowledgements (one reconciled read-only, one kept ambiguous against substituted bytes), 1 occupied subject blocked, 1 changed CA blocked; first SHA-256 %s", secure.Digest(first))
 }

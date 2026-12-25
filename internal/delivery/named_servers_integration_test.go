@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,36 +16,6 @@ import (
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/store"
 )
-
-// complete is every with all that a stored definition has.
-func complete(t *testing.T, address string) map[string]*Definition {
-	t.Helper()
-	out := every(t, address)
-	dav := davContractDefinition(t)
-	dav.DAV.Destination.Address = address
-	out["dav"] = &dav
-	source := store.File{ID: "4b0a8c55-0000-4000-8000-000000000001", Size: 20, SHA256: strings.Repeat("d", 64), Policy: "integrity-only-v1", EventID: "4b0a8c55-0000-4000-8000-000000000002"}
-	made := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-	for kind, schema := range map[string]int{"jetstream": 5, "as1": 6, "as3": 7, "s3": 8, "azure": 9, "gcs": 10, "smb": 11, "graph": 15} {
-		out[kind].Schema = schema
-	}
-	out["as1"].AS1.SignedEntitySHA256, out["as3"].AS3.SignedEntitySHA256 = strings.Repeat("f", 64), strings.Repeat("f", 64)
-	out["oftp2"] = oftp2Spec(t, source)
-	out["oftp2"].OFTP2.Destination.Address = address
-	out["pesit"] = &Definition{Schema: 14, PeSIT: &PeSITDefinition{PeSITRequest: *pesitRequest()}, Source: source}
-	out["pesit"].PeSIT.Destination.Address = address
-	for _, d := range out {
-		d.StorageID, d.Root, d.Authority = "4b0a8c55-0000-4000-8000-000000000003", "/", 1
-		if d.Filename == "" {
-			d.Filename = "invoices.csv"
-		}
-		if d.Source.ID == "" || d.AS4 == nil {
-			d.Source = source
-		}
-	}
-	mintPeSITIdentity(out["pesit"], made)
-	return out
-}
 
 // Go and PostgreSQL judge the definition of a delivery one after the other. Both
 // have to take every way to write a server's address, and refuse the same ones:

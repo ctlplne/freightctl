@@ -45,7 +45,7 @@ func TestWorkflowContractMatchesTypesAndRoutes(t *testing.T) {
 	// the generator cannot follow: each stands for a hand-written schema
 	// whose properties must be exactly the struct's JSON fields.
 	recursive := map[string]reflect.Type{"Condition": reflect.TypeFor[workflow.Condition](), "ProgramNode": reflect.TypeFor[workflow.ProgramNode]()}
-	conditionRef := &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{}}
+	conditionRef := deliveryEffect(&jsonschema.ForOptions{})
 	for name, typ := range recursive {
 		conditionRef.TypeSchemas[typ] = &jsonschema.Schema{Ref: "#/components/schemas/" + name}
 		written, _ := schemas[name].(map[string]any)
@@ -68,6 +68,7 @@ func TestWorkflowContractMatchesTypesAndRoutes(t *testing.T) {
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
 		"Configuration":   func() (*jsonschema.Schema, error) { return contractFor[store.Configuration](conditionRef) },
 		"ConnectionView":  func() (*jsonschema.Schema, error) { return contractFor[workflow.ConnectionView](conditionRef) },
+		"DeliveryEffect":  func() (*jsonschema.Schema, error) { return contractFor[store.OutboundDispatchEffect](nil) },
 		"Decision":        func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
 		"Difference":      func() (*jsonschema.Schema, error) { return contractFor[workflow.Difference](conditionRef) },
 		"DraftRequest":    func() (*jsonschema.Schema, error) { return contractFor[workflow.DraftRequest](conditionRef) },
@@ -102,7 +103,7 @@ func TestWorkflowContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 17 {
+		if len(schemas) != 19 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

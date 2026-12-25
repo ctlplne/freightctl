@@ -72,6 +72,23 @@
           "type": "string"
         }
       },
+      "runState": {
+        "description": "Only runs in this state, such as attention for those that need a person; every state when absent",
+        "in": "query",
+        "name": "state",
+        "required": false,
+        "schema": {
+          "enum": [
+            "queued",
+            "running",
+            "attention",
+            "succeeded",
+            "cancelled",
+            "kept_local"
+          ],
+          "type": "string"
+        }
+      },
       "tenant": {
         "in": "path",
         "name": "tenant",
@@ -99,23 +116,6 @@
         "schema": {
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "type": "string"
-        }
-      },
-      "runState": {
-        "description": "Only runs in this state, such as attention for those that need a person; every state when absent",
-        "in": "query",
-        "name": "state",
-        "required": false,
-        "schema": {
-          "type": "string",
-          "enum": [
-            "queued",
-            "running",
-            "attention",
-            "succeeded",
-            "cancelled",
-            "kept_local"
-          ]
         }
       }
     },
@@ -443,6 +443,9 @@
           "revision": {
             "type": "integer"
           },
+          "send": {
+            "$ref": "#/components/schemas/DeliveryEffect"
+          },
           "state": {
             "type": "string"
           },
@@ -480,6 +483,1374 @@
         "required": [
           "definition_hash",
           "expected_revision"
+        ],
+        "type": "object"
+      },
+      "DeliveryEffect": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "as1": {
+            "additionalProperties": false,
+            "properties": {
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "envelope_profile": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "message_id": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receipt_directory": {
+                "type": "string"
+              },
+              "receipt_signer_certificate_sha256": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "acceptance": {
+                    "type": "string"
+                  },
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "acceptance",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "recipient_certificate_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "signed_entity_sha256": {
+                "type": "string"
+              },
+              "signer_certificate_sha256": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "from",
+              "to",
+              "message_id",
+              "signer_certificate_sha256",
+              "recipient_certificate_sha256",
+              "receipt_signer_certificate_sha256",
+              "envelope_profile",
+              "signed_entity_sha256",
+              "receipt_directory",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "as2": {
+            "additionalProperties": false,
+            "properties": {
+              "as2_from": {
+                "type": "string"
+              },
+              "as2_to": {
+                "type": "string"
+              },
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "message": {
+                "additionalProperties": false,
+                "properties": {
+                  "date": {
+                    "type": "string"
+                  },
+                  "envelope_profile": {
+                    "type": "string"
+                  },
+                  "envelope_sha256": {
+                    "type": "string"
+                  },
+                  "envelope_size_bytes": {
+                    "type": "integer"
+                  },
+                  "message_id": {
+                    "type": "string"
+                  },
+                  "preparation_sha256": {
+                    "type": "string"
+                  },
+                  "prepared_id": {
+                    "type": "string"
+                  },
+                  "signed_entity_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "prepared_id",
+                  "preparation_sha256",
+                  "message_id",
+                  "date",
+                  "signed_entity_sha256",
+                  "envelope_sha256",
+                  "envelope_size_bytes"
+                ],
+                "type": "object"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receipt_delivery_option": {
+                "type": "string"
+              },
+              "receipt_signer_certificate_sha256": {
+                "type": "string"
+              },
+              "receipt_signer_reference_sha256": {
+                "type": "string"
+              },
+              "receipt_signer_rollover": {
+                "additionalProperties": false,
+                "properties": {
+                  "accept_from": {
+                    "type": "string"
+                  },
+                  "previous_verify_until": {
+                    "type": "string"
+                  },
+                  "successor_certificate_sha256": {
+                    "type": "string"
+                  },
+                  "successor_reference_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "successor_certificate_sha256",
+                  "successor_reference_sha256",
+                  "accept_from",
+                  "previous_verify_until"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "replay_until": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "duplicates",
+                  "replay_until"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "recipient_certificate_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "signer_certificate_sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "message",
+              "as2_from",
+              "as2_to",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "signer_certificate_sha256",
+              "recipient_certificate_sha256",
+              "receipt_signer_certificate_sha256",
+              "receipt_signer_reference_sha256"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "as3": {
+            "additionalProperties": false,
+            "properties": {
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "envelope_profile": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "message_id": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "partner_route": {
+                "type": "string"
+              },
+              "password_reference_sha256": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receipt_path": {
+                "type": "string"
+              },
+              "receipt_signer_certificate_sha256": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "acceptance": {
+                    "type": "string"
+                  },
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "acceptance",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "recipient_certificate_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "signed_entity_sha256": {
+                "type": "string"
+              },
+              "signer_certificate_sha256": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "mode",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "password_reference_sha256",
+              "from",
+              "to",
+              "message_id",
+              "partner_route",
+              "receipt_path",
+              "signer_certificate_sha256",
+              "recipient_certificate_sha256",
+              "receipt_signer_certificate_sha256",
+              "envelope_profile",
+              "signed_entity_sha256",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "as4": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "agreement": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "from_party_id": {
+                "type": "string"
+              },
+              "from_role": {
+                "type": "string"
+              },
+              "mpc": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "payload_mime_type": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "puller_certificate_sha256": {
+                "type": "string"
+              },
+              "receiver_certificate_sha256": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "encrypted_to_certificate_sha256": {
+                    "type": "string"
+                  },
+                  "payload": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "receipt",
+                  "duplicates",
+                  "payload"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "service": {
+                "type": "string"
+              },
+              "service_type": {
+                "type": "string"
+              },
+              "signer_certificate_sha256": {
+                "type": "string"
+              },
+              "to_party_id": {
+                "type": "string"
+              },
+              "to_role": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "path",
+              "ca_sha256",
+              "from_party_id",
+              "from_role",
+              "to_party_id",
+              "to_role",
+              "agreement",
+              "service",
+              "service_type",
+              "action",
+              "payload_mime_type",
+              "signer_certificate_sha256",
+              "receiver_certificate_sha256",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "azure_blob": {
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "type": "string"
+              },
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "container": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "visibility": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "visibility",
+                  "overwrite",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "sas_reference_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "sas_reference_sha256",
+              "account",
+              "container",
+              "prefix",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "dav": {
+            "additionalProperties": false,
+            "properties": {
+              "authentication": {
+                "type": "string"
+              },
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "password_reference_sha256": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "move": {
+                    "type": "string"
+                  },
+                  "put": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "staging_visibility": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "staging_visibility",
+                  "put",
+                  "move",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "staging_path": {
+                "type": "string"
+              },
+              "token_reference_sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "authentication",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "staging_path",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "directory": {
+            "type": "string"
+          },
+          "encryption": {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "additionalProperties": false,
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "hash"
+                ],
+                "type": "object"
+              },
+              "profile": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "profile"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "filename": {
+            "type": "string"
+          },
+          "final_path": {
+            "type": "string"
+          },
+          "ftps": {
+            "additionalProperties": false,
+            "properties": {
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "password_reference_sha256": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "rename": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "staging_visibility": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "staging_visibility",
+                  "rename",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "staging_path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "password_reference_sha256",
+              "staging_path",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "gcs": {
+            "additionalProperties": false,
+            "properties": {
+              "bucket": {
+                "type": "string"
+              },
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "key_reference_sha256": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "visibility": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "visibility",
+                  "overwrite",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "service_account": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "key_reference_sha256",
+              "service_account",
+              "bucket",
+              "prefix",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "graph_drive": {
+            "additionalProperties": false,
+            "properties": {
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "client_id": {
+                "type": "string"
+              },
+              "content_address": {
+                "type": "string"
+              },
+              "content_server_name": {
+                "type": "string"
+              },
+              "credential_reference_sha256": {
+                "type": "string"
+              },
+              "credential_sha256": {
+                "type": "string"
+              },
+              "drive_id": {
+                "type": "string"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "visibility": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "visibility",
+                  "overwrite",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "tenant_id": {
+                "type": "string"
+              },
+              "token_address": {
+                "type": "string"
+              },
+              "token_server_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "token_address",
+              "token_server_name",
+              "content_address",
+              "content_server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "credential_reference_sha256",
+              "credential_sha256",
+              "tenant_id",
+              "client_id",
+              "drive_id",
+              "folder",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "host_fingerprint": {
+            "type": "string"
+          },
+          "jetstream": {
+            "additionalProperties": false,
+            "properties": {
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "password_reference_sha256": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "acknowledgement": {
+                    "type": "string"
+                  },
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "acknowledgement",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "stream": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "password_reference_sha256",
+              "stream",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "key_fingerprint": {
+            "type": "string"
+          },
+          "key_reference_sha256": {
+            "type": "string"
+          },
+          "oftp2": {
+            "additionalProperties": false,
+            "properties": {
+              "ca_sha256": {
+                "type": "string"
+              },
+              "cipher_suite": {
+                "type": "integer"
+              },
+              "dataset": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "eerp_certificate_sha256": {
+                "type": "string"
+              },
+              "partner_code": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "authenticated_by_certificate_sha256": {
+                    "type": "string"
+                  },
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "encrypted_to_certificate_sha256": {
+                    "type": "string"
+                  },
+                  "payload": {
+                    "type": "string"
+                  },
+                  "record_format": {
+                    "type": "string"
+                  },
+                  "record_length": {
+                    "type": "integer"
+                  },
+                  "response": {
+                    "type": "string"
+                  },
+                  "routed_destination_code": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "signed_by_certificate_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "response",
+                  "duplicates",
+                  "payload"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "station_code": {
+                "type": "string"
+              },
+              "station_password_reference_sha256": {
+                "type": "string"
+              },
+              "time": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "ca_sha256",
+              "station_code",
+              "partner_code",
+              "station_password_reference_sha256",
+              "dataset",
+              "date",
+              "time",
+              "description",
+              "cipher_suite",
+              "eerp_certificate_sha256",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "pesit": {
+            "additionalProperties": false,
+            "properties": {
+              "ca_sha256": {
+                "type": "string"
+              },
+              "created": {
+                "type": "string"
+              },
+              "file_name": {
+                "type": "string"
+              },
+              "file_type": {
+                "type": "integer"
+              },
+              "password_reference_sha256": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirmation": {
+                    "type": "string"
+                  },
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "payload": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "confirmation",
+                  "duplicates",
+                  "payload"
+                ],
+                "type": "object"
+              },
+              "record_length": {
+                "type": "integer"
+              },
+              "requester_id": {
+                "type": "string"
+              },
+              "server_id": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "transfer_id": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "ca_sha256",
+              "requester_id",
+              "server_id",
+              "password_reference_sha256",
+              "file_name",
+              "file_type",
+              "record_length",
+              "transfer_id",
+              "created",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "recipient_fingerprint": {
+            "type": "string"
+          },
+          "s3": {
+            "additionalProperties": false,
+            "properties": {
+              "bucket": {
+                "type": "string"
+              },
+              "ca_reference_sha256": {
+                "type": "string"
+              },
+              "ca_sha256": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "visibility": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "visibility",
+                  "overwrite",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "region": {
+                "type": "string"
+              },
+              "secret_key_reference_sha256": {
+                "type": "string"
+              },
+              "server_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "ca_sha256",
+              "ca_reference_sha256",
+              "secret_key_reference_sha256",
+              "region",
+              "bucket",
+              "prefix",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "smb": {
+            "additionalProperties": false,
+            "properties": {
+              "domain": {
+                "type": "string"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "password_reference_sha256": {
+                "type": "string"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "receiver_contract": {
+                "additionalProperties": false,
+                "properties": {
+                  "document_sha256": {
+                    "type": "string"
+                  },
+                  "duplicates": {
+                    "type": "string"
+                  },
+                  "overwrite": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "visibility": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "document_sha256",
+                  "visibility",
+                  "overwrite",
+                  "duplicates",
+                  "receipt"
+                ],
+                "type": "object"
+              },
+              "server_name": {
+                "type": "string"
+              },
+              "share": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "profile",
+              "server_name",
+              "share",
+              "domain",
+              "password_reference_sha256",
+              "folder",
+              "receiver_contract"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "user": {
+            "type": "string"
+          },
+          "workflow_binding": {
+            "additionalProperties": false,
+            "properties": {
+              "connection_hash": {
+                "type": "string"
+              },
+              "connection_id": {
+                "type": "string"
+              },
+              "connection_version": {
+                "type": "integer"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "step_id": {
+                "type": "string"
+              },
+              "workflow_hash": {
+                "type": "string"
+              },
+              "workflow_id": {
+                "type": "string"
+              },
+              "workflow_version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "workflow_id",
+              "workflow_version",
+              "workflow_hash",
+              "run_id",
+              "step_id",
+              "connection_id",
+              "connection_version",
+              "connection_hash"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "protocol",
+          "address",
+          "user",
+          "directory",
+          "filename",
+          "final_path",
+          "host_fingerprint",
+          "key_fingerprint",
+          "key_reference_sha256",
+          "recipient_fingerprint"
         ],
         "type": "object"
       },
@@ -1768,6 +3139,9 @@
                   "revision": {
                     "type": "integer"
                   },
+                  "send": {
+                    "$ref": "#/components/schemas/DeliveryEffect"
+                  },
                   "state": {
                     "type": "string"
                   },
@@ -2325,6 +3699,9 @@
                 "protocol": {
                   "type": "string"
                 },
+                "receiver": {
+                  "$ref": "#/components/schemas/DeliveryEffect"
+                },
                 "recipient_fingerprint": {
                   "type": "string"
                 },
@@ -2790,6 +4167,22 @@
         ],
         "type": "object"
       },
+      "RollbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_hash": {
+            "type": "string"
+          },
+          "expected_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "definition_hash",
+          "expected_version"
+        ],
+        "type": "object"
+      },
       "RunPage": {
         "additionalProperties": false,
         "properties": {
@@ -3168,6 +4561,9 @@
                 "protocol": {
                   "type": "string"
                 },
+                "receiver": {
+                  "$ref": "#/components/schemas/DeliveryEffect"
+                },
                 "recipient_fingerprint": {
                   "type": "string"
                 },
@@ -3341,6 +4737,9 @@
                 },
                 "protocol": {
                   "type": "string"
+                },
+                "receiver": {
+                  "$ref": "#/components/schemas/DeliveryEffect"
                 },
                 "recipient_fingerprint": {
                   "type": "string"
@@ -4303,22 +5702,6 @@
           "status"
         ],
         "type": "object"
-      },
-      "RollbackRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "definition_hash": {
-            "type": "string"
-          },
-          "expected_version": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "definition_hash",
-          "expected_version"
-        ],
-        "type": "object"
       }
     },
     "securitySchemes": {
@@ -4613,6 +5996,41 @@
         "summary": "Cancel a run by its revision"
       }
     },
+    "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh": {
+      "post": {
+        "operationId": "refreshWorkflowRun",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/run"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The run as refreshed"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "summary": "Record the run's current outcome from its steps (empty body)"
+      }
+    },
     "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/retry": {
       "post": {
         "operationId": "retryWorkflowRun",
@@ -4656,41 +6074,6 @@
           }
         },
         "summary": "Try the step this run waits for again: a waiting delivery is due now, and one that used up its attempts starts a new round. Nothing is sent by this request; a worker does that. A step with an uncertain outcome is refused (operation_state_conflict), because the receiver may have the file already."
-      }
-    },
-    "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/refresh": {
-      "post": {
-        "operationId": "refreshWorkflowRun",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/tenant"
-          },
-          {
-            "$ref": "#/components/parameters/partner"
-          },
-          {
-            "$ref": "#/components/parameters/run"
-          },
-          {
-            "$ref": "#/components/parameters/key"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Result"
-                }
-              }
-            },
-            "description": "The run as refreshed"
-          },
-          "default": {
-            "$ref": "#/components/responses/Refusal"
-          }
-        },
-        "summary": "Record the run's current outcome from its steps (empty body)"
       }
     },
     "/v1/tenants/{tenant}/partners/{partner}/workflow-runs/{run}/timeline": {

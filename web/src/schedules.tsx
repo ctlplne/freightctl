@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FTPSPeerIdentity, FTPSReceiverTerms } from "./ftps-peer-identity";
+import { ReceiverDetails } from "./outbound-approvals";
 import {
   dueManifestName,
   asWorkflowConfiguration,
@@ -171,10 +172,16 @@ function Effects({ d }: { d: ScheduleDefinition }) {
       {d.effects.map((e) => (
         <li key={e.step_id}>
           <strong>{e.step_id}</strong>:{" "}
-          {e.protocol === "ftps" ? "FTPS" : "SFTP"} <code>{e.address}</code>,
-          directory <code>{e.directory}</code>, final filename{" "}
-          <code>{e.final_name_pattern}</code>.{" "}
-          {e.ftps ? (
+          {e.receiver ? null : (
+            <>
+              {e.protocol === "ftps" ? "FTPS" : "SFTP"} <code>{e.address}</code>
+              , directory <code>{e.directory}</code>, final filename{" "}
+              <code>{e.final_name_pattern}</code>.{" "}
+            </>
+          )}
+          {e.receiver ? (
+            <ReceiverDetails e={e.receiver} />
+          ) : e.ftps ? (
             <>
               <FTPSPeerIdentity proof={e.ftps} />{" "}
               <FTPSReceiverTerms proof={e.ftps} />{" "}

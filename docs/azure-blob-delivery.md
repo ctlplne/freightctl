@@ -14,6 +14,11 @@ labels, not the pieces. Anyone allowed at the same table could swap a
 face-down piece that carries your label. So after the picture turns face up,
 you check every piece of it against your own copy.
 
+To send every file of a kind there, or one every night, put the same `azure_blob`
+object under `send` of a registered connection. A [workflow](workflows.md) uses it
+in steps of the kind `azure-blob.deliver`, by hand or from a
+[schedule](scheduled-workflows.md).
+
 ## The definition
 
 A delivery request names the account, how to trust it, which shared access
@@ -275,5 +280,5 @@ unit test covers that mapping.
 - Block blobs only. No access tiers, encryption scopes, customer-provided
   keys, immutability policies, legal holds or tags. A version id is recorded
   when the service returns one, but versioned accounts are not exercised.
-- Direct deliveries only: no workflow step and no recipient encryption.
+- No recipient encryption with OpenPGP.
 - Proven against stock Azurite only, not Azure Storage itself.

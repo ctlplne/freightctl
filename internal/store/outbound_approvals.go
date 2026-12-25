@@ -612,7 +612,7 @@ func (t *Transaction) OutboundDispatchReview(ctx context.Context, id string, loc
 
 func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bool {
 	if schema == 15 {
-		return effect.Protocol == "msgraph-drive" && effect.GraphDrive != nil && effect.PeSIT == nil && effect.OFTP2 == nil && effect.AS4 == nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+		return effect.Protocol == "msgraph-drive" && effect.GraphDrive != nil && effect.PeSIT == nil && effect.OFTP2 == nil && effect.AS4 == nil && effect.SMB == nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && (effect.Workflow == nil || effect.Workflow.Exact())
 	}
 	if effect.GraphDrive != nil {
 		return false
@@ -636,25 +636,25 @@ func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bo
 		return false
 	}
 	if schema == 11 {
-		return effect.Protocol == "smb" && effect.SMB != nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+		return effect.Protocol == "smb" && effect.SMB != nil && effect.GCS == nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && (effect.Workflow == nil || effect.Workflow.Exact())
 	}
 	if effect.SMB != nil {
 		return false
 	}
 	if schema == 10 {
-		return effect.Protocol == "gcs" && effect.GCS != nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+		return effect.Protocol == "gcs" && effect.GCS != nil && effect.AzureBlob == nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && (effect.Workflow == nil || effect.Workflow.Exact())
 	}
 	if effect.GCS != nil {
 		return false
 	}
 	if schema == 9 {
-		return effect.Protocol == "azure-blob" && effect.AzureBlob != nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+		return effect.Protocol == "azure-blob" && effect.AzureBlob != nil && effect.S3 == nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && (effect.Workflow == nil || effect.Workflow.Exact())
 	}
 	if effect.AzureBlob != nil {
 		return false
 	}
 	if schema == 8 {
-		return effect.Protocol == "s3" && effect.S3 != nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+		return effect.Protocol == "s3" && effect.S3 != nil && effect.AS3 == nil && effect.AS1 == nil && effect.JetStream == nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && (effect.Workflow == nil || effect.Workflow.Exact())
 	}
 	if effect.S3 != nil {
 		return false
@@ -672,7 +672,7 @@ func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bo
 		return false
 	}
 	if schema == 5 {
-		return effect.Protocol == "nats-jetstream" && effect.JetStream != nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+		return effect.Protocol == "nats-jetstream" && effect.JetStream != nil && effect.AS2 == nil && effect.DAV == nil && effect.FTPS == nil && effect.Encryption == nil && (effect.Workflow == nil || effect.Workflow.Exact())
 	}
 	if effect.JetStream != nil {
 		return false
@@ -684,7 +684,7 @@ func validOutboundDispatchProtocol(schema int, effect OutboundDispatchEffect) bo
 		return false
 	}
 	if schema == 3 {
-		return effect.Protocol == "webdav" && effect.DAV != nil && effect.FTPS == nil && effect.Encryption == nil && effect.Workflow == nil
+		return effect.Protocol == "webdav" && effect.DAV != nil && effect.FTPS == nil && effect.Encryption == nil && (effect.Workflow == nil || effect.Workflow.Exact())
 	}
 	if schema == 1 {
 		return effect.Protocol == "sftp" && effect.FTPS == nil && effect.DAV == nil

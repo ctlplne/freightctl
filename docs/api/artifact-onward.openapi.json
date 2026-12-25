@@ -590,7 +590,14 @@
           "protocol": {
             "enum": [
               "sftp",
-              "ftps"
+              "ftps",
+              "webdav",
+              "nats-jetstream",
+              "s3",
+              "azure-blob",
+              "gcs",
+              "smb",
+              "msgraph-drive"
             ]
           },
           "connection": {

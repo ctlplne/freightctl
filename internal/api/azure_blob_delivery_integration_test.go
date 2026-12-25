@@ -281,7 +281,7 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 		}
 		var valid, equal bool
 		expected, _ := json.Marshal(preview.Definition.Effect)
-		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_azure_blob_delivery_definition(definition),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
+		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_azure_blob_delivery_definition(definition-'workflow_binding'),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
 		tx.Tx.Rollback(t.Context())
 		if err != nil || !valid || !equal {
 			t.Fatal("PostgreSQL definition shape or reviewed effect differs from Go", err)
@@ -295,6 +295,9 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 		}
 		reviewerHeaders := map[string]string{"Authorization": "Bearer " + string(reviewerToken.Bytes), "Idempotency-Key": fmt.Sprintf("azure-approve-%d", step)}
 		exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-reviews/"+review.Review.ID+"/approve", nil, reviewerHeaders, exchangeAPIJSON(t, delivery.DispatchDecision{Hash: review.Review.Hash, Revision: review.Review.Revision}), 200)
+		if d.State != "draft" {
+			return // a workflow has queued it already
+		}
 		if _, err = engine.Command(t.Context(), scope, d.ID, fmt.Sprintf("azure-queue-%d", step), "approve", d.DefinitionHash, d.Revision); err != nil {
 			t.Fatal(err)
 		}
@@ -736,6 +739,12 @@ func TestAzureBlobDeliveryStockAzuriteBlocksConditionalCommitAndLostAnswer(t *te
 	}
 	if _, now := peer.blob(t, name11); now.ETag != foreign.ETag {
 		t.Fatal("another delivery's blob was replaced")
+	}
+	// The same container as a step of a workflow.
+	nightly := []byte("invoice 12012\n")
+	dw := byWorkflow(t, consumer, scope, delivery.Receiver{AzureBlob: definition(peer.address)}, nightly, func(d *store.Delivery) { approve(d, "acme/invoices/"+d.ID+"-nightly.csv") })
+	if data, _ := peer.blob(t, "acme/invoices/"+dw.ID+"-nightly.csv"); !bytes.Equal(data, nightly) {
+		t.Fatalf("the operator finds %q after the workflow", data)
 	}
 	t.Logf("stock Azurite: a restored record's own blob reconciled without a second upload while another delivery's identical blob stays blocked; 1 broken block retried (all 3 blocks restaged, stale block discarded), foreign staged blocks discarded, 1 racing blob kept by If-None-Match, same bytes without delivery metadata never claimed, 3 swapped or restaged blobs left ambiguous, 2 lost commits (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata), occupied name, read-only SAS, other-container SAS, tampered SAS, missing container, stranger CA, changed CA and changed SAS all refused; 20 MiB SHA-256 %s", secure.Digest(second))
 }

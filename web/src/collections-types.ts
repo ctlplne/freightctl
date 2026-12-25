@@ -3,6 +3,12 @@ import { digestBytes } from "./crypto";
 import { asServerAddress } from "./server-address";
 import { asSSHUsername } from "./ssh-metadata";
 import {
+  asReceiverEffect,
+  isReceiverProtocol,
+  type DispatchEffect,
+  type ReceiverProtocol,
+} from "./outbound-approvals-types";
+import {
   asFTPSConnectionProof,
   type FTPSConnectionProof,
 } from "./ftps-metadata";
@@ -59,7 +65,7 @@ export interface CollectionSource {
 }
 export interface WorkflowStep {
   id: string;
-  kind: "sftp.deliver" | "ftps.deliver";
+  kind: `${"sftp" | "ftps" | ReceiverProtocol}.deliver`;
   connection: Reference;
   filename: string;
   encryption?: ScheduleEffect["encryption"];
@@ -97,7 +103,10 @@ export interface CollectionConnection {
   directory: string;
   host_fingerprint: string;
   key_fingerprint: string;
-  protocol?: "ftps" | "local" | "webdav" | "msgraph-drive";
+  protocol?: "ftps" | "local" | "webdav" | "msgraph-drive" | ReceiverProtocol;
+  // What a delivery over the connection does, if files are sent to it over one of
+  // the protocols beside SFTP and FTPS.
+  send?: DispatchEffect;
   ftps?: FTPSConnectionProof;
   local?: LocalCollectionProof;
   dav?: DAVCollectionProof;
@@ -528,6 +537,34 @@ function asDAVCollectionProof(v: unknown): DAVCollectionProof {
     read_only: true,
   };
 }
+function sendingConnection(o: Record<string, unknown>): CollectionConnection {
+  keys(o, ["id", "version", "definition_hash", "state", "revision", "address", "user", "directory", "host_fingerprint", "key_fingerprint", "protocol", "send"]);
+  const send = asReceiverEffect(o.send);
+  if (
+    (o.state !== "active" && o.state !== "revoked") ||
+    o.protocol !== send.protocol ||
+    o.address !== send.address ||
+    o.user !== send.user ||
+    o.directory !== send.directory ||
+    o.host_fingerprint !== "" ||
+    o.key_fingerprint !== ""
+  )
+    bad();
+  return {
+    id: id(o, "id"),
+    version: num(o, "version", 1, 2147483647),
+    definition_hash: hash(o, "definition_hash"),
+    state: o.state as CollectionConnection["state"],
+    revision: num(o, "revision"),
+    address: send.address,
+    user: send.user,
+    directory: send.directory,
+    host_fingerprint: "",
+    key_fingerprint: "",
+    protocol: send.protocol as ReceiverProtocol,
+    send,
+  };
+}
 function asLocalCollectionProof(v: unknown): LocalCollectionProof {
   const o = object(v);
   keys(o, [
@@ -552,6 +589,7 @@ function asLocalCollectionProof(v: unknown): LocalCollectionProof {
 }
 export function asCollectionConnection(v: unknown): CollectionConnection {
   const o = object(v);
+  if (o.send !== undefined) return sendingConnection(o);
   keys(
     o,
     [
@@ -691,6 +729,14 @@ export function asCollectionConnections(v: unknown): {
     ...(o.next !== undefined ? { next: id(o, "next") } : {}),
   };
 }
+const isStepKind = (v: unknown): v is WorkflowStep["kind"] =>
+  typeof v === "string" && v.endsWith(".deliver") && (["sftp", "ftps"].includes(v.slice(0, -8)) || isReceiverProtocol(v.slice(0, -8)));
+/** The kind of the step that sends over a connection, or undefined if files are only collected from it. */
+export const stepKind = (c: Pick<CollectionConnection, "protocol" | "send" | "local" | "dav" | "graph_drive">): WorkflowStep["kind"] | undefined => {
+  if (c.local || c.dav || c.graph_drive) return undefined;
+  const kind = (c.protocol ?? "sftp") + ".deliver";
+  return isStepKind(kind) ? kind : undefined;
+};
 export function asWorkflowDefinition(v: unknown): WorkflowDefinition {
   const o = object(v);
   keys(o, ["schema_version", "name", "steps"], ["source", "program"]);
@@ -701,7 +747,8 @@ export function asWorkflowDefinition(v: unknown): WorkflowDefinition {
     keys(s, ["id", "kind", "connection", "filename"], ["encryption"]);
     const step = str(s, "id", 64);
     if (
-      (s.kind !== "sftp.deliver" && s.kind !== "ftps.deliver") ||
+      !isStepKind(s.kind) ||
+      (s.encryption !== undefined && s.kind !== "sftp.deliver" && s.kind !== "ftps.deliver") ||
       !/^[a-z][a-z0-9_]{0,63}$/.test(step)
     )
       bad();
@@ -853,7 +900,8 @@ export function asCollectionWorkflowPreview(
     connection.state !== "active" ||
     (d.source.kind === "ftps.collect") !== (connection.protocol === "ftps") ||
     (d.source.kind === "local.collect") !== (connection.protocol === "local") ||
-    (d.source.kind === "webdav.collect") !== (connection.protocol === "webdav")
+    (d.source.kind === "webdav.collect") !== (connection.protocol === "webdav") ||
+    connection.send !== undefined
   )
     bad();
   const effects = effectsForWorkflow(o.effects, d);
@@ -879,10 +927,10 @@ export function effectsForWorkflow(
       !equal(e.connection, s.connection) ||
       e.final_name_pattern !== "<delivery UUID>-" + s.filename ||
       !equal(e.encryption, s.encryption) ||
-      (s.kind === "ftps.deliver") !== (e.protocol === "ftps")
+      s.kind !== (e.protocol ?? "sftp") + ".deliver"
     )
       bad();
-    if (e.protocol !== "ftps") sshFingerprint(e.host_fingerprint);
+    if (e.protocol === undefined) sshFingerprint(e.host_fingerprint);
   });
   return effects;
 }
@@ -956,6 +1004,7 @@ export function asCollectionDefinition(v: unknown): CollectionDefinition {
     (source.kind === "ftps.collect") !== (connection.protocol === "ftps") ||
     (source.kind === "local.collect") !== (connection.protocol === "local") ||
     (source.kind === "webdav.collect") !== (connection.protocol === "webdav") ||
+    connection.send !== undefined ||
     !equal(
       {
         id: connection.id,

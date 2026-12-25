@@ -213,14 +213,20 @@ func (s *Service) stageRunBound(ctx context.Context, t *store.Transaction, r Run
 		if err != nil {
 			return nil, store.ErrState
 		}
-		if (step.Kind == "ftps.deliver") != (conn.FTPS != nil) {
+		if step.Kind != conn.stepKind() {
 			return nil, store.ErrState
+		}
+		if most := conn.Send.MaxFile(); most > 0 && source.Size > most {
+			return nil, store.ErrLimit
 		}
 		binding := &store.ExecutionBinding{WorkflowID: run.WorkflowID, WorkflowVersion: run.WorkflowVersion, WorkflowHash: run.WorkflowHash, RunID: run.ID, StepID: step.ID, ConnectionID: c.ID, ConnectionVersion: c.Version, ConnectionHash: c.Hash}
 		spec := delivery.Definition{Schema: 1, Source: *source, Destination: conn.Destination, Directory: conn.Directory, Filename: step.Filename, StorageID: storageID, Root: t.Root, Authority: t.AuthorityRevision, Binding: binding, Encryption: step.Encryption}
 		if conn.FTPS != nil {
 			spec.Schema = 2
 			spec.FTPS = conn.FTPS
+		}
+		if conn.Send != nil {
+			conn.Send.Bind(&spec)
 		}
 		if err = delivery.BindDispatchPolicy(ctx, t, &spec); err != nil {
 			return nil, err

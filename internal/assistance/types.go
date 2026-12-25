@@ -79,13 +79,15 @@ type Finding struct {
 	NextCheck string   `json:"next_check"`
 }
 type Context struct {
-	Schema           int       `json:"schema_version"`
-	Kind             string    `json:"kind"`
-	Requirements     string    `json:"operator_text,omitempty"`
-	Destinations     []string  `json:"destinations,omitempty"`
-	FTPSDestinations []string  `json:"ftps_destinations,omitempty"`
-	Facts            []Fact    `json:"facts,omitempty"`
-	Supported        []Finding `json:"supported_findings,omitempty"`
+	Schema           int      `json:"schema_version"`
+	Kind             string   `json:"kind"`
+	Requirements     string   `json:"operator_text,omitempty"`
+	Destinations     []string `json:"destinations,omitempty"`
+	FTPSDestinations []string `json:"ftps_destinations,omitempty"`
+	// Protocols names what the destinations use that use neither SFTP nor FTPS.
+	Protocols map[string]string `json:"protocols,omitempty"`
+	Facts     []Fact            `json:"facts,omitempty"`
+	Supported []Finding         `json:"supported_findings,omitempty"`
 }
 type Bindings struct {
 	Request            PrepareRequest        `json:"request"`

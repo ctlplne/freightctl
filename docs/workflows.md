@@ -1,78 +1,22 @@
 # Versioned workflows and registered connections
 
-## Local collection adapter under implementation
+A workflow sends one immutable accepted file through an ordered list of steps. CLI and HTTPS use the same typed definition, validation, permissions, approval and execution services. A [schedule](scheduled-workflows.md) starts it by the calendar, and a [delivery worker](delivery-worker.md) carries it out.
 
-F293 implements a read-only adapter for private ordinary local directories.
-F297 admits `local.collect` through a schema3 source-only registered connection.
-The original normalization regression now passes. The ordinary workflow approval,
-collection lease,immutable manifest/custody,batch hold and receipt paths are reused;
-prepared real PostgreSQL tests still require native execution. Do not advertise
-this profile as a qualified local/network-storage connector.
+ELI5: a workflow is a standing order at the post office. Each step names a carrier and a customer who is already in the address book. The parcel then follows that carrier's own rules, the same as if you had handed it over yourself.
 
-Metadata inspection returns a physical root fingerprint from the held OS
-directory identity,not from its path spelling. An opener must supply that exact
-reviewed fingerprint. Unix uses device/inode identity;Windows uses the full
-native128-bit file ID and64-bit volume identity. Every read checks the current
-root,path identity and actual private permissions again. This narrow profile
-refuses symlink roots/files,unsafe flat names,changed physical files,unbounded
-manifests and wrong lengths/digests. It does not write producer files or create a
-marker in the producer directory.
+| Step kind | Its connection holds | The rules of the protocol |
+| --- | --- | --- |
+| `sftp.deliver` | address, account, folder, host key and client key | [SFTP](protocols/outbound-sftp.md) |
+| `ftps.deliver` | `ftps` | [FTPS](protocols/ftps-sending.md) |
+| `webdav.deliver` | `send.dav` and the folder | [WebDAV](protocols/webdav-read-profile.md#direct-delivery-profile-under-qualification) |
+| `s3.deliver` | `send.s3` | [S3](s3-delivery.md) |
+| `azure-blob.deliver` | `send.azure_blob` | [Azure Blob Storage](azure-blob-delivery.md) |
+| `gcs.deliver` | `send.gcs` | [Google Cloud Storage](gcs-delivery.md) |
+| `msgraph-drive.deliver` | `send.graph_drive` | [OneDrive and SharePoint](msgraph-delivery.md) |
+| `smb.deliver` | `send.smb` | [SMB](smb-delivery.md) |
+| `nats-jetstream.deliver` | `send.jetstream` | [NATS JetStream](jetstream-delivery.md) |
 
-An authority callback must pass before opening and around each bounded read.
-Copy output must be unpublished private staging:an error can leave partial
-staged bytes,and only ordinary custody acceptance may publish verified bytes.
-No local read grants forwarding or execution. Connection revocation,leases,
-idempotency,events,intake and batch admission use the ordinary workflow services.
-Local macOS filesystem positive/adverse cases pass;
-Linux/Windows compilation is not native runtime qualification. Mounted network
-storage,crash/restore and performance profiles remain separately owed.
-
-F295 adds the protected local profile constructor. Its reviewed definition
-fixes a private configuration-file reference,that file's exact SHA256 and the
-physical root fingerprint. The private file contains only schema1,the fixed
-`freightctl-local-collection-source-v1` profile,the absolute directory and the
-same root fingerprint. Unknown/duplicate/aliased fields,nested values,changed
-bytes or root,and absent current authority refuse a reader. The configuration
-is read through the existing protected secret buffer and cleared afterward.
-Local `connection-register` accepts `directory:"/"` and a `local` reference
-containing `schema_version:1`,absolute protected `root_reference`,exact
-`configuration_sha256` and `root_fingerprint`;all SSH/FTPS inputs must be absent.
-Public connection review exposes only the fixed profile,three fingerprints and
-`read_only:true`,never the host directory or configuration reference.
-A `local.collect` source selects that registered ID/version/hash with the existing
-manual immutable-files manifest contract and ordinary target/bounds. Local source
-connections cannot be delivery steps. SQL migration61 binds the exact public
-view,physical-root source identity and current permission/approval snapshot.
-F301 adds local `connection-local-profile --local-source-directory ABSOLUTE_ROOT
---output ABSOLUTE_PROFILE` with the ordinary tenant/partner/token/DSN selectors.
-It requires current root-mounted admin and connections_manage grants,inspects the
-actual private root,stages/verifies/seals/syncs the exact profile bytes,then
-rechecks authority and physical root before non-overwriting publication in a
-private output folder outside the producer. Stdout contains only the profile,
-fingerprints and read-only flag. Use those fingerprints and the known profile
-output path in the protected registration request above. On any post-publication
-sync error,inspect the exact existing profile before retry;never overwrite it.
-The Collections browser now shows registered local sources by their reviewed
-folder fingerprint,uses the same manual ready-manifest workflow,and excludes
-read-only sources from outgoing receiver choices. It never accepts a host path.
-Source and configuration identity remain bound into the reviewed canonical job.
-Prepared ordinary-parser PostgreSQL CLI and native Chrome capture/replay/refusal
-proof remain unexecuted. F309 adds backend calendar admission through the existing UTC ready-manifest
-contract and reviewed arrival window. Each occurrence freezes its exact manifest
-and physical-root source identity;admission creates no payload or send. A byte
-worker must still recheck the root,authority,lease and every file. Removed producer
-manifests do not change saved original probe/admission/capture receipts.
-Migration62 also repairs the older connection trigger to accept only the exact
-read-only local schema3 shape while keeping every SSH/FTPS guard. Prepared
-matching-event SQL forgery and actual calendar/custody/refusal cases compile
-only. F311 wires the same local calendar profile in the Collections editor and
-Schedules review. A calendar review shows the physical-root/configuration
-fingerprints and arrival rules;it never accepts a host path. Arrival views must
-match their frozen child workflow,source,connection,effects and storage,even
-when both documents carry self-consistent hashes. Actual served Chrome and all
-native source62/refusal/restore proof remain owed.
-
-The first workflow executor sends one immutable accepted file through an ordered list of `sftp.deliver` steps. CLI and HTTPS use the same typed definition, validation, permissions, approval and execution services. It uses the [outbound SFTP profile](protocols/outbound-sftp.md), including its loopback-only development network, required extensions, bounded workers and uncertain-receipt rules. This is a foundation for the full workflow engine; schedules, conditions, collection, processing, visual editing and AI proposals remain required work.
+AS1, AS2, AS3, AS4, OFTP2 and PeSIT are single deliveries so far, because each message has an identity of its own that somebody reviews. Recipient encryption with OpenPGP is available for SFTP and FTPS steps.
 
 ## Register the receiver once
 
@@ -92,7 +36,39 @@ Use a root-mounted owner with `admin` and `connections_manage` and a protected r
 }
 ```
 
-Run `connection-register --request-file .private/connection.json --idempotency-key receiver-registration` with the existing tenant, partner and protected token selectors. Registration validates the protected identity and public fingerprints without contacting the receiver. Its `resource` result contains a connection ID, version, definition hash and public review metadata. It omits private-key references and host-key wire data from HTTP/CLI views. Secret values never enter the database or journal.
+For S3, Azure Blob Storage, Google Cloud Storage, SharePoint, SMB, JetStream and WebDAV the request has the receiving end under `send`. It is the very object that `delivery-create` takes under the same name, so what the page of the protocol says about it holds here, too. Only WebDAV has a `directory` beside it; the others name their place themselves.
+
+```json
+{
+  "expected_version": 0,
+  "send": {
+    "s3": {
+      "destination": {
+        "address": "s3.eu-central-1.amazonaws.com:443",
+        "server_name": "s3.eu-central-1.amazonaws.com",
+        "ca_reference": "/etc/freightctl/aws-ca.pem",
+        "ca_sha256": "<sha256 of that CA file>",
+        "region": "eu-central-1",
+        "bucket": "acme-partner-inbound",
+        "access_key_id": "<access key ID>",
+        "secret_key_reference": "/etc/freightctl/partner-s3.secret",
+        "secret_key_sha256": "<sha256 of that secret file>"
+      },
+      "prefix": "acme/invoices",
+      "receiver_contract": {
+        "schema_version": 1,
+        "document_sha256": "<sha256 of the receiver's written contract>",
+        "visibility": "complete-multipart-upload",
+        "overwrite": "if-none-match",
+        "duplicates": "key-names-delivery-id",
+        "receipt": "metadata-and-full-readback"
+      }
+    }
+  }
+}
+```
+
+Run `connection-register --request-file .private/connection.json --idempotency-key receiver-registration` with the existing tenant, partner and protected token selectors. Registration validates the protected identity and public fingerprints without contacting the receiver. What it shows of a receiver under `send` is what the reviewer of a delivery sees: where files go and how, with digests in place of the paths to its secrets. Its `resource` result contains a connection ID, version, definition hash and public review metadata. It omits private-key references and host-key wire data from HTTP/CLI views. Secret values never enter the database or journal.
 
 To change a receiver or key reference, register a new immutable version using `connection_id` and `expected_version` for the current last version. Version two does not replace version one inside old workflows. Explicitly revoke a selected version with its hash and state revision when it must stop being used. `connection-revoke` and the corresponding HTTPS decision recheck owner authority. Revoking any connection version referenced by a run freezes that entire run through both workflow execution and direct delivery commands, including after the step using that connection completed. Existing successful receipts remain historical observations.
 
@@ -117,7 +93,7 @@ The definition contains only supported typed steps and explicit registered conne
 }
 ```
 
-The placeholders above must be replaced with actual registered values. Step IDs are unique lowercase identifiers; filenames are one bounded ASCII component. This initial profile supports 1–16 ordered steps using the same source file. Unsupported task kinds, scripts, expressions, recipient overrides and unknown fields fail. Input is at most 32 KiB, at most sixteen nesting levels and 4,096 parsed values. Duplicate JSON keys and mixed-case field aliases fail before typed decoding. Canonical normalization occurs before hashing or retry comparison.
+The placeholders above must be replaced with actual registered values. Step IDs are unique lowercase identifiers; filenames are one bounded ASCII component. A workflow has 1 to 16 ordered steps using the same source file. The kind of a step has to be the one of its connection. Unsupported task kinds, scripts, expressions, recipient overrides and unknown fields fail. Input is at most 32 KiB, at most sixteen nesting levels and 4,096 parsed values. Duplicate JSON keys and mixed-case field aliases fail before typed decoding. Canonical normalization occurs before hashing or retry comparison.
 
 For validation, submit `{"definition": DEFINITION, "file_id": "OPTIONAL_ACCEPTED_FILE_UUID"}` through `workflow-validate --request-file .private/preview.json` or `POST .../workflows/validate`. The result includes the canonical definition/hash, registered destination review metadata, source identity if requested, required approval, and each planned final-name pattern. It makes no remote connection and writes no domain events or intents. The native exercise succeeds while the selected receiver is stopped. Validation is not execution or approval, and checking accepted metadata does not replace the worker's byte verification.
 
@@ -232,3 +208,75 @@ Command resources in idempotent receipts preserve their original snapshot. Fetch
 The profile uses synthetic 2 MiB files and assisted same-machine services. Full customer journeys, visual UI, private AI, schedules/calendars/triggers, conditions/loops/batches/processing, migration import, fair unattended queues, cancelling a publishing step and rebinding, broader network/peer/platform support, large files and enterprise/release qualification remain open.
 
 [Held intake](intake.md) is a source gate: a new controlled revision needs a current exact release before workflow run creation and each checked worker boundary. The CSV validator currently runs through the shared intake service; it is not yet a typed per-workflow processing task. Legacy integrity-only sources keep their recorded scope. Signatures, scanning, broader processing tasks and the complete secure-business-file journey remain required.
+
+## Local collection adapter under implementation
+
+F293 implements a read-only adapter for private ordinary local directories.
+F297 admits `local.collect` through a schema3 source-only registered connection.
+The original normalization regression now passes. The ordinary workflow approval,
+collection lease,immutable manifest/custody,batch hold and receipt paths are reused;
+prepared real PostgreSQL tests still require native execution. Do not advertise
+this profile as a qualified local/network-storage connector.
+
+Metadata inspection returns a physical root fingerprint from the held OS
+directory identity,not from its path spelling. An opener must supply that exact
+reviewed fingerprint. Unix uses device/inode identity;Windows uses the full
+native128-bit file ID and64-bit volume identity. Every read checks the current
+root,path identity and actual private permissions again. This narrow profile
+refuses symlink roots/files,unsafe flat names,changed physical files,unbounded
+manifests and wrong lengths/digests. It does not write producer files or create a
+marker in the producer directory.
+
+An authority callback must pass before opening and around each bounded read.
+Copy output must be unpublished private staging:an error can leave partial
+staged bytes,and only ordinary custody acceptance may publish verified bytes.
+No local read grants forwarding or execution. Connection revocation,leases,
+idempotency,events,intake and batch admission use the ordinary workflow services.
+Local macOS filesystem positive/adverse cases pass;
+Linux/Windows compilation is not native runtime qualification. Mounted network
+storage,crash/restore and performance profiles remain separately owed.
+
+F295 adds the protected local profile constructor. Its reviewed definition
+fixes a private configuration-file reference,that file's exact SHA256 and the
+physical root fingerprint. The private file contains only schema1,the fixed
+`freightctl-local-collection-source-v1` profile,the absolute directory and the
+same root fingerprint. Unknown/duplicate/aliased fields,nested values,changed
+bytes or root,and absent current authority refuse a reader. The configuration
+is read through the existing protected secret buffer and cleared afterward.
+Local `connection-register` accepts `directory:"/"` and a `local` reference
+containing `schema_version:1`,absolute protected `root_reference`,exact
+`configuration_sha256` and `root_fingerprint`;all SSH/FTPS inputs must be absent.
+Public connection review exposes only the fixed profile,three fingerprints and
+`read_only:true`,never the host directory or configuration reference.
+A `local.collect` source selects that registered ID/version/hash with the existing
+manual immutable-files manifest contract and ordinary target/bounds. Local source
+connections cannot be delivery steps. SQL migration61 binds the exact public
+view,physical-root source identity and current permission/approval snapshot.
+F301 adds local `connection-local-profile --local-source-directory ABSOLUTE_ROOT
+--output ABSOLUTE_PROFILE` with the ordinary tenant/partner/token/DSN selectors.
+It requires current root-mounted admin and connections_manage grants,inspects the
+actual private root,stages/verifies/seals/syncs the exact profile bytes,then
+rechecks authority and physical root before non-overwriting publication in a
+private output folder outside the producer. Stdout contains only the profile,
+fingerprints and read-only flag. Use those fingerprints and the known profile
+output path in the protected registration request above. On any post-publication
+sync error,inspect the exact existing profile before retry;never overwrite it.
+The Collections browser now shows registered local sources by their reviewed
+folder fingerprint,uses the same manual ready-manifest workflow,and excludes
+read-only sources from outgoing receiver choices. It never accepts a host path.
+Source and configuration identity remain bound into the reviewed canonical job.
+Prepared ordinary-parser PostgreSQL CLI and native Chrome capture/replay/refusal
+proof remain unexecuted. F309 adds backend calendar admission through the existing UTC ready-manifest
+contract and reviewed arrival window. Each occurrence freezes its exact manifest
+and physical-root source identity;admission creates no payload or send. A byte
+worker must still recheck the root,authority,lease and every file. Removed producer
+manifests do not change saved original probe/admission/capture receipts.
+Migration62 also repairs the older connection trigger to accept only the exact
+read-only local schema3 shape while keeping every SSH/FTPS guard. Prepared
+matching-event SQL forgery and actual calendar/custody/refusal cases compile
+only. F311 wires the same local calendar profile in the Collections editor and
+Schedules review. A calendar review shows the physical-root/configuration
+fingerprints and arrival rules;it never accepts a host path. Arrival views must
+match their frozen child workflow,source,connection,effects and storage,even
+when both documents carry self-consistent hashes. Actual served Chrome and all
+native source62/refusal/restore proof remain owed.

@@ -33,6 +33,11 @@ func VerifyWorkflowReadback(ctx context.Context, t *store.Transaction, d *store.
 	return verifyCompletedReadback(d, spec, artifact)
 }
 
+// received is what the receipt of a delivery says, by the version of its
+// definition: the whole file was read back from the receiver.
+var received = map[int]string{1: "remote_file_integrity_observed", 2: "remote_file_integrity_observed", 3: "remote_file_integrity_observed", 5: "jetstream_stream_receipt_observed",
+	8: "s3_object_integrity_observed", 9: "azure_blob_integrity_observed", 10: "gcs_object_integrity_observed", 11: "smb_file_integrity_observed", 15: "msgraph_drive_integrity_observed"}
+
 func verifyCompletedReadback(d *store.Delivery, spec *Definition, artifact *store.DeliveryCiphertext) error {
 	var observation struct {
 		Code       string `json:"code"`
@@ -50,7 +55,7 @@ func verifyCompletedReadback(d *store.Delivery, spec *Definition, artifact *stor
 			Compression  string             `json:"compression"`
 		} `json:"encryption"`
 	}
-	if d.State != "succeeded" || json.Unmarshal(d.Observation, &observation) != nil || observation.Code != "remote_file_integrity_observed" || observation.Size == nil {
+	if d.State != "succeeded" || json.Unmarshal(d.Observation, &observation) != nil || received[spec.Schema] == "" || observation.Code != received[spec.Schema] || observation.Size == nil {
 		return store.ErrState
 	}
 	expected := spec.Source

@@ -42,23 +42,25 @@ func TestOnboardingPlanContractMatchesTypesAndRoutes(t *testing.T) {
 	}
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	update := os.Getenv("FREIGHTCTL_UPDATE_ONBOARDING_PLAN_CONTRACT") == "1"
+	effects := deliveryEffect(&jsonschema.ForOptions{})
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
-		"OnboardingCommand":            func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingCommand](nil) },
-		"OnboardingExchangeRequest":    func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingExchangeRequest](nil) },
-		"OnboardingExchangeReview":     func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingExchangeReview](nil) },
-		"OnboardingPage":               func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingPage](nil) },
-		"OnboardingProbePage":          func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingProbePage](nil) },
-		"OnboardingProbeRequest":       func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingProbeRequest](nil) },
-		"OnboardingProbeView":          func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingProbeView](nil) },
-		"OnboardingProbeWorkRequest":   func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingProbeWorkRequest](nil) },
-		"OnboardingResult":             func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingResult](nil) },
-		"OnboardingTestPage":           func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingTestPage](nil) },
-		"OnboardingTestPreview":        func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestPreview](nil) },
-		"OnboardingTestPreviewRequest": func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestPreviewRequest](nil) },
-		"OnboardingTestStartRequest":   func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestStartRequest](nil) },
-		"OnboardingTestView":           func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestView](nil) },
-		"OnboardingView":               func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingView](nil) },
-		"Result":                       func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](nil) },
+		"DeliveryEffect":               func() (*jsonschema.Schema, error) { return contractFor[store.OutboundDispatchEffect](nil) },
+		"OnboardingCommand":            func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingCommand](effects) },
+		"OnboardingExchangeRequest":    func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingExchangeRequest](effects) },
+		"OnboardingExchangeReview":     func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingExchangeReview](effects) },
+		"OnboardingPage":               func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingPage](effects) },
+		"OnboardingProbePage":          func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingProbePage](effects) },
+		"OnboardingProbeRequest":       func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingProbeRequest](effects) },
+		"OnboardingProbeView":          func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingProbeView](effects) },
+		"OnboardingProbeWorkRequest":   func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingProbeWorkRequest](effects) },
+		"OnboardingResult":             func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingResult](effects) },
+		"OnboardingTestPage":           func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingTestPage](effects) },
+		"OnboardingTestPreview":        func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestPreview](effects) },
+		"OnboardingTestPreviewRequest": func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestPreviewRequest](effects) },
+		"OnboardingTestStartRequest":   func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestStartRequest](effects) },
+		"OnboardingTestView":           func() (*jsonschema.Schema, error) { return contractFor[workflow.OnboardingTestView](effects) },
+		"OnboardingView":               func() (*jsonschema.Schema, error) { return contractFor[store.OnboardingView](effects) },
+		"Result":                       func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](effects) },
 	} {
 		schema, err := build()
 		if err != nil {
@@ -81,7 +83,7 @@ func TestOnboardingPlanContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 17 {
+		if len(schemas) != 18 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

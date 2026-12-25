@@ -292,7 +292,7 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 		}
 		var valid, equal bool
 		expected, _ := json.Marshal(preview.Definition.Effect)
-		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_s3_delivery_definition(definition),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
+		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_s3_delivery_definition(definition-'workflow_binding'),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
 		tx.Tx.Rollback(t.Context())
 		if err != nil || !valid || !equal {
 			t.Fatal("PostgreSQL definition shape or reviewed effect differs from Go", err)
@@ -306,6 +306,9 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 		}
 		reviewerHeaders := map[string]string{"Authorization": "Bearer " + string(reviewerToken.Bytes), "Idempotency-Key": fmt.Sprintf("s3-approve-%d", step)}
 		exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-reviews/"+review.Review.ID+"/approve", nil, reviewerHeaders, exchangeAPIJSON(t, delivery.DispatchDecision{Hash: review.Review.Hash, Revision: review.Review.Revision}), 200)
+		if d.State != "draft" {
+			return // a workflow has queued it already
+		}
 		if _, err = engine.Command(t.Context(), scope, d.ID, fmt.Sprintf("s3-queue-%d", step), "approve", d.DefinitionHash, d.Revision); err != nil {
 			t.Fatal(err)
 		}
@@ -799,6 +802,12 @@ func TestS3DeliveryStockMinIOPrefixPolicyMultipartResumeAndLostCompletion(t *tes
 	acknowledged["complete_acknowledged"], acknowledged["reconciled"] = false, true
 	if err := step12(succeed); err != nil {
 		t.Fatal("the reconciled receipt was refused after the reserved label:", err)
+	}
+	// The same bucket as a step of a workflow.
+	nightly := []byte("invoice 12012\n")
+	dw := byWorkflow(t, consumer, scope, delivery.Receiver{S3: definition(peer.address)}, nightly, func(d *store.Delivery) { approve(d, "acme/invoices/"+d.ID+"-nightly.csv") })
+	if data, metadata, ok := peer.object(t, "acme/invoices/"+dw.ID+"-nightly.csv"); !ok || !bytes.Equal(data, nightly) || metadata["x-amz-meta-freightctl-delivery"] != dw.ID {
+		t.Fatal("the operator finds something else after the workflow", ok, metadata)
 	}
 	t.Logf("stock MinIO: 1 broken part resumed (1 of 3 parts reused), 1 squatted upload aborted, 1 racing object kept by If-None-Match, same bytes without delivery metadata never claimed, 2 swapped objects left ambiguous, a restored record's own object reconciled without a second upload while another delivery's identical object stays blocked, 2 lost completions (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata), occupied key, ungranted prefix, wrong secret, unknown key, stranger CA and changed CA all refused; 20 MiB SHA-256 %s", secure.Digest(second))
 }

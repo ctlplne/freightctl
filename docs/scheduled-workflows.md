@@ -59,7 +59,7 @@ freightctl workflow-schedule-worker \
 
 Stopping a process does not cancel a durable intent or shorten its lease. A replacement waits for the original lease before reclaiming eligible staging work. Publishing/ambiguous outcomes retain their ordinary read-only reconciliation and review requirements. If all transfer receipts succeeded but a worker stopped before updating the run projection, `workflow-refresh` records the ordinary receipt-derived state without sending bytes. It uses an exact retry receipt. A sending cutoff does not prevent that metadata repair or ordinary read-only remote receipt reconciliation; neither operation authorizes a resend.
 
-A lease is a short, recorded right for one worker to handle an intent. Its fence is a counter that increases when another worker takes over; a late worker holding the older counter cannot update the current intent. The receiver must ignore staging names such as `.freightctl-DELIVERY-FENCE.partial`. Only the final name represents publication. Old staging files can remain after an interrupted attempt and are not delivery receipts.
+A lease is a short, recorded right for one worker to handle an intent. Its fence is a counter that increases when another worker takes over; a late worker holding the older counter cannot update the current intent. The receiver of an SFTP or FTPS step must ignore staging names such as `.freightctl-DELIVERY-FENCE.partial`; what a receiver sees of a transfer over [another protocol](workflows.md) stands on the page of that protocol. Only the final name represents publication. Old staging files can remain after an interrupted attempt and are not delivery receipts.
 
 ## Follow a run
 

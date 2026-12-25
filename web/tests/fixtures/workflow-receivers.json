@@ -1,0 +1,1208 @@
+[
+ {
+  "protocol": "webdav",
+  "connection": {
+   "id": "4b0a8c55-0000-4000-8000-000000000009",
+   "version": 2,
+   "definition_hash": "11625475b980a803a0893e75dba4a24349d316c51dc2b56b91106c73ce123bcd",
+   "state": "active",
+   "revision": 1,
+   "address": "server.partner.example:443",
+   "user": "",
+   "directory": "/inbox",
+   "host_fingerprint": "",
+   "key_fingerprint": "",
+   "protocol": "webdav",
+   "send": {
+    "protocol": "webdav",
+    "address": "server.partner.example:443",
+    "user": "",
+    "directory": "/inbox",
+    "filename": "\u003cfilename\u003e",
+    "final_path": "/inbox/\u003cdelivery UUID\u003e-\u003cfilename\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "dav": {
+     "profile": "freightctl-webdav-delivery-v1",
+     "authentication": "bearer",
+     "server_name": "dav.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "token_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "staging_path": "/private-stage/.freightctl-\u003cdelivery UUID\u003e.partial",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "staging_visibility": "receiver-private",
+      "put": "exclusive-create",
+      "move": "source-etag-no-overwrite",
+      "duplicates": "receiver-deduplicates-delivery-id",
+      "receipt": "exact-readback"
+     }
+    }
+   }
+  },
+  "workflow": {
+   "schema_version": 1,
+   "name": "Nightly over webdav",
+   "steps": [
+    {
+     "id": "send",
+     "kind": "webdav.deliver",
+     "connection": {
+      "id": "4b0a8c55-0000-4000-8000-000000000009",
+      "version": 2,
+      "hash": "11625475b980a803a0893e75dba4a24349d316c51dc2b56b91106c73ce123bcd"
+     },
+     "filename": "payroll.csv"
+    }
+   ]
+  },
+  "effect": {
+   "step_id": "send",
+   "connection": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "version": 2,
+    "hash": "11625475b980a803a0893e75dba4a24349d316c51dc2b56b91106c73ce123bcd"
+   },
+   "address": "server.partner.example:443",
+   "directory": "/inbox",
+   "final_name_pattern": "\u003cdelivery UUID\u003e-payroll.csv",
+   "host_fingerprint": "",
+   "protocol": "webdav",
+   "receiver": {
+    "protocol": "webdav",
+    "address": "server.partner.example:443",
+    "user": "",
+    "directory": "/inbox",
+    "filename": "payroll.csv",
+    "final_path": "/inbox/\u003cdelivery UUID\u003e-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "dav": {
+     "profile": "freightctl-webdav-delivery-v1",
+     "authentication": "bearer",
+     "server_name": "dav.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "token_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "staging_path": "/private-stage/.freightctl-\u003cdelivery UUID\u003e.partial",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "staging_visibility": "receiver-private",
+      "put": "exclusive-create",
+      "move": "source-etag-no-overwrite",
+      "duplicates": "receiver-deduplicates-delivery-id",
+      "receipt": "exact-readback"
+     }
+    }
+   }
+  },
+  "effect_sha256": "c5b1ca841e3aefef5a0a1f52b8405061690defb8aedd366ed409c4b70e92d5ff",
+  "review": {
+   "schema_version": 3,
+   "author_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "authority_revision": 1,
+   "reviewer_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "reviewer_authority_revision": 1,
+   "policy": {
+    "revision": 1,
+    "mode": "independent"
+   },
+   "delivery_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "delivery_revision": 2,
+   "delivery_hash": "463ede5e43f72aa4d3fdb3d6bc4f68f8328f67f920b6ef3d592bdb590a3a680f",
+   "source": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "size_bytes": 20,
+    "sha256": "463ede5e43f72aa4d3fdb3d6bc4f68f8328f67f920b6ef3d592bdb590a3a680f",
+    "policy": "integrity-only-v1",
+    "accepted_event_id": "4b0a8c55-0000-4000-8000-000000000009"
+   },
+   "storage_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "namespace_root": "/",
+   "effect": {
+    "protocol": "webdav",
+    "address": "server.partner.example:443",
+    "user": "",
+    "directory": "/inbox",
+    "filename": "payroll.csv",
+    "final_path": "/inbox/4b0a8c55-0000-4000-8000-00000000000a-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "workflow_binding": {
+     "workflow_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "workflow_version": 1,
+     "workflow_hash": "463ede5e43f72aa4d3fdb3d6bc4f68f8328f67f920b6ef3d592bdb590a3a680f",
+     "run_id": "4b0a8c55-0000-4000-8000-00000000000a",
+     "step_id": "send",
+     "connection_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "connection_version": 2,
+     "connection_hash": "11625475b980a803a0893e75dba4a24349d316c51dc2b56b91106c73ce123bcd"
+    },
+    "dav": {
+     "profile": "freightctl-webdav-delivery-v1",
+     "authentication": "bearer",
+     "server_name": "dav.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "token_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "staging_path": "/private-stage/.freightctl-4b0a8c55-0000-4000-8000-00000000000a.partial",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "staging_visibility": "receiver-private",
+      "put": "exclusive-create",
+      "move": "source-etag-no-overwrite",
+      "duplicates": "receiver-deduplicates-delivery-id",
+      "receipt": "exact-readback"
+     }
+    }
+   },
+   "attempt_limit": 60
+  },
+  "review_sha256": "7b5d5ce4b84822f30d2cdbd2a1182ec7ae323ebcdf061f86a565f09c9d3f8a47"
+ },
+ {
+  "protocol": "nats-jetstream",
+  "connection": {
+   "id": "4b0a8c55-0000-4000-8000-000000000009",
+   "version": 2,
+   "definition_hash": "dcccfce3ede4a3f3e75fb088f36b1b94e7191f75b7b8106e544b01ba13895364",
+   "state": "active",
+   "revision": 1,
+   "address": "server.partner.example:443",
+   "user": "freightctl",
+   "directory": "",
+   "host_fingerprint": "",
+   "key_fingerprint": "",
+   "protocol": "nats-jetstream",
+   "send": {
+    "protocol": "nats-jetstream",
+    "address": "server.partner.example:443",
+    "user": "freightctl",
+    "directory": "",
+    "filename": "\u003cfilename\u003e",
+    "final_path": "files.acme.\u003cdelivery UUID\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "jetstream": {
+     "profile": "freightctl-jetstream-publish-v1",
+     "server_name": "nats.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "password_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "stream": "FILES",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "acknowledgement": "jetstream-puback",
+      "duplicates": "nats-msg-id-window",
+      "receipt": "stream-last-by-subject"
+     }
+    }
+   }
+  },
+  "workflow": {
+   "schema_version": 1,
+   "name": "Nightly over nats-jetstream",
+   "steps": [
+    {
+     "id": "send",
+     "kind": "nats-jetstream.deliver",
+     "connection": {
+      "id": "4b0a8c55-0000-4000-8000-000000000009",
+      "version": 2,
+      "hash": "dcccfce3ede4a3f3e75fb088f36b1b94e7191f75b7b8106e544b01ba13895364"
+     },
+     "filename": "payroll.csv"
+    }
+   ]
+  },
+  "effect": {
+   "step_id": "send",
+   "connection": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "version": 2,
+    "hash": "dcccfce3ede4a3f3e75fb088f36b1b94e7191f75b7b8106e544b01ba13895364"
+   },
+   "address": "server.partner.example:443",
+   "directory": "",
+   "final_name_pattern": "\u003cdelivery UUID\u003e-payroll.csv",
+   "host_fingerprint": "",
+   "protocol": "nats-jetstream",
+   "user": "freightctl",
+   "receiver": {
+    "protocol": "nats-jetstream",
+    "address": "server.partner.example:443",
+    "user": "freightctl",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "files.acme.\u003cdelivery UUID\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "jetstream": {
+     "profile": "freightctl-jetstream-publish-v1",
+     "server_name": "nats.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "password_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "stream": "FILES",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "acknowledgement": "jetstream-puback",
+      "duplicates": "nats-msg-id-window",
+      "receipt": "stream-last-by-subject"
+     }
+    }
+   }
+  },
+  "effect_sha256": "ca681fb89cfdbf0812847057eafd5fcbef161806affd6bd58c6ebf7a64a91453",
+  "review": {
+   "schema_version": 5,
+   "author_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "authority_revision": 1,
+   "reviewer_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "reviewer_authority_revision": 1,
+   "policy": {
+    "revision": 1,
+    "mode": "independent"
+   },
+   "delivery_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "delivery_revision": 2,
+   "delivery_hash": "10c016aea113cb1724f6817c5938c63090fcbb54c819bf1726a57a40733b1fc7",
+   "source": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "size_bytes": 20,
+    "sha256": "10c016aea113cb1724f6817c5938c63090fcbb54c819bf1726a57a40733b1fc7",
+    "policy": "integrity-only-v1",
+    "accepted_event_id": "4b0a8c55-0000-4000-8000-000000000009"
+   },
+   "storage_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "namespace_root": "/",
+   "effect": {
+    "protocol": "nats-jetstream",
+    "address": "server.partner.example:443",
+    "user": "freightctl",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "files.acme.4b0a8c55-0000-4000-8000-00000000000a",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "workflow_binding": {
+     "workflow_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "workflow_version": 1,
+     "workflow_hash": "10c016aea113cb1724f6817c5938c63090fcbb54c819bf1726a57a40733b1fc7",
+     "run_id": "4b0a8c55-0000-4000-8000-00000000000a",
+     "step_id": "send",
+     "connection_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "connection_version": 2,
+     "connection_hash": "dcccfce3ede4a3f3e75fb088f36b1b94e7191f75b7b8106e544b01ba13895364"
+    },
+    "jetstream": {
+     "profile": "freightctl-jetstream-publish-v1",
+     "server_name": "nats.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "password_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "stream": "FILES",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "acknowledgement": "jetstream-puback",
+      "duplicates": "nats-msg-id-window",
+      "receipt": "stream-last-by-subject"
+     }
+    }
+   },
+   "attempt_limit": 60
+  },
+  "review_sha256": "b483b92479a96dfc759a0547244cb96ab04689c15be81498a0d275cf92259ff0"
+ },
+ {
+  "protocol": "s3",
+  "connection": {
+   "id": "4b0a8c55-0000-4000-8000-000000000009",
+   "version": 2,
+   "definition_hash": "c026ecd926552ba2700b47bcfe5c8c2e81b30c957054b595c547aa0ecce2e462",
+   "state": "active",
+   "revision": 1,
+   "address": "server.partner.example:443",
+   "user": "AKIAEXAMPLE",
+   "directory": "",
+   "host_fingerprint": "",
+   "key_fingerprint": "",
+   "protocol": "s3",
+   "send": {
+    "protocol": "s3",
+    "address": "server.partner.example:443",
+    "user": "AKIAEXAMPLE",
+    "directory": "",
+    "filename": "\u003cfilename\u003e",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-\u003cfilename\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "s3": {
+     "profile": "freightctl-s3-multipart-v1",
+     "server_name": "s3.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "secret_key_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "region": "eu-central-1",
+     "bucket": "partner-inbound",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "complete-multipart-upload",
+      "overwrite": "if-none-match",
+      "duplicates": "key-names-delivery-id",
+      "receipt": "metadata-and-full-readback"
+     }
+    }
+   }
+  },
+  "workflow": {
+   "schema_version": 1,
+   "name": "Nightly over s3",
+   "steps": [
+    {
+     "id": "send",
+     "kind": "s3.deliver",
+     "connection": {
+      "id": "4b0a8c55-0000-4000-8000-000000000009",
+      "version": 2,
+      "hash": "c026ecd926552ba2700b47bcfe5c8c2e81b30c957054b595c547aa0ecce2e462"
+     },
+     "filename": "payroll.csv"
+    }
+   ]
+  },
+  "effect": {
+   "step_id": "send",
+   "connection": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "version": 2,
+    "hash": "c026ecd926552ba2700b47bcfe5c8c2e81b30c957054b595c547aa0ecce2e462"
+   },
+   "address": "server.partner.example:443",
+   "directory": "",
+   "final_name_pattern": "\u003cdelivery UUID\u003e-payroll.csv",
+   "host_fingerprint": "",
+   "protocol": "s3",
+   "user": "AKIAEXAMPLE",
+   "receiver": {
+    "protocol": "s3",
+    "address": "server.partner.example:443",
+    "user": "AKIAEXAMPLE",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "s3": {
+     "profile": "freightctl-s3-multipart-v1",
+     "server_name": "s3.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "secret_key_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "region": "eu-central-1",
+     "bucket": "partner-inbound",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "complete-multipart-upload",
+      "overwrite": "if-none-match",
+      "duplicates": "key-names-delivery-id",
+      "receipt": "metadata-and-full-readback"
+     }
+    }
+   }
+  },
+  "effect_sha256": "8796dd8d4dc7aef282a305b7da371e7bb8cfdaea654cf043632184866a386316",
+  "review": {
+   "schema_version": 8,
+   "author_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "authority_revision": 1,
+   "reviewer_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "reviewer_authority_revision": 1,
+   "policy": {
+    "revision": 1,
+    "mode": "independent"
+   },
+   "delivery_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "delivery_revision": 2,
+   "delivery_hash": "659412f9d32b1c0157fbaa6dd6d11c33aad2dc037e34c4dc00b0ef606a5981cd",
+   "source": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "size_bytes": 20,
+    "sha256": "659412f9d32b1c0157fbaa6dd6d11c33aad2dc037e34c4dc00b0ef606a5981cd",
+    "policy": "integrity-only-v1",
+    "accepted_event_id": "4b0a8c55-0000-4000-8000-000000000009"
+   },
+   "storage_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "namespace_root": "/",
+   "effect": {
+    "protocol": "s3",
+    "address": "server.partner.example:443",
+    "user": "AKIAEXAMPLE",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/4b0a8c55-0000-4000-8000-00000000000a-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "workflow_binding": {
+     "workflow_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "workflow_version": 1,
+     "workflow_hash": "659412f9d32b1c0157fbaa6dd6d11c33aad2dc037e34c4dc00b0ef606a5981cd",
+     "run_id": "4b0a8c55-0000-4000-8000-00000000000a",
+     "step_id": "send",
+     "connection_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "connection_version": 2,
+     "connection_hash": "c026ecd926552ba2700b47bcfe5c8c2e81b30c957054b595c547aa0ecce2e462"
+    },
+    "s3": {
+     "profile": "freightctl-s3-multipart-v1",
+     "server_name": "s3.partner.example",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "secret_key_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "region": "eu-central-1",
+     "bucket": "partner-inbound",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "complete-multipart-upload",
+      "overwrite": "if-none-match",
+      "duplicates": "key-names-delivery-id",
+      "receipt": "metadata-and-full-readback"
+     }
+    }
+   },
+   "attempt_limit": 60
+  },
+  "review_sha256": "8b154d1c4920dea0ff5af6eeb3dffb066c707f91f30d5f6cc02d04269d4433ce"
+ },
+ {
+  "protocol": "azure-blob",
+  "connection": {
+   "id": "4b0a8c55-0000-4000-8000-000000000009",
+   "version": 2,
+   "definition_hash": "ae64474c4f0363f4a3ba49700271308f373c22af944b017499c3c914e0c4e701",
+   "state": "active",
+   "revision": 1,
+   "address": "server.partner.example:443",
+   "user": "partnerinbound",
+   "directory": "",
+   "host_fingerprint": "",
+   "key_fingerprint": "",
+   "protocol": "azure-blob",
+   "send": {
+    "protocol": "azure-blob",
+    "address": "server.partner.example:443",
+    "user": "partnerinbound",
+    "directory": "",
+    "filename": "\u003cfilename\u003e",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-\u003cfilename\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "azure_blob": {
+     "profile": "freightctl-azure-blob-block-v1",
+     "server_name": "partnerinbound.blob.core.windows.net",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "sas_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "account": "partnerinbound",
+     "container": "acme-invoices",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "put-block-list",
+      "overwrite": "if-none-match",
+      "duplicates": "blob-names-delivery-id",
+      "receipt": "metadata-and-full-readback"
+     }
+    }
+   }
+  },
+  "workflow": {
+   "schema_version": 1,
+   "name": "Nightly over azure-blob",
+   "steps": [
+    {
+     "id": "send",
+     "kind": "azure-blob.deliver",
+     "connection": {
+      "id": "4b0a8c55-0000-4000-8000-000000000009",
+      "version": 2,
+      "hash": "ae64474c4f0363f4a3ba49700271308f373c22af944b017499c3c914e0c4e701"
+     },
+     "filename": "payroll.csv"
+    }
+   ]
+  },
+  "effect": {
+   "step_id": "send",
+   "connection": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "version": 2,
+    "hash": "ae64474c4f0363f4a3ba49700271308f373c22af944b017499c3c914e0c4e701"
+   },
+   "address": "server.partner.example:443",
+   "directory": "",
+   "final_name_pattern": "\u003cdelivery UUID\u003e-payroll.csv",
+   "host_fingerprint": "",
+   "protocol": "azure-blob",
+   "user": "partnerinbound",
+   "receiver": {
+    "protocol": "azure-blob",
+    "address": "server.partner.example:443",
+    "user": "partnerinbound",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "azure_blob": {
+     "profile": "freightctl-azure-blob-block-v1",
+     "server_name": "partnerinbound.blob.core.windows.net",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "sas_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "account": "partnerinbound",
+     "container": "acme-invoices",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "put-block-list",
+      "overwrite": "if-none-match",
+      "duplicates": "blob-names-delivery-id",
+      "receipt": "metadata-and-full-readback"
+     }
+    }
+   }
+  },
+  "effect_sha256": "d3ad1096b656ef505e62b63912985b1a33fcd1620a9f134744036fa309e37de3",
+  "review": {
+   "schema_version": 9,
+   "author_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "authority_revision": 1,
+   "reviewer_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "reviewer_authority_revision": 1,
+   "policy": {
+    "revision": 1,
+    "mode": "independent"
+   },
+   "delivery_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "delivery_revision": 2,
+   "delivery_hash": "5771901f622396ce280a1a27a264ebe8131021c6ceeb21fb61288c2c0446f910",
+   "source": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "size_bytes": 20,
+    "sha256": "5771901f622396ce280a1a27a264ebe8131021c6ceeb21fb61288c2c0446f910",
+    "policy": "integrity-only-v1",
+    "accepted_event_id": "4b0a8c55-0000-4000-8000-000000000009"
+   },
+   "storage_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "namespace_root": "/",
+   "effect": {
+    "protocol": "azure-blob",
+    "address": "server.partner.example:443",
+    "user": "partnerinbound",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/4b0a8c55-0000-4000-8000-00000000000a-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "workflow_binding": {
+     "workflow_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "workflow_version": 1,
+     "workflow_hash": "5771901f622396ce280a1a27a264ebe8131021c6ceeb21fb61288c2c0446f910",
+     "run_id": "4b0a8c55-0000-4000-8000-00000000000a",
+     "step_id": "send",
+     "connection_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "connection_version": 2,
+     "connection_hash": "ae64474c4f0363f4a3ba49700271308f373c22af944b017499c3c914e0c4e701"
+    },
+    "azure_blob": {
+     "profile": "freightctl-azure-blob-block-v1",
+     "server_name": "partnerinbound.blob.core.windows.net",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "sas_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "account": "partnerinbound",
+     "container": "acme-invoices",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "put-block-list",
+      "overwrite": "if-none-match",
+      "duplicates": "blob-names-delivery-id",
+      "receipt": "metadata-and-full-readback"
+     }
+    }
+   },
+   "attempt_limit": 60
+  },
+  "review_sha256": "8bf4001970b6679d449c43e48d94f87fb269e0371c3ea09c0721b6e7989889a1"
+ },
+ {
+  "protocol": "gcs",
+  "connection": {
+   "id": "4b0a8c55-0000-4000-8000-000000000009",
+   "version": 2,
+   "definition_hash": "73d4c0ac65d18f7cecf2f9ecd4a96a16100c1c12a975357ba18159dc4c796724",
+   "state": "active",
+   "revision": 1,
+   "address": "server.partner.example:443",
+   "user": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+   "directory": "",
+   "host_fingerprint": "",
+   "key_fingerprint": "",
+   "protocol": "gcs",
+   "send": {
+    "protocol": "gcs",
+    "address": "server.partner.example:443",
+    "user": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+    "directory": "",
+    "filename": "\u003cfilename\u003e",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-\u003cfilename\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "gcs": {
+     "profile": "freightctl-gcs-resumable-v1",
+     "server_name": "storage.googleapis.com",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "key_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "service_account": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+     "bucket": "acme-partner-inbound",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "resumable-finalize",
+      "overwrite": "if-generation-match-0",
+      "duplicates": "object-names-delivery-id",
+      "receipt": "generation-and-full-readback"
+     }
+    }
+   }
+  },
+  "workflow": {
+   "schema_version": 1,
+   "name": "Nightly over gcs",
+   "steps": [
+    {
+     "id": "send",
+     "kind": "gcs.deliver",
+     "connection": {
+      "id": "4b0a8c55-0000-4000-8000-000000000009",
+      "version": 2,
+      "hash": "73d4c0ac65d18f7cecf2f9ecd4a96a16100c1c12a975357ba18159dc4c796724"
+     },
+     "filename": "payroll.csv"
+    }
+   ]
+  },
+  "effect": {
+   "step_id": "send",
+   "connection": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "version": 2,
+    "hash": "73d4c0ac65d18f7cecf2f9ecd4a96a16100c1c12a975357ba18159dc4c796724"
+   },
+   "address": "server.partner.example:443",
+   "directory": "",
+   "final_name_pattern": "\u003cdelivery UUID\u003e-payroll.csv",
+   "host_fingerprint": "",
+   "protocol": "gcs",
+   "user": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+   "receiver": {
+    "protocol": "gcs",
+    "address": "server.partner.example:443",
+    "user": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "gcs": {
+     "profile": "freightctl-gcs-resumable-v1",
+     "server_name": "storage.googleapis.com",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "key_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "service_account": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+     "bucket": "acme-partner-inbound",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "resumable-finalize",
+      "overwrite": "if-generation-match-0",
+      "duplicates": "object-names-delivery-id",
+      "receipt": "generation-and-full-readback"
+     }
+    }
+   }
+  },
+  "effect_sha256": "09e1e80e63a23aabbfa3102170cbdfe8cb653d3304dc8fd30419e8a8e8a619c9",
+  "review": {
+   "schema_version": 10,
+   "author_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "authority_revision": 1,
+   "reviewer_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "reviewer_authority_revision": 1,
+   "policy": {
+    "revision": 1,
+    "mode": "independent"
+   },
+   "delivery_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "delivery_revision": 2,
+   "delivery_hash": "acdf102256a99b3838d38e993d3dbe0d03630a7504e1afa6791c02b87ef39fc9",
+   "source": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "size_bytes": 20,
+    "sha256": "acdf102256a99b3838d38e993d3dbe0d03630a7504e1afa6791c02b87ef39fc9",
+    "policy": "integrity-only-v1",
+    "accepted_event_id": "4b0a8c55-0000-4000-8000-000000000009"
+   },
+   "storage_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "namespace_root": "/",
+   "effect": {
+    "protocol": "gcs",
+    "address": "server.partner.example:443",
+    "user": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/4b0a8c55-0000-4000-8000-00000000000a-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "workflow_binding": {
+     "workflow_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "workflow_version": 1,
+     "workflow_hash": "acdf102256a99b3838d38e993d3dbe0d03630a7504e1afa6791c02b87ef39fc9",
+     "run_id": "4b0a8c55-0000-4000-8000-00000000000a",
+     "step_id": "send",
+     "connection_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "connection_version": 2,
+     "connection_hash": "73d4c0ac65d18f7cecf2f9ecd4a96a16100c1c12a975357ba18159dc4c796724"
+    },
+    "gcs": {
+     "profile": "freightctl-gcs-resumable-v1",
+     "server_name": "storage.googleapis.com",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "key_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "service_account": "freightctl-sender@partner-project.iam.gserviceaccount.com",
+     "bucket": "acme-partner-inbound",
+     "prefix": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "resumable-finalize",
+      "overwrite": "if-generation-match-0",
+      "duplicates": "object-names-delivery-id",
+      "receipt": "generation-and-full-readback"
+     }
+    }
+   },
+   "attempt_limit": 60
+  },
+  "review_sha256": "b423dc61877d53b54dda889188a928cd8842b2f7eb5cb5fe8e82e62ee5682a4c"
+ },
+ {
+  "protocol": "smb",
+  "connection": {
+   "id": "4b0a8c55-0000-4000-8000-000000000009",
+   "version": 2,
+   "definition_hash": "835bb7a35b7d2258cbeb17e18acfc43a8ffc51b0031b8cb8ecbf6dd34010376d",
+   "state": "active",
+   "revision": 1,
+   "address": "server.partner.example:443",
+   "user": "freightctl",
+   "directory": "",
+   "host_fingerprint": "",
+   "key_fingerprint": "",
+   "protocol": "smb",
+   "send": {
+    "protocol": "smb",
+    "address": "server.partner.example:443",
+    "user": "freightctl",
+    "directory": "",
+    "filename": "\u003cfilename\u003e",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-\u003cfilename\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "smb": {
+     "profile": "freightctl-smb3-encrypted-v1",
+     "server_name": "files.partner.example",
+     "share": "inbound",
+     "domain": "PARTNER",
+     "password_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "folder": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "hidden-partial-then-rename",
+      "overwrite": "rename-no-replace",
+      "duplicates": "file-names-delivery-id",
+      "receipt": "full-readback"
+     }
+    }
+   }
+  },
+  "workflow": {
+   "schema_version": 1,
+   "name": "Nightly over smb",
+   "steps": [
+    {
+     "id": "send",
+     "kind": "smb.deliver",
+     "connection": {
+      "id": "4b0a8c55-0000-4000-8000-000000000009",
+      "version": 2,
+      "hash": "835bb7a35b7d2258cbeb17e18acfc43a8ffc51b0031b8cb8ecbf6dd34010376d"
+     },
+     "filename": "payroll.csv"
+    }
+   ]
+  },
+  "effect": {
+   "step_id": "send",
+   "connection": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "version": 2,
+    "hash": "835bb7a35b7d2258cbeb17e18acfc43a8ffc51b0031b8cb8ecbf6dd34010376d"
+   },
+   "address": "server.partner.example:443",
+   "directory": "",
+   "final_name_pattern": "\u003cdelivery UUID\u003e-payroll.csv",
+   "host_fingerprint": "",
+   "protocol": "smb",
+   "user": "freightctl",
+   "receiver": {
+    "protocol": "smb",
+    "address": "server.partner.example:443",
+    "user": "freightctl",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/\u003cdelivery UUID\u003e-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "smb": {
+     "profile": "freightctl-smb3-encrypted-v1",
+     "server_name": "files.partner.example",
+     "share": "inbound",
+     "domain": "PARTNER",
+     "password_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "folder": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "hidden-partial-then-rename",
+      "overwrite": "rename-no-replace",
+      "duplicates": "file-names-delivery-id",
+      "receipt": "full-readback"
+     }
+    }
+   }
+  },
+  "effect_sha256": "47628e6c52abfd15d922c0d985ee61072c89644825aadb4095c07a46cd3992fc",
+  "review": {
+   "schema_version": 11,
+   "author_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "authority_revision": 1,
+   "reviewer_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "reviewer_authority_revision": 1,
+   "policy": {
+    "revision": 1,
+    "mode": "independent"
+   },
+   "delivery_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "delivery_revision": 2,
+   "delivery_hash": "49bc0f9e0e5dabbc974840dcb1d1cca640455ad0b9481026b61278bc117c1b6e",
+   "source": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "size_bytes": 20,
+    "sha256": "49bc0f9e0e5dabbc974840dcb1d1cca640455ad0b9481026b61278bc117c1b6e",
+    "policy": "integrity-only-v1",
+    "accepted_event_id": "4b0a8c55-0000-4000-8000-000000000009"
+   },
+   "storage_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "namespace_root": "/",
+   "effect": {
+    "protocol": "smb",
+    "address": "server.partner.example:443",
+    "user": "freightctl",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "acme/invoices/4b0a8c55-0000-4000-8000-00000000000a-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "workflow_binding": {
+     "workflow_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "workflow_version": 1,
+     "workflow_hash": "49bc0f9e0e5dabbc974840dcb1d1cca640455ad0b9481026b61278bc117c1b6e",
+     "run_id": "4b0a8c55-0000-4000-8000-00000000000a",
+     "step_id": "send",
+     "connection_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "connection_version": 2,
+     "connection_hash": "835bb7a35b7d2258cbeb17e18acfc43a8ffc51b0031b8cb8ecbf6dd34010376d"
+    },
+    "smb": {
+     "profile": "freightctl-smb3-encrypted-v1",
+     "server_name": "files.partner.example",
+     "share": "inbound",
+     "domain": "PARTNER",
+     "password_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "folder": "acme/invoices",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "hidden-partial-then-rename",
+      "overwrite": "rename-no-replace",
+      "duplicates": "file-names-delivery-id",
+      "receipt": "full-readback"
+     }
+    }
+   },
+   "attempt_limit": 60
+  },
+  "review_sha256": "4f2193640bdf66860462374a37070f5817ae9b61cb9ee5120831a088ad8f146c"
+ },
+ {
+  "protocol": "msgraph-drive",
+  "connection": {
+   "id": "4b0a8c55-0000-4000-8000-000000000009",
+   "version": 2,
+   "definition_hash": "36c7b0d6998d7f225687ccfddce56199c9d24a0b75255db69714d1858e31b555",
+   "state": "active",
+   "revision": 1,
+   "address": "server.partner.example:443",
+   "user": "4b0a8c55-0000-4000-8000-000000000001",
+   "directory": "",
+   "host_fingerprint": "",
+   "key_fingerprint": "",
+   "protocol": "msgraph-drive",
+   "send": {
+    "protocol": "msgraph-drive",
+    "address": "server.partner.example:443",
+    "user": "4b0a8c55-0000-4000-8000-000000000001",
+    "directory": "",
+    "filename": "\u003cfilename\u003e",
+    "final_path": "Shared-Documents/inbound/\u003cdelivery UUID\u003e-\u003cfilename\u003e",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "graph_drive": {
+     "profile": "freightctl-msgraph-drive-upload-v1",
+     "server_name": "graph.microsoft.com",
+     "token_address": "server.partner.example:443",
+     "token_server_name": "login.microsoftonline.com",
+     "content_address": "server.partner.example:443",
+     "content_server_name": "partner.sharepoint.com",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "credential_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "credential_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "tenant_id": "4b0a8c55-0000-4000-8000-000000000001",
+     "client_id": "4b0a8c55-0000-4000-8000-000000000001",
+     "drive_id": "b!drive",
+     "folder": "Shared-Documents/inbound",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "deferred-commit-session",
+      "overwrite": "conflict-fail",
+      "duplicates": "item-names-delivery-id",
+      "receipt": "quickxor-and-full-readback"
+     }
+    }
+   }
+  },
+  "workflow": {
+   "schema_version": 1,
+   "name": "Nightly over msgraph-drive",
+   "steps": [
+    {
+     "id": "send",
+     "kind": "msgraph-drive.deliver",
+     "connection": {
+      "id": "4b0a8c55-0000-4000-8000-000000000009",
+      "version": 2,
+      "hash": "36c7b0d6998d7f225687ccfddce56199c9d24a0b75255db69714d1858e31b555"
+     },
+     "filename": "payroll.csv"
+    }
+   ]
+  },
+  "effect": {
+   "step_id": "send",
+   "connection": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "version": 2,
+    "hash": "36c7b0d6998d7f225687ccfddce56199c9d24a0b75255db69714d1858e31b555"
+   },
+   "address": "server.partner.example:443",
+   "directory": "",
+   "final_name_pattern": "\u003cdelivery UUID\u003e-payroll.csv",
+   "host_fingerprint": "",
+   "protocol": "msgraph-drive",
+   "user": "4b0a8c55-0000-4000-8000-000000000001",
+   "receiver": {
+    "protocol": "msgraph-drive",
+    "address": "server.partner.example:443",
+    "user": "4b0a8c55-0000-4000-8000-000000000001",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "Shared-Documents/inbound/\u003cdelivery UUID\u003e-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "graph_drive": {
+     "profile": "freightctl-msgraph-drive-upload-v1",
+     "server_name": "graph.microsoft.com",
+     "token_address": "server.partner.example:443",
+     "token_server_name": "login.microsoftonline.com",
+     "content_address": "server.partner.example:443",
+     "content_server_name": "partner.sharepoint.com",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "credential_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "credential_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "tenant_id": "4b0a8c55-0000-4000-8000-000000000001",
+     "client_id": "4b0a8c55-0000-4000-8000-000000000001",
+     "drive_id": "b!drive",
+     "folder": "Shared-Documents/inbound",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "deferred-commit-session",
+      "overwrite": "conflict-fail",
+      "duplicates": "item-names-delivery-id",
+      "receipt": "quickxor-and-full-readback"
+     }
+    }
+   }
+  },
+  "effect_sha256": "35cbad452b7fc8837341fafb8e50afa87cfa5ea8117c3b9201636aba67369853",
+  "review": {
+   "schema_version": 15,
+   "author_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "authority_revision": 1,
+   "reviewer_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "reviewer_authority_revision": 1,
+   "policy": {
+    "revision": 1,
+    "mode": "independent"
+   },
+   "delivery_id": "4b0a8c55-0000-4000-8000-00000000000a",
+   "delivery_revision": 2,
+   "delivery_hash": "06c6ac169ced7d3e1c37fcd9903cbbcfcab0818b69cbd200fae1742732a88ee5",
+   "source": {
+    "id": "4b0a8c55-0000-4000-8000-000000000009",
+    "size_bytes": 20,
+    "sha256": "06c6ac169ced7d3e1c37fcd9903cbbcfcab0818b69cbd200fae1742732a88ee5",
+    "policy": "integrity-only-v1",
+    "accepted_event_id": "4b0a8c55-0000-4000-8000-000000000009"
+   },
+   "storage_id": "4b0a8c55-0000-4000-8000-000000000009",
+   "namespace_root": "/",
+   "effect": {
+    "protocol": "msgraph-drive",
+    "address": "server.partner.example:443",
+    "user": "4b0a8c55-0000-4000-8000-000000000001",
+    "directory": "",
+    "filename": "payroll.csv",
+    "final_path": "Shared-Documents/inbound/4b0a8c55-0000-4000-8000-00000000000a-payroll.csv",
+    "host_fingerprint": "",
+    "key_fingerprint": "",
+    "key_reference_sha256": "",
+    "recipient_fingerprint": "",
+    "workflow_binding": {
+     "workflow_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "workflow_version": 1,
+     "workflow_hash": "06c6ac169ced7d3e1c37fcd9903cbbcfcab0818b69cbd200fae1742732a88ee5",
+     "run_id": "4b0a8c55-0000-4000-8000-00000000000a",
+     "step_id": "send",
+     "connection_id": "4b0a8c55-0000-4000-8000-000000000009",
+     "connection_version": 2,
+     "connection_hash": "36c7b0d6998d7f225687ccfddce56199c9d24a0b75255db69714d1858e31b555"
+    },
+    "graph_drive": {
+     "profile": "freightctl-msgraph-drive-upload-v1",
+     "server_name": "graph.microsoft.com",
+     "token_address": "server.partner.example:443",
+     "token_server_name": "login.microsoftonline.com",
+     "content_address": "server.partner.example:443",
+     "content_server_name": "partner.sharepoint.com",
+     "ca_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "ca_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "credential_reference_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "credential_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "tenant_id": "4b0a8c55-0000-4000-8000-000000000001",
+     "client_id": "4b0a8c55-0000-4000-8000-000000000001",
+     "drive_id": "b!drive",
+     "folder": "Shared-Documents/inbound",
+     "receiver_contract": {
+      "schema_version": 1,
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "visibility": "deferred-commit-session",
+      "overwrite": "conflict-fail",
+      "duplicates": "item-names-delivery-id",
+      "receipt": "quickxor-and-full-readback"
+     }
+    }
+   },
+   "attempt_limit": 60
+  },
+  "review_sha256": "bfd8f753e982f84bc95389056addf9ad190218d90ad3d9c44107c655df534987"
+ }
+]

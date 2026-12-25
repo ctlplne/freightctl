@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 
+	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
@@ -21,6 +22,16 @@ func contractTypeSchemas() map[reflect.Type]*jsonschema.Schema {
 	}
 }
 
+// deliveryEffect lets a contract describe what a delivery does once, under this
+// name, instead of in each place that shows it.
+func deliveryEffect(opts *jsonschema.ForOptions) *jsonschema.ForOptions {
+	if opts.TypeSchemas == nil {
+		opts.TypeSchemas = map[reflect.Type]*jsonschema.Schema{}
+	}
+	opts.TypeSchemas[reflect.TypeFor[store.OutboundDispatchEffect]()] = &jsonschema.Schema{Ref: "#/components/schemas/DeliveryEffect"}
+	return opts
+}
+
 // contractFor is jsonschema.For with contractTypeSchemas added to opts;
 // every contract test generates its schemas through it.
 func contractFor[T any](opts *jsonschema.ForOptions) (*jsonschema.Schema, error) {
@@ -31,5 +42,26 @@ func contractFor[T any](opts *jsonschema.ForOptions) (*jsonschema.Schema, error)
 			merged.TypeSchemas[t] = s
 		}
 	}
-	return jsonschema.For[T](merged)
+	schema, err := jsonschema.For[T](merged)
+	if err == nil {
+		optionalNames(schema)
+	}
+	return schema, err
+}
+
+// optionalNames repairs what the generator makes of a pointer to a type that has
+// a name in the contract: "null, and that type", which no value can be. Such
+// fields are left out when they are empty, so they are never null.
+func optionalNames(s *jsonschema.Schema) {
+	if s == nil {
+		return
+	}
+	if s.Ref != "" {
+		s.Type, s.Types = "", nil
+	}
+	for _, p := range s.Properties {
+		optionalNames(p)
+	}
+	optionalNames(s.Items)
+	optionalNames(s.AdditionalProperties)
 }

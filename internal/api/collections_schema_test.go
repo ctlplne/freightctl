@@ -48,7 +48,7 @@ func TestCollectionContractMatchesTypesAndRoutes(t *testing.T) {
 	// the generator cannot follow: each stands for a hand-written schema
 	// whose properties must be exactly the struct's JSON fields.
 	recursive := map[string]reflect.Type{"Condition": reflect.TypeFor[workflow.Condition](), "ProgramNode": reflect.TypeFor[workflow.ProgramNode]()}
-	conditionRef := &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{}}
+	conditionRef := deliveryEffect(&jsonschema.ForOptions{})
 	for name, typ := range recursive {
 		conditionRef.TypeSchemas[typ] = &jsonschema.Schema{Ref: "#/components/schemas/" + name}
 		written, _ := schemas[name].(map[string]any)
@@ -109,9 +109,10 @@ func TestCollectionContractMatchesTypesAndRoutes(t *testing.T) {
 		"CollectionWorkRequest": func() (*jsonschema.Schema, error) {
 			return contractFor[workflow.CollectionWorkRequest](conditionRef)
 		},
-		"Decision":   func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
-		"Result":     func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
-		"RunPreview": func() (*jsonschema.Schema, error) { return contractFor[workflow.RunPreview](conditionRef) },
+		"DeliveryEffect": func() (*jsonschema.Schema, error) { return contractFor[store.OutboundDispatchEffect](nil) },
+		"Decision":       func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
+		"Result":         func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
+		"RunPreview":     func() (*jsonschema.Schema, error) { return contractFor[workflow.RunPreview](conditionRef) },
 		"SchedulableWorkflowPage": func() (*jsonschema.Schema, error) {
 			return contractFor[workflow.SchedulableWorkflowPage](conditionRef)
 		},
@@ -137,7 +138,7 @@ func TestCollectionContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 25 {
+		if len(schemas) != 26 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

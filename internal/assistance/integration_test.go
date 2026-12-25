@@ -157,7 +157,7 @@ func TestAssistancePriorOperatorTextApprovalCannotContactEndpoint(t *testing.T) 
 
 func TestAssistancePreparesAndAdoptsMixedDeliveryAsDraftOnly(t *testing.T) {
 	f := setup(t)
-	responder := peer(t, `{"status":"ready","order":["d2","d1"],"missing":[]}`)
+	responder := peer(t, `{"status":"ready","order":["d2","d3","d1"],"missing":[]}`)
 	s, profile := register(t, f, responder, true)
 	private := t.TempDir()
 	pin := strings.Repeat("a", 64)
@@ -178,6 +178,10 @@ func TestAssistancePreparesAndAdoptsMixedDeliveryAsDraftOnly(t *testing.T) {
 		Destination: receiver, StagingDirectory: "/private-stage",
 		ReceiverContract: store.FTPSReceiverContract{Schema: 1, DocumentSHA256: pin, StagingVisibility: "receiver-private", Rename: "may-replace", Duplicates: "receiver-deduplicates-delivery-id", Receipt: "exact-readback"},
 	}})
+	bucket := secure.S3Destination{Address: "s3.partner.example:443", ServerName: "s3.partner.example", CAFile: receiver.CAFile, CASHA256: pin, Region: "eu-central-1", Bucket: "partner-inbound", AccessKeyID: "AKIAEXAMPLE", SecretFile: filepath.Join(private, "s3.secret"), SecretSHA256: pin}
+	s3 := registerConnection("assistance-s3", workflow.ConnectionRequest{Send: &delivery.Receiver{S3: &delivery.S3Definition{Prefix: "acme/invoices", Destination: bucket,
+		ReceiverContract: store.S3ReceiverContract{Schema: 1, DocumentSHA256: pin, Visibility: "complete-multipart-upload", Overwrite: "if-none-match", Duplicates: "key-names-delivery-id", Receipt: "metadata-and-full-readback"},
+	}}})
 	readOnly := registerConnection("assistance-dav-source", workflow.ConnectionRequest{Directory: "/inbox", DAV: &delivery.DAVCollectionSource{Schema: 1,
 		Destination: secure.HTTPSReadDestination{Address: "127.0.0.1:2342", ServerName: "source.example", CAFile: receiver.CAFile, CASHA256: pin, TokenFile: receiver.PasswordFile, TokenSHA256: pin},
 	}})
@@ -190,7 +194,8 @@ func TestAssistancePreparesAndAdoptsMixedDeliveryAsDraftOnly(t *testing.T) {
 		t.Fatal("collection source acquired sending authority through an AI proposal", err)
 	}
 	request.Destinations[1].Connection = ftps
-	request.Requirements = "Send second.csv then first.csv. References " + receiver.PasswordFile + " " + receiver.Address + " " + receiver.User
+	request.Destinations = append(request.Destinations, Destination{Connection: s3, Filename: "third.csv"})
+	request.Requirements = "Send second.csv, third.csv, then first.csv. References " + strings.Join([]string{receiver.PasswordFile, receiver.Address, receiver.User, "s3.partner.example", bucket.Bucket, "acme/invoices", bucket.SecretFile}, " ")
 	prepared, err := s.Prepare(f.ctx, f.scope, "prepare-mixed", request)
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +204,8 @@ func TestAssistancePreparesAndAdoptsMixedDeliveryAsDraftOnly(t *testing.T) {
 	var preview Context
 	if json.Unmarshal(prepared.Resource, &job) != nil || json.Unmarshal(job.Context, &preview) != nil ||
 		len(preview.FTPSDestinations) != 1 || preview.FTPSDestinations[0] != "d2" ||
-		preview.Requirements != "Send d2 then d1. References [label redacted] [label redacted] [label redacted]" || responder.Requests.Load() != 0 {
+		len(preview.Protocols) != 1 || preview.Protocols["d3"] != "s3" ||
+		preview.Requirements != "Send d2, d3, then d1. References"+strings.Repeat(" [label redacted]", 7) || responder.Requests.Load() != 0 {
 		t.Fatal("mixed preview changed the bound protocol or disclosed a private label")
 	}
 	approved := approve(t, f, s, &job)
@@ -214,14 +220,14 @@ func TestAssistancePreparesAndAdoptsMixedDeliveryAsDraftOnly(t *testing.T) {
 	}
 	var draft store.Configuration
 	var definition workflow.Definition
-	if json.Unmarshal(adopted.Resource, &draft) != nil || draft.State != "draft" || json.Unmarshal(draft.Definition, &definition) != nil || len(definition.Steps) != 2 {
+	if json.Unmarshal(adopted.Resource, &draft) != nil || draft.State != "draft" || json.Unmarshal(draft.Definition, &definition) != nil || len(definition.Steps) != 3 {
 		t.Fatal("mixed proposal did not become an unapproved ordinary draft")
 	}
 	for i, expected := range []struct {
 		kind, filename string
 		connection     workflow.Reference
 	}{
-		{"ftps.deliver", "second.csv", ftps}, {"sftp.deliver", "first.csv", sftp},
+		{"ftps.deliver", "second.csv", ftps}, {"s3.deliver", "third.csv", s3}, {"sftp.deliver", "first.csv", sftp},
 	} {
 		step := definition.Steps[i]
 		if step.Kind != expected.kind || step.Connection != expected.connection || step.Filename != expected.filename {

@@ -31,7 +31,7 @@ func historicalWorkflowEffects(ctx context.Context, t *store.Transaction, d *Def
 			return nil, err
 		}
 		definition, err := connectionDefinition(c)
-		if err != nil || c.Hash != step.Connection.Hash || (step.Kind == "ftps.deliver") != (definition.FTPS != nil) {
+		if err != nil || c.Hash != step.Connection.Hash || step.Kind != definition.stepKind() {
 			return nil, store.ErrState
 		}
 		view, err := viewConnection(c)
@@ -39,9 +39,7 @@ func historicalWorkflowEffects(ctx context.Context, t *store.Transaction, d *Def
 			return nil, err
 		}
 		effect := Effect{StepID: step.ID, Connection: step.Connection, Address: view.Address, Directory: view.Directory, FinalNamePattern: "<delivery UUID>-" + step.Filename, HostFingerprint: view.HostFingerprint, Encryption: step.Encryption}
-		if view.FTPS != nil {
-			effect.Protocol, effect.User, effect.FTPS = "ftps", view.User, view.FTPS
-		}
+		effect.over(view, step.Filename)
 		if policy := step.Encryption; policy != nil {
 			row, err := t.PGPKeySnapshot(ctx, policy.Key.ID, policy.Key.Version)
 			if err != nil {

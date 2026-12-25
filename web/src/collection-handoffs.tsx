@@ -86,7 +86,7 @@ function Effects({ effects }: { effects: HandoffEffect[] }) {
       {effects.length > 0 && (
         <ul>
           {effects
-            .filter((e) => e.protocol !== "ftps")
+            .filter((e) => e.protocol === undefined)
             .map((e) => (
               <li key={e.step_id}>
                 {e.step_id}: SSH account <code>{e.user}</code>, client public

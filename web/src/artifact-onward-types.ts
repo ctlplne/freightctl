@@ -4,6 +4,10 @@ import {
   type ExchangeArtifact,
 } from "./artifact-exchanges-types";
 import { digestBytes } from "./crypto";
+import {
+  isReceiverProtocol,
+  type ReceiverProtocol,
+} from "./outbound-approvals-types";
 import { strictRecoveryJSON } from "./artifact-recovery";
 
 export const onwardProfile = "ordered-workflow-onward-v1";
@@ -25,7 +29,7 @@ export interface OnwardStart {
 export interface OnwardReview extends OnwardStart {
   effects: {
     ordinal: number;
-    protocol: "sftp" | "ftps";
+    protocol: "sftp" | "ftps" | ReceiverProtocol;
     connection: OnwardReference;
   }[];
   state: "review-only";
@@ -165,13 +169,19 @@ export function asOnwardReview(
     o.effects.length > 16
   )
     refuse();
-  const effects = o.effects.map((v, i) => {
+  const effects = o.effects.map((v, i): OnwardReview["effects"][number] => {
     const e = exact(v, ["ordinal", "protocol", "connection"]);
-    if (e.ordinal !== i + 1 || (e.protocol !== "sftp" && e.protocol !== "ftps"))
-      refuse();
+    const protocol = e.protocol;
+    if (
+      e.ordinal !== i + 1 ||
+      (protocol !== "sftp" &&
+        protocol !== "ftps" &&
+        !isReceiverProtocol(protocol))
+    )
+      return refuse();
     return {
       ordinal: i + 1,
-      protocol: e.protocol as "sftp" | "ftps",
+      protocol,
       connection: ref(e.connection),
     };
   });

@@ -2445,8 +2445,43 @@ function graphDriveEffect(
     },
   };
 }
+// The protocols beside SFTP and FTPS that a registered connection can send over.
+const receivers = {
+  webdav: "dav",
+  "nats-jetstream": "jetstream",
+  s3: "s3",
+  "azure-blob": "azure_blob",
+  gcs: "gcs",
+  smb: "smb",
+  "msgraph-drive": "graph_drive",
+} as const;
+export type ReceiverProtocol = keyof typeof receivers;
+export const isReceiverProtocol = (v: unknown): v is ReceiverProtocol =>
+  typeof v === "string" && Object.hasOwn(receivers, v);
+/**
+ * What any delivery over a registered connection does, before there is one: its
+ * ID, and in a list of connections its filename, are only marked.
+ */
+export function asReceiverEffect(v: unknown): DispatchEffect {
+  const marks: [string, string][] = [
+    ["<delivery UUID>", "00000000-0000-4000-8000-000000000000"],
+    ["<filename>", "0-filename-0"],
+  ];
+  const swap = (x: unknown, to: 0 | 1) =>
+    JSON.parse(marks.reduce((s, m) => s.replaceAll(m[1 - to]!, m[to]!), JSON.stringify(x))) as unknown;
+  const o = object(v);
+  if (!isReceiverProtocol(o.protocol) || o.workflow_binding !== undefined) bad();
+  return swap(effect(swap(o, 1), marks[0]![1]), 0) as DispatchEffect;
+}
 function effect(v: unknown, deliveryID: string): DispatchEffect {
   const o = object(v);
+  if (o.workflow_binding !== undefined && isReceiverProtocol(o.protocol)) {
+    // In the order in which the server writes it, so that the digest is the same.
+    const { workflow_binding: binding, ...rest } = o;
+    const own = receivers[o.protocol];
+    const { [own]: receiver, ...base } = effect(rest, deliveryID);
+    return { ...base, workflow_binding: asWorkflowBinding(binding), [own]: receiver };
+  }
   if (o.protocol === "msgraph-drive") return graphDriveEffect(o, deliveryID);
   if (o.graph_drive !== undefined) bad();
   if (o.protocol === "pesit") return pesitEffect(o);

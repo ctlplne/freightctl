@@ -359,8 +359,9 @@ jq '.destination_registration' .private/portable-connection.json \
 The `freightctl-portable-connection-v1` file includes the source revision,
 observed state, peer settings and the fields the destination operator
 must fill in. SFTP carries the public host and client fingerprints for
-comparison. FTPS and WebDAV keep the public CA pin. The template omits
-source credential paths and password or token hashes.
+comparison. FTPS, WebDAV, S3, Azure Blob Storage, Google Cloud Storage,
+SharePoint and JetStream keep the public CA pin. The template omits
+source credential paths and the hashes of passwords, tokens and keys.
 
 Confirm the intended peer, fill in `required_bindings` with destination
 credentials or approved root references, and use ordinary
@@ -951,6 +952,11 @@ new client key, then compare the restored connection's host fingerprint
 (`connection-status`) with the member's `source_ssh_host_fingerprint`.
 For a local folder, profile the destination's folder with
 `connection-local-profile` and bind the three values it reports.
+A connection that sends to S3, Azure Blob Storage, Google Cloud Storage,
+SharePoint, SMB, JetStream or WebDAV asks for the destination's own files:
+`send.s3.destination.ca_reference`, `send.s3.destination.secret_key_reference`
+and `send.s3.destination.secret_key_sha256` for S3, and likewise for the
+others. Server, bucket and folder come back as they were.
 
 ```sh
 umask 077

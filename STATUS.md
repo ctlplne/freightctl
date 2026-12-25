@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1098](docs/qualification/evidence/F1098-workflows-over-every-storage.json) lets
+workflows send to S3, Azure Blob Storage, Google Cloud Storage, SharePoint, SMB
+servers, WebDAV and NATS JetStream, by hand, by the calendar or with files that
+they collected before ([kinds of steps](docs/workflows.md)). Until now they knew
+SFTP and FTPS only.
+
 [F1097](docs/qualification/evidence/F1097-every-server-by-name.json) lets
 deliveries of every kind name their server (D254). PostgreSQL still refused
 names for S3, Azure, Google Cloud Storage, SharePoint, SMB, AS4, OFTP2 and

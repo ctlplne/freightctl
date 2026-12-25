@@ -4066,6 +4066,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1097-every-server-by-name.json"
       ]
+    },
+    {
+      "id": "D255",
+      "severity": "High for whoever asks a second person: an uncertain delivery to S3, Azure Blob Storage, Google Cloud Storage, SharePoint, SMB or JetStream, and one whose AS1, AS2 or AS3 receipt came late, stayed uncertain for good once the second person's consent no longer held",
+      "state": "fixed locally",
+      "observed_on": "2026-12-26",
+      "candidate": "70d28e73",
+      "journey": "TestTheEndOfARunStopsSendingAndNotLooking/consent",
+      "title": "Looking whether a file has arrived asked for a consent to send",
+      "first_failure": "current outbound dispatch approval required (F1098-looks.log); freightctl_outbound_dispatch_effect_guard of migration 028 let pass only the receipt code of SFTP and FTPS",
+      "cause": "The rule named one receipt instead of saying what looking is. Each protocol added since has a receipt of its own.",
+      "resolution": "One function says when a delivery is only looked at, and the guards of consents, schedules and collections ask it.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1098-workflows-over-every-storage.json"
+      ]
     }
   ]
 }

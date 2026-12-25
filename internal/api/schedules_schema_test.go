@@ -45,14 +45,15 @@ func TestScheduleContractMatchesTypesAndRoutes(t *testing.T) {
 	}
 	schemas := document["components"].(map[string]any)["schemas"].(map[string]any)
 	// No schedule type contains itself; conditionRef stays empty.
-	conditionRef := &jsonschema.ForOptions{}
+	conditionRef := deliveryEffect(&jsonschema.ForOptions{})
 	update := os.Getenv("FREIGHTCTL_UPDATE_SCHEDULE_CONTRACT") == "1"
 	for name, build := range map[string]func() (*jsonschema.Schema, error){
 		"CollectionWorkRequest": func() (*jsonschema.Schema, error) {
 			return contractFor[workflow.CollectionWorkRequest](conditionRef)
 		},
-		"Decision": func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
-		"Result":   func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
+		"DeliveryEffect": func() (*jsonschema.Schema, error) { return contractFor[store.OutboundDispatchEffect](nil) },
+		"Decision":       func() (*jsonschema.Schema, error) { return contractFor[workflow.Decision](conditionRef) },
+		"Result":         func() (*jsonschema.Schema, error) { return contractFor[workflow.Result](conditionRef) },
 		"SchedulableWorkflowPage": func() (*jsonschema.Schema, error) {
 			return contractFor[workflow.SchedulableWorkflowPage](conditionRef)
 		},
@@ -87,7 +88,7 @@ func TestScheduleContractMatchesTypesAndRoutes(t *testing.T) {
 		}
 	}
 	if update {
-		if len(schemas) != 14 {
+		if len(schemas) != 15 {
 			t.Fatal("unexpected schema set", len(schemas))
 		}
 		var out bytes.Buffer

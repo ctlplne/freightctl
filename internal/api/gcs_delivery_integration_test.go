@@ -273,7 +273,7 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 		}
 		var valid, equal bool
 		expected, _ := json.Marshal(preview.Definition.Effect)
-		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_gcs_delivery_definition(definition),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
+		err = tx.Tx.QueryRow(t.Context(), `SELECT freightctl_gcs_delivery_definition(definition-'workflow_binding'),freightctl_outbound_dispatch_expected_effect(d,'')=$2::jsonb FROM delivery_intents d WHERE delivery_id=$1`, d.ID, string(expected)).Scan(&valid, &equal)
 		tx.Tx.Rollback(t.Context())
 		if err != nil || !valid || !equal {
 			t.Fatal("PostgreSQL definition shape or reviewed effect differs from Go", err)
@@ -287,6 +287,9 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 		}
 		reviewerHeaders := map[string]string{"Authorization": "Bearer " + string(reviewerToken.Bytes), "Idempotency-Key": fmt.Sprintf("gcs-approve-%d", step)}
 		exchangeAPIRequest(t, server, "POST", prefix+"/outbound-dispatch-reviews/"+review.Review.ID+"/approve", nil, reviewerHeaders, exchangeAPIJSON(t, delivery.DispatchDecision{Hash: review.Review.Hash, Revision: review.Review.Revision}), 200)
+		if d.State != "draft" {
+			return // a workflow has queued it already
+		}
 		if _, err = engine.Command(t.Context(), scope, d.ID, fmt.Sprintf("gcs-queue-%d", step), "approve", d.DefinitionHash, d.Revision); err != nil {
 			t.Fatal(err)
 		}
@@ -705,6 +708,12 @@ func TestGCSDeliveryStockTestbenchResumableConditionalFinalizeAndLostAnswer(t *t
 	}
 	if _, now := peer.object(t, name11); now.Generation != foreign.Generation {
 		t.Fatal("another delivery's object was replaced")
+	}
+	// The same bucket as a step of a workflow.
+	nightly := []byte("invoice 12012\n")
+	dw := byWorkflow(t, consumer, scope, delivery.Receiver{GCS: definition(peer.address)}, nightly, func(d *store.Delivery) { approve(d, "acme/invoices/"+d.ID+"-nightly.csv") })
+	if data, _ := peer.object(t, "acme/invoices/"+dw.ID+"-nightly.csv"); !bytes.Equal(data, nightly) {
+		t.Fatalf("the operator finds %q after the workflow", data)
 	}
 	t.Logf("stock storage-testbench: a restored record's own object reconciled without a second upload while another delivery's identical object stays blocked; empty file finalized, 1 broken chunk retried with a new session, 1 racing object kept by ifGenerationMatch=0, same bytes without delivery metadata never claimed, 1 swapped object left ambiguous, a replacement generation with copied metadata never named by the receipt, 2 lost finalizations (one reconciled read-only, one kept ambiguous against substituted bytes, with and without copied metadata, and against a newer genuine generation it had not checked), occupied name, missing bucket, stranger CA, changed CA, changed key and another account's key all refused; 20 MiB SHA-256 %s", secure.Digest(second))
 }

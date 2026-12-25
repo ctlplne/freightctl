@@ -1,4 +1,5 @@
 import { ApiError, object, uuid } from "./types";
+import { isReceiverProtocol } from "./outbound-approvals-types";
 import { digestBytes } from "./crypto";
 import {
   canonicalWorkflowBytes,
@@ -178,7 +179,7 @@ function effects(v: unknown, w: WorkflowConfiguration): HandoffEffect[] {
         "encryption",
         "recipient_fingerprint",
         "encryption_fingerprint",
-        ...(o.protocol === "ftps" ? ["protocol", "ftps"] : []),
+        ...(o.protocol === "ftps" ? ["protocol", "ftps"] : isReceiverProtocol(o.protocol) ? ["protocol", "receiver"] : []),
       ],
     );
     reference(o.connection);
@@ -194,16 +195,16 @@ function effects(v: unknown, w: WorkflowConfiguration): HandoffEffect[] {
   }
   const base = effectsForWorkflow(
     raw.map(({ user, key_fingerprint: _key, ...effect }) =>
-      effect.protocol === "ftps" ? { ...effect, user } : effect,
+      effect.protocol === "ftps" || (effect.protocol !== undefined && user !== "") ? { ...effect, user } : effect,
     ),
     w.definition,
   );
   return base.map((effect, index) => {
     const o = raw[index]!;
-    const user = text(o, "user", effect.protocol === "ftps" ? 256 : 128);
+    const user = effect.receiver ? effect.receiver.user : text(o, "user", effect.protocol === "ftps" ? 256 : 128);
     let key = "";
-    if (effect.protocol === "ftps") {
-      if (o.key_fingerprint !== "" || user !== effect.user) bad();
+    if (effect.protocol !== undefined) {
+      if (o.key_fingerprint !== "" || o.user !== user || user !== (effect.user ?? "")) bad();
     } else {
       key = text(o, "key_fingerprint", 100);
       if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(key)) bad();

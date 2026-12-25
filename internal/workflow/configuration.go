@@ -30,7 +30,23 @@ type ConnectionDefinition struct {
 	Local       *delivery.LocalCollectionSource `json:"local,omitempty"`
 	DAV         *delivery.DAVCollectionSource   `json:"dav,omitempty"`
 	GraphDrive  *delivery.GraphCollectionSource `json:"graph_drive,omitempty"`
+	Send        *delivery.Receiver              `json:"send,omitempty"`
 }
+
+// stepKind is the kind of a workflow step that sends over this connection, or
+// "" if files are only collected from it.
+func (d *ConnectionDefinition) stepKind() string {
+	switch {
+	case d.Schema == 1:
+		return "sftp.deliver"
+	case d.Schema == 2:
+		return "ftps.deliver"
+	case d.Schema == 6:
+		return d.Send.Protocol() + ".deliver"
+	}
+	return ""
+}
+
 type ConnectionRequest struct {
 	ID              string                          `json:"connection_id,omitempty"`
 	ExpectedVersion int                             `json:"expected_version"`
@@ -44,6 +60,9 @@ type ConnectionRequest struct {
 	Local           *delivery.LocalCollectionSource `json:"local,omitempty"`
 	DAV             *delivery.DAVCollectionSource   `json:"dav,omitempty"`
 	GraphDrive      *delivery.GraphCollectionSource `json:"graph_drive,omitempty"`
+	// Send is where files go over WebDAV, S3, Azure Blob Storage, Google Cloud
+	// Storage, SharePoint, SMB or JetStream, in the words of a single delivery.
+	Send *delivery.Receiver `json:"send,omitempty"`
 }
 type ConnectionView struct {
 	ID              string               `json:"id"`
@@ -61,6 +80,11 @@ type ConnectionView struct {
 	Local           *LocalConnectionView `json:"local,omitempty"`
 	DAV             *DAVConnectionView   `json:"dav,omitempty"`
 	GraphDrive      *GraphConnectionView `json:"graph_drive,omitempty"`
+	// Send is what a delivery over the connection does, without the reference
+	// paths of its credentials.
+	Send *store.OutboundDispatchEffect `json:"send,omitempty"`
+
+	receiver *delivery.Receiver
 }
 
 // GraphConnectionView shows a OneDrive or SharePoint collection source by
@@ -135,8 +159,17 @@ func connectionDefinitionSnapshot(c *store.Configuration) (*ConnectionDefinition
 		return nil, store.ErrState
 	}
 	_, hash, err := digest(d)
+	if err != nil || hash != c.Hash || (d.Schema != 6 && d.Send != nil) {
+		return nil, store.ErrState
+	}
+	if d.Schema == 6 {
+		if d.FTPS != nil || d.Local != nil || d.DAV != nil || d.GraphDrive != nil || !reflect.DeepEqual(d.Destination, secure.SSHDestination{}) || !d.Send.Takes(d.Directory, "file") {
+			return nil, store.ErrState
+		}
+		return &d, nil
+	}
 	canonical, pathErr := vpath.Canonical(d.Directory)
-	if err != nil || hash != c.Hash || pathErr != nil || canonical != d.Directory || vpath.ControlPath(canonical) {
+	if pathErr != nil || canonical != d.Directory || vpath.ControlPath(canonical) {
 		return nil, store.ErrState
 	}
 	if d.Schema != 5 && d.GraphDrive != nil {
@@ -202,6 +235,10 @@ func viewConnection(c *store.Configuration) (ConnectionView, error) {
 	if err != nil {
 		return ConnectionView{}, store.ErrState
 	}
+	if d.Send != nil {
+		effect := d.Send.Effect(d.Directory, "<filename>")
+		return ConnectionView{ID: c.ID, Version: c.Version, Hash: c.Hash, State: c.State, Revision: c.Revision, Address: effect.Address, User: effect.User, Directory: d.Directory, Protocol: effect.Protocol, Send: effect, receiver: d.Send}, nil
+	}
 	if d.FTPS != nil {
 		return ConnectionView{ID: c.ID, Version: c.Version, Hash: c.Hash, State: c.State, Revision: c.Revision, Address: d.FTPS.Destination.Address, User: d.FTPS.Destination.User, Directory: d.Directory, Protocol: "ftps", FTPS: ftpsConnectionView(d.FTPS)}, nil
 	}
@@ -263,11 +300,19 @@ func (s *Service) RegisterConnection(ctx context.Context, scope store.Scope, key
 	}
 	defer t.Tx.Rollback(ctx)
 	directory, err := vpath.Canonical(r.Directory)
+	if r.Send != nil {
+		directory, err = r.Directory, nil
+	}
 	if err != nil || directory != r.Directory || vpath.ControlPath(directory) {
 		return nil, ErrInput
 	}
 	definition := ConnectionDefinition{Schema: 2, Directory: directory, FTPS: r.FTPS}
-	if r.GraphDrive != nil {
+	if r.Send != nil {
+		if r.GraphDrive != nil || r.DAV != nil || r.FTPS != nil || r.Local != nil || r.Address != "" || r.User != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !r.Send.Takes(directory, "file") {
+			return nil, ErrInput
+		}
+		definition = ConnectionDefinition{Schema: 6, Directory: directory, Send: r.Send}
+	} else if r.GraphDrive != nil {
 		if _, ok := delivery.GraphCollectionFolder(directory); !ok || r.DAV != nil || r.FTPS != nil || r.Local != nil || r.Address != "" || r.User != "" || r.HostPublicFile != "" || r.KeyFile != "" || r.KeyPublicFile != "" || !r.GraphDrive.Valid() {
 			return nil, ErrInput
 		}
@@ -438,7 +483,7 @@ func connections(ctx context.Context, t *store.Transaction, d Definition) ([]Con
 		if err != nil {
 			return nil, err
 		}
-		if (step.Kind == "ftps.deliver") != (definition.FTPS != nil) {
+		if step.Kind != definition.stepKind() || definition.Send != nil && !definition.Send.Takes(definition.Directory, step.Filename) {
 			return nil, ErrInput
 		}
 		if step.Encryption != nil {
@@ -721,7 +766,21 @@ type Effect struct {
 	Protocol              string                  `json:"protocol,omitempty"`
 	User                  string                  `json:"user,omitempty"`
 	FTPS                  *FTPSConnectionView     `json:"ftps,omitempty"`
+	// Receiver is the whole effect of a delivery over the protocols beside
+	// SFTP and FTPS, as its reviewer sees it.
+	Receiver *store.OutboundDispatchEffect `json:"receiver,omitempty"`
 }
+
+// over adds what the step does over any protocol but SFTP.
+func (e *Effect) over(v ConnectionView, filename string) {
+	switch {
+	case v.FTPS != nil:
+		e.Protocol, e.User, e.FTPS = "ftps", v.User, v.FTPS
+	case v.receiver != nil:
+		e.Protocol, e.User, e.Receiver = v.Protocol, v.User, v.receiver.Effect(v.Directory, filename)
+	}
+}
+
 type Preview struct {
 	Definition       Definition        `json:"definition"`
 	Hash             string            `json:"definition_hash"`

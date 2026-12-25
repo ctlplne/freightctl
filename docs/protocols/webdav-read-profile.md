@@ -582,8 +582,9 @@ operation. Each request uses a fresh HTTP/1.1 connection under pinned TLS 1.3,
 so the HTTP client cannot reuse a connection to retry the effect. Readback
 requests carry no mutation key.
 
-The profile covers direct delivery. Registered workflow bindings and recipient
-encryption remain due. The original Linux ARM64 and AMD64 jobs reached the
+A [workflow](../workflows.md) sends over it in steps of the kind
+`webdav.deliver`, with the same `dav` object under `send` of a registered
+connection. Recipient encryption remains due. The original Linux ARM64 and AMD64 jobs reached the
 stock rclone receiver and found that it overwrites an existing exclusive
 stage. Keep that receiver unqualified for delivery and preserve the refusal
 assertion when testing a new peer.

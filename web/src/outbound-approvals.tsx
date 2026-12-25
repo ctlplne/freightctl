@@ -30,6 +30,7 @@ import {
   type DispatchDefinition,
   asPeSITAcknowledgements,
   type PeSITAcknowledgement,
+  type DispatchEffect,
 } from "./outbound-approvals-types";
 export function PeSITAcknowledgements({
   acks,
@@ -63,22 +64,10 @@ export function PeSITAcknowledgements({
     </>
   );
 }
-export function DispatchDetails({
-  d,
-}: {
-  // The number of attempts is part of a consent; a delivery by itself has the
-  // usual number.
-  d: Pick<DispatchDefinition, "delivery_id" | "source" | "effect"> & { attempt_limit?: number };
-}) {
-  const e = d.effect;
+/** Where a delivery goes and how: all that its receiver decides, not the file. */
+export function ReceiverDetails({ e }: { e: DispatchEffect }) {
   return (
     <>
-      <p>
-        Delivery <code>{d.delivery_id}</code>, accepted file{" "}
-        <code>{d.source.id}</code>, {d.source.size_bytes} bytes; SHA-256{" "}
-        <code>{d.source.sha256}</code>. Intake policy{" "}
-        <code>{d.source.policy}</code>.
-      </p>
       <p>
         {e.protocol === "msgraph-drive"
           ? "OneDrive or SharePoint through Microsoft Graph over HTTPS with TLS 1.3, application certificate"
@@ -557,6 +546,26 @@ export function DispatchDetails({
           key path is shared.
         </p>
       )}
+    </>
+  );
+}
+export function DispatchDetails({
+  d,
+}: {
+  // The number of attempts is part of a consent; a delivery by itself has the
+  // usual number.
+  d: Pick<DispatchDefinition, "delivery_id" | "source" | "effect"> & { attempt_limit?: number };
+}) {
+  const e = d.effect;
+  return (
+    <>
+      <p>
+        Delivery <code>{d.delivery_id}</code>, accepted file{" "}
+        <code>{d.source.id}</code>, {d.source.size_bytes} bytes; SHA-256{" "}
+        <code>{d.source.sha256}</code>. Intake policy{" "}
+        <code>{d.source.policy}</code>.
+      </p>
+      <ReceiverDetails e={e} />
       {e.as2 ? null : e.encryption ? (
         <p>
           Recipient encryption <code>{e.encryption.profile}</code>, key{" "}

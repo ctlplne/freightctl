@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "id": "F1098",
+  "observed_at": "2026-12-26",
+  "base_candidate": "70d28e73",
+  "qualification_claim": false,
+  "scope": "Workflows, schedules and collected batches send over WebDAV, S3, Azure Blob Storage, Google Cloud Storage, SharePoint, SMB and JetStream, and not over SFTP and FTPS only (docs/workflows.md).",
+  "contract": [
+    "A registered connection may hold the receiving end of any of the seven protocols under send, in the words of a single delivery. A step of the kind <protocol>.deliver uses it.",
+    "Migration 211 asks the existing rules of each protocol about it; none is written a second time. A run's delivery has to say exactly what its connection says, and a schedule shows exactly what its steps do. PostgreSQL holds both.",
+    "The reviewer of a workflow, a run, a schedule, a collection and a dispatch approval sees the same effect as for a single delivery: server, bucket or folder, digests in place of secret paths. The place of the delivery's ID is marked.",
+    "A file that is too large for a JetStream message starts no run. A filename that Windows cannot store is refused for a step over SMB. Recipient encryption stays with SFTP and FTPS and is refused elsewhere, not ignored.",
+    "After the end of a schedule or a collection, or without a consent that still holds, nothing is sent any more. An uncertain file is still looked up, over whatever protocol it went: looking sends nothing. Over AS4, OFTP2 and PeSIT the question is a second transfer and needs all that a transfer needs.",
+    "Such a connection moves to another installation without its secret paths and digests, and is bound there to that installation's own files. A received artifact goes on over all of them. Proposals of the assistance name their protocol, and server, bucket and folder names are taken out of an operator's text."
+  ],
+  "first_failures": [
+    "A step s3.deliver was an 'invalid typed workflow request', so a file for a bucket every night had to be created by hand each time.",
+    "Found while finishing this slice, by a test written first: the assistance would have left the names of S3 and Azure servers in an operator's text (validation_test.go:72).",
+    "The diagnosis of a finished run knew the receipt of SFTP, FTPS and WebDAV only (F1098-looks.log).",
+    "D255, older than this slice: a second person's consent was still asked when an uncertain S3 delivery was only looked up (F1098-looks.log).",
+    "Also: the console refused the review of an onward delivery over any protocol but SFTP and FTPS, and its contract named only these two."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 60 to 150; Go 1.27.5; private native PostgreSQL 16.16 at schema 211; stock MinIO, Azurite, Google's storage test bench at commit 356ffe68, stock nats-server 2.11 in a container. No inference.",
+    "journeys": "Stock MinIO, Azurite, Google's test bench and NATS each receive a file by a workflow that a second person approved, reached by name (F1098-peers.log, F1098-azurite.log). Each of the seven kinds: preview, approval, run, second person, attempt; a schedule that starts it; a collected batch that goes on, by program and without. There the server has a name without an address, and that is what the attempt says.",
+    "restore": "An estate with a connection and a workflow over S3 is exported, holds no path or digest of a secret, and comes back in a new workspace with that workspace's own files (F1098-estate.log).",
+    "tests": "The check, delivery, assistance, workflow, store, API, command and migration suites (F1098-suites.log): nine tests failed. Five need the stopped Docker database, a missing image or a GitHub runner. Four were circumstances of the run: test keys made without their Excel file, and three builds of the program that did not get through on the busy machine. These four pass now. The last corrections came after the suites; the delivery, store, assistance and architecture packages, the workflow tests about sending, looking, consents, schedules and collections, and the API's delivery journeys pass with them and with the race detector (F1098-focus.log), but for one of the five. Four hundred and seventy-two console tests pass, and 52 of 52 API contracts are valid.",
+    "breaks": "Twenty-seven of twenty-eight changes were noticed (F1098-breaks.log, F1098-breaks2.log, F1098-breaks3.log), one of them only after a test was added for it: the binding of a delivery to a step in full. The last one was a second check of a folder that the rules of WebDAV make anyway; it is gone.",
+    "logs": {
+      "peers": {
+        "sha256": "a53a9d8149a7e8bbc4e0a9c95ddb3f3c8ae5715550b7fec0186c464262a5df37",
+        "bytes": 2398
+      },
+      "azurite": {
+        "sha256": "486e73e5782847105e811cc37e10e838dd2b24c6b350d8e2a4ff5d0a4699ef10",
+        "bytes": 992
+      },
+      "estate": {
+        "sha256": "d32e9c989fa363898e5bb0098136cfc00310b84daeb7e04c692ae06bfa676f83",
+        "bytes": 5828
+      },
+      "rules": {
+        "sha256": "56307ccfb88e0fb2ca1fd2bdf73d071de8e815f112d047566c3a1bca1f2b15f8",
+        "bytes": 2428
+      },
+      "looks": {
+        "sha256": "fdd104a5c6b45bff8f9734756d933970576ff77a44266919cc4c8bff3b80d519",
+        "bytes": 4434
+      },
+      "breaks": {
+        "sha256": "fca972a9c7f168294012406ee82a1cc5204e5f0e398a1c86f08f3a099d9e833e",
+        "bytes": 3450
+      },
+      "breaks2": {
+        "sha256": "ff0c6f0fd21818f1a44b743bfeafa19955289d801bdfdfc9b05371c2da6e9e29",
+        "bytes": 362
+      },
+      "breaks3": {
+        "sha256": "6b45023e26a2d4aac0b19b14e816713e091f5671d2b9bde9ce104da77b400ca5",
+        "bytes": 1292
+      },
+      "suites": {
+        "sha256": "0364782b37c6de82ca45455ea196a648c65c487145b1ed9cf2f4755e76c6a0e6",
+        "bytes": 7068
+      },
+      "focus": {
+        "sha256": "3b04036b188ffb376bf95cf1a92598aef646f3b8a831ddfc5438f38b8dbd5de3",
+        "bytes": 61870
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "SharePoint, SMB and WebDAV were sent to by a workflow only as far as the look-up of their server; single deliveries over them have journeys of their own, and the transfer is the same code. AS1, AS2, AS3, AS4, OFTP2 and PeSIT are single deliveries still."
+}

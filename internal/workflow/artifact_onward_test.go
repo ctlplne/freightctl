@@ -3,9 +3,11 @@ package workflow
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -38,6 +40,34 @@ func TestOnwardBrowserFixtureMatchesExactGoReviewAndReceipt(t *testing.T) {
 	actual, err := json.Marshal(Result{Resource: encoded, Replayed: false})
 	if err != nil || string(actual) != fixture.Canonical {
 		t.Fatal("browser receipt fixture differs from actual Go shape", err)
+	}
+}
+
+// The contract is written by hand; a client made from it refuses a protocol that
+// it does not name.
+func TestOnwardContractNamesEveryKindOfStep(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/api/artifact-onward.openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Components struct {
+			Schemas struct {
+				OnwardEffect struct {
+					Properties struct {
+						Protocol struct {
+							Enum []string `json:"enum"`
+						} `json:"protocol"`
+					} `json:"properties"`
+				}
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err = json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	if named := document.Components.Schemas.OnwardEffect.Properties.Protocol.Enum; !slices.Equal(named, delivery.StepProtocols) {
+		t.Fatalf("the contract names %v, a workflow sends over %v", named, delivery.StepProtocols)
 	}
 }
 

@@ -10,6 +10,11 @@ with a shelf number: the stream sequence. If the receipt slip blows away
 before you catch it, you do not post a second envelope. You go back and ask
 what is on the shelf under that tracking number.
 
+To send every file of a kind there, or one every night, put the same `jetstream`
+object under `send` of a registered connection. A [workflow](workflows.md) uses it
+in steps of the kind `nats-jetstream.deliver`, by hand or from a
+[schedule](scheduled-workflows.md).
+
 ## The definition
 
 A delivery request names the server, how to trust it, how to log in, and the
@@ -152,7 +157,7 @@ Ten mutations were killed, one for each guard.
   IBM MQ, JMS, Kafka, AMQP or SQS adapter.
 - One file per message, up to 8 MiB.
 - User and password login only: no NKEY, JWT or mutual TLS.
-- Direct deliveries only: no workflow step and no encryption.
+- No recipient encryption with OpenPGP.
 - The duplicate window is the receiver's configuration.
 - The login JSON keeps a string copy of the password until garbage
   collection.

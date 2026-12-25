@@ -107,8 +107,9 @@ The [Ollama generate contract](https://docs.ollama.com/api/generate) is the firs
 
 For proposals, the model may order the prepared destination aliases or report
 missing or unsupported requirements. Each alias refers to an exact active
-connection version. The preview lists FTPS aliases in `ftps_destinations`.
-The other aliases use SFTP. The server chooses the task for each connection,
+connection version. The preview lists FTPS aliases in `ftps_destinations`, and in
+`protocols` those that use another protocol, for example `{"d2":"s3"}`. All others
+use SFTP. The server chooses the task for each connection,
 keeps the approved version and filename, and validates the normal typed
 workflow. A collection-only connection is refused before a context is saved.
 Connection and credential references are scrubbed from optional requirements

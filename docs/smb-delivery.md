@@ -17,6 +17,11 @@ say through the glass is in a sealed envelope that only you and the office
 can open (SMB 3.1.1 encryption), and the office proves who it is by
 answering in that seal.
 
+To send every file of a kind there, or one every night, put the same `smb`
+object under `send` of a registered connection. A [workflow](workflows.md) uses it
+in steps of the kind `smb.deliver`, by hand or from a
+[schedule](scheduled-workflows.md).
+
 ## The definition
 
 A delivery request names the server, the share, the account, the folder and
@@ -282,5 +287,5 @@ Unit tests cover:
   who holds the password could pose as the server.
 - Direct connections only: no DFS referrals, no NetBIOS, no QUIC transport.
 - No alternate data streams, ACLs, timestamps or attributes are set.
-- Direct deliveries only: no workflow step and no recipient encryption.
+- No recipient encryption with OpenPGP.
 - Proven against stock Samba only, not Windows Server or a NAS.

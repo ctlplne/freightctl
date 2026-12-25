@@ -15,6 +15,11 @@ then does the parcel go on the shelf. Nobody else holds your ticket number,
 so nobody else can slip a piece into your parcel. Afterwards you look at the
 shelf and check every byte of exactly the parcel you placed.
 
+To send every file of a kind there, or one every night, put the same `gcs`
+object under `send` of a registered connection. A [workflow](workflows.md) uses it
+in steps of the kind `gcs.deliver`, by hand or from a
+[schedule](scheduled-workflows.md).
+
 ## The definition
 
 A delivery request names the service, how to trust it, which service
@@ -297,5 +302,5 @@ expects zero.
   allow it.
 - Objects only. No storage classes, customer-managed or customer-supplied
   encryption keys, retention policies, holds or object contexts.
-- Direct deliveries only: no workflow step and no recipient encryption.
+- No recipient encryption with OpenPGP.
 - Proven against Google's storage-testbench only, not Cloud Storage itself.

@@ -11,6 +11,11 @@ Dropping it in the box is the one moment that counts, and the box refuses
 the envelope if the address already has a letter. Afterwards you ask the
 recipient to read the whole letter back to you.
 
+To send every file of a kind there, or one every night, put the same `graph_drive`
+object under `send` of a registered connection. A [workflow](workflows.md) uses it
+in steps of the kind `msgraph-drive.deliver`, by hand or from a
+[schedule](scheduled-workflows.md).
+
 ## Three Microsoft services
 
 A delivery talks to three services. Each is reached at its own address, an

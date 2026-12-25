@@ -224,6 +224,19 @@ func (s *Service) dispatchSource(ctx context.Context, t *store.Transaction, id s
 	return d, spec, nil
 }
 func dispatchEffect(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition) (*store.OutboundDispatchEffect, error) {
+	effect := protocolEffect(d, spec)
+	if spec.Encryption != nil {
+		k, err := t.EncryptionKey(ctx, *spec.Encryption)
+		if err != nil {
+			return nil, err
+		}
+		effect.RecipientFingerprint = k.Fingerprint
+	}
+	return effect, nil
+}
+
+// protocolEffect is what a delivery does, as far as its definition says it.
+func protocolEffect(d *store.Delivery, spec *Definition) *store.OutboundDispatchEffect {
 	var effect *store.OutboundDispatchEffect
 	if spec.AS2 != nil {
 		effect = as2Effect(spec.AS2)
@@ -254,16 +267,10 @@ func dispatchEffect(ctx context.Context, t *store.Transaction, d *store.Delivery
 	} else if spec.FTPS != nil {
 		effect = ftpsEffect(d, spec)
 	} else {
-		effect = &store.OutboundDispatchEffect{Protocol: "sftp", Address: spec.Destination.Address, User: spec.Destination.User, Directory: spec.Directory, Filename: spec.Filename, FinalPath: path.Join(spec.Directory, d.ID+"-"+spec.Filename), HostFingerprint: spec.Destination.Host.Fingerprint, KeyFingerprint: spec.Destination.KeyFingerprint, KeyReferenceHash: secure.Digest([]byte(spec.Destination.KeyFile)), Encryption: spec.Encryption, Workflow: spec.Binding}
+		return &store.OutboundDispatchEffect{Protocol: "sftp", Address: spec.Destination.Address, User: spec.Destination.User, Directory: spec.Directory, Filename: spec.Filename, FinalPath: path.Join(spec.Directory, d.ID+"-"+spec.Filename), HostFingerprint: spec.Destination.Host.Fingerprint, KeyFingerprint: spec.Destination.KeyFingerprint, KeyReferenceHash: secure.Digest([]byte(spec.Destination.KeyFile)), Encryption: spec.Encryption, Workflow: spec.Binding}
 	}
-	if spec.Encryption != nil {
-		k, err := t.EncryptionKey(ctx, *spec.Encryption)
-		if err != nil {
-			return nil, err
-		}
-		effect.RecipientFingerprint = k.Fingerprint
-	}
-	return effect, nil
+	effect.Workflow = spec.Binding
+	return effect
 }
 func dispatchReviewable(ctx context.Context, t *store.Transaction, d *store.Delivery) (bool, error) {
 	if (d.State != "draft" && d.State != "queued") || d.Attempts != 0 || d.Fence != 0 || d.LeaseOwner != "" || d.LeaseUntil != nil {

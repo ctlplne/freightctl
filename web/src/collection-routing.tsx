@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FTPSPeerIdentity, FTPSReceiverTerms } from "./ftps-peer-identity";
+import { ReceiverDetails } from "./outbound-approvals";
 import { Api } from "./api";
 import { ApiError, type Session } from "./types";
 import { ApprovalConfirm, approvalPost } from "./onboarding-approvals";
@@ -66,10 +67,16 @@ export function RoutingEffects({ effects }: { effects: ScheduleEffect[] }) {
     <ul>
       {effects.map((e) => (
         <li key={e.step_id}>
-          <strong>{e.step_id}</strong>: {e.address}, directory{" "}
-          <code>{e.directory}</code>, final name{" "}
-          <code>{e.final_name_pattern}</code>.{" "}
-          {e.ftps ? (
+          <strong>{e.step_id}</strong>:{" "}
+          {e.receiver ? null : (
+            <>
+              {e.address}, directory <code>{e.directory}</code>, final name{" "}
+              <code>{e.final_name_pattern}</code>.{" "}
+            </>
+          )}
+          {e.receiver ? (
+            <ReceiverDetails e={e.receiver} />
+          ) : e.ftps ? (
             <>
               <FTPSPeerIdentity proof={e.ftps} /> Account <code>{e.user}</code>.{" "}
               <FTPSReceiverTerms proof={e.ftps} />{" "}

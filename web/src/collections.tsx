@@ -10,6 +10,7 @@ import { CapturedRouting, RoutingEffects } from "./collection-routing";
 import { CollectionHandoffs } from "./collection-handoffs";
 import { asCollectionHandoffView } from "./collection-handoffs-types";
 import { FTPSPeerIdentity, FTPSReceiverTerms } from "./ftps-peer-identity";
+import { ReceiverDetails } from "./outbound-approvals";
 import {
   asCapturedRoutingMetadata,
   type CapturedRoutingMetadata,
@@ -51,6 +52,7 @@ import {
   type CollectionSelection,
   type CollectionView,
   type CollectionInput,
+  stepKind,
 } from "./collections-types";
 
 type Props = {
@@ -164,10 +166,16 @@ function ReceiverEffects({ effects }: { effects: ScheduleEffect[] }) {
       {effects.map((e) => (
         <li key={e.step_id}>
           <strong>{e.step_id}</strong>:{" "}
-          {e.protocol === "ftps" ? "FTPS" : "SFTP"} <code>{e.address}</code>,
-          folder <code>{e.directory}</code>, final name{" "}
-          <code>{e.final_name_pattern}</code>.{" "}
-          {e.ftps ? (
+          {e.receiver ? null : (
+            <>
+              {e.protocol === "ftps" ? "FTPS" : "SFTP"} <code>{e.address}</code>
+              , folder <code>{e.directory}</code>, final name{" "}
+              <code>{e.final_name_pattern}</code>.{" "}
+            </>
+          )}
+          {e.receiver ? (
+            <ReceiverDetails e={e.receiver} />
+          ) : e.ftps ? (
             <>
               <FTPSPeerIdentity proof={e.ftps} />{" "}
               <FTPSReceiverTerms proof={e.ftps} />{" "}
@@ -592,18 +600,11 @@ export function Collections({
       schema_version: form.program ? 2 : 1,
       name: form.name.normalize("NFC"),
       steps: form.steps.map((s) => {
-        if (
-          selectedConnection(s.connection).local ||
-          selectedConnection(s.connection).dav ||
-          selectedConnection(s.connection).graph_drive
-        )
-          throw new ApiError("invalid_workflow_collection", 400);
+        const kind = stepKind(selectedConnection(s.connection));
+        if (!kind) throw new ApiError("invalid_workflow_collection", 400);
         return {
           id: s.id,
-          kind:
-            selectedConnection(s.connection).protocol === "ftps"
-              ? "ftps.deliver"
-              : "sftp.deliver",
+          kind,
           connection: reference(selectedConnection(s.connection)),
           filename: s.filename,
           ...(s.encryption ? { encryption: s.encryption } : {}),
@@ -934,14 +935,16 @@ export function Collections({
     <>
       <option value="">Choose a registered connection</option>
       {connections
-        .filter((c) => !receiver || (!c.local && !c.dav && !c.graph_drive))
+        .filter((c) => (receiver ? stepKind(c) !== undefined : !c.send))
         .map((c) => (
           <option
             key={connectionKey(c)}
             value={connectionKey(c)}
             disabled={c.state !== "active"}
           >
-            {(c.local
+            {(c.send
+              ? c.protocol + " · " + c.address + " · " + c.send.final_path
+              : c.local
               ? "Local read-only · " + c.local.root_fingerprint.slice(0, 12)
               : c.graph_drive
                 ? "OneDrive/SharePoint read-only · " +

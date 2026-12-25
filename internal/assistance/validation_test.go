@@ -2,6 +2,7 @@ package assistance
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,6 +61,8 @@ func TestServerNamesOfDeliveriesStayOutOfOperatorText(t *testing.T) {
 	for _, d := range []workflow.ConnectionDefinition{
 		{Destination: secure.SSHDestination{Address: "files.partner.example:22"}},
 		{FTPS: &delivery.FTPSDefinition{Destination: secure.FTPSDestination{Address: "files.partner.example:990", ServerName: "tls.partner.example"}}},
+		{Send: &delivery.Receiver{S3: &delivery.S3Definition{Destination: secure.S3Destination{Address: "files.partner.example:443", ServerName: "s3.partner.example"}}}},
+		{Send: &delivery.Receiver{GraphDrive: &delivery.GraphDriveDefinition{Destination: secure.GraphDriveDestination{Address: "graph.microsoft.com:443", ContentAddress: "files.partner.example:443"}}}},
 	} {
 		labels := map[string]string{}
 		for _, label := range appendDeliveryLabels(nil, &d) {
@@ -136,11 +139,13 @@ func TestProposalCannotGrantAuthorityOrAddRecipients(t *testing.T) {
 func TestProposalOrderKeepsTheReviewedDeliveryProtocol(t *testing.T) {
 	const sftp = "00000000-0000-4000-8000-000000000001"
 	const ftps = "00000000-0000-4000-8000-000000000002"
+	const s3 = "00000000-0000-4000-8000-000000000003"
 	bindings, _, err := canonical(Bindings{Request: PrepareRequest{
 		Name: "ordered exports",
 		Destinations: []Destination{
 			{Connection: workflow.Reference{ID: sftp, Version: 1, Hash: strings.Repeat("a", 64)}, Filename: "first.csv"},
 			{Connection: workflow.Reference{ID: ftps, Version: 2, Hash: strings.Repeat("b", 64)}, Filename: "second.csv"},
+			{Connection: workflow.Reference{ID: s3, Version: 1, Hash: strings.Repeat("c", 64)}, Filename: "third.csv"},
 		},
 	}})
 	if err != nil {
@@ -148,24 +153,24 @@ func TestProposalOrderKeepsTheReviewedDeliveryProtocol(t *testing.T) {
 	}
 	job := &store.AIJob{
 		Kind: "propose", Bindings: bindings,
-		Context: json.RawMessage(`{"schema_version":1,"kind":"propose","destinations":["d1","d2"],"ftps_destinations":["d2"]}`),
-		Result:  json.RawMessage(`{"proposal":{"status":"ready","order":["d2","d1"],"missing":[]}}`),
+		Context: json.RawMessage(`{"schema_version":1,"kind":"propose","destinations":["d1","d2","d3"],"ftps_destinations":["d2"],"protocols":{"d3":"s3"}}`),
+		Result:  json.RawMessage(`{"proposal":{"status":"ready","order":["d2","d3","d1"],"missing":[]}}`),
 	}
 	def, err := proposedDefinition(job)
-	if err != nil || len(def.Steps) != 2 {
+	if err != nil || len(def.Steps) != 3 {
 		t.Fatal("reviewed delivery order was not compiled", err)
 	}
 	for i, expected := range []struct{ id, kind, filename string }{
-		{ftps, "ftps.deliver", "second.csv"}, {sftp, "sftp.deliver", "first.csv"},
+		{ftps, "ftps.deliver", "second.csv"}, {s3, "s3.deliver", "third.csv"}, {sftp, "sftp.deliver", "first.csv"},
 	} {
 		step := def.Steps[i]
 		if step.Connection.ID != expected.id || step.Kind != expected.kind || step.Filename != expected.filename {
 			t.Fatalf("step %d changed its reviewed protocol, receiver or filename", i+1)
 		}
 	}
-	job.Result = json.RawMessage(`{"proposal":{"status":"ready","order":["d2","d1"],"missing":null}}`)
+	job.Result = json.RawMessage(`{"proposal":{"status":"ready","order":["d2","d3","d1"],"missing":null}}`)
 	legacy, err := proposedDefinition(job)
-	if err != nil || len(legacy.Steps) != 2 || legacy.Steps[0] != def.Steps[0] || legacy.Steps[1] != def.Steps[1] {
+	if err != nil || !slices.Equal(legacy.Steps, def.Steps) {
 		t.Fatal("legacy stored successful proposal lost its exact draft", err)
 	}
 }

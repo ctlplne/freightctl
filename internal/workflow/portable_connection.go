@@ -2,7 +2,10 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"io"
+	"reflect"
+	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -79,8 +82,48 @@ func portableConnectionRegistration(d ConnectionDefinition) PortableConnection {
 			},
 		}
 		result.RequiredBindings = []string{"graph_drive.destination.ca_reference", "graph_drive.destination.credential_reference", "graph_drive.destination.credential_sha256"}
+	case 6:
+		result.Protocol = d.Send.Protocol()
+		result.Registration.Send, result.RequiredBindings = withoutCredentials(d.Send)
 	}
 	return result
+}
+
+// withoutCredentials is a receiver as somebody else may register it, with the
+// names of what has to be filled in there: the references to files on this
+// machine, and the digests of the secrets in them. The digest of a certificate
+// authority is no secret and stays.
+func withoutCredentials(r *delivery.Receiver) (*delivery.Receiver, []string) {
+	out, missing := &delivery.Receiver{}, []string{}
+	raw, err := json.Marshal(r)
+	if err != nil || json.Unmarshal(raw, out) != nil {
+		return nil, nil
+	}
+	tag := func(t reflect.Type, i int) string {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		return name
+	}
+	fields := reflect.ValueOf(out).Elem()
+	for i := range fields.NumField() {
+		if fields.Field(i).IsNil() {
+			continue
+		}
+		destination := fields.Field(i).Elem().FieldByName("Destination")
+		secrets := map[string]bool{}
+		for j := range destination.NumField() {
+			if name, is := strings.CutSuffix(tag(destination.Type(), j), "_reference"); is && name != "ca" {
+				secrets[name+"_sha256"] = true
+			}
+		}
+		for j := range destination.NumField() {
+			name := tag(destination.Type(), j)
+			if value := destination.Field(j); value.Kind() == reflect.String && value.String() != "" && (strings.HasSuffix(name, "_reference") || secrets[name]) {
+				value.SetString("")
+				missing = append(missing, "send."+tag(fields.Type(), i)+".destination."+name)
+			}
+		}
+	}
+	return out, missing
 }
 
 func (s *Service) PreparePortableConnection(ctx context.Context, scope store.Scope, ref Reference, output io.Writer) (*PortableExportReceipt, error) {

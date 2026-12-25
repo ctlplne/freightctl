@@ -117,6 +117,12 @@ func buildContext(ctx context.Context, t *store.Transaction, r PrepareRequest, p
 			if def.FTPS != nil {
 				c.FTPSDestinations = append(c.FTPSDestinations, alias)
 			}
+			if def.Send != nil {
+				if c.Protocols == nil {
+					c.Protocols = map[string]string{}
+				}
+				c.Protocols[alias] = def.Send.Protocol()
+			}
 			draft.Steps = append(draft.Steps, orderedDeliveryStep(i, c, alias, d))
 		}
 		normalized, err := workflow.Normalize(draft)
@@ -319,6 +325,9 @@ func appendDeliveryLabels(labels []string, def *workflow.ConnectionDefinition) [
 		d := f.Destination
 		return append(labels, def.Directory, f.StagingDirectory, d.Address, host(d.Address), d.ServerName, d.User, d.CAFile, d.PasswordFile)
 	}
+	if def.Send != nil {
+		return append(append(labels, def.Directory), def.Send.Labels()...)
+	}
 	d := def.Destination
 	return append(labels, def.Directory, d.Address, host(d.Address), d.KeyFile, d.User)
 }
@@ -327,6 +336,9 @@ func orderedDeliveryStep(i int, c *Context, alias string, target Destination) wo
 	kind := "sftp.deliver"
 	if slices.Contains(c.FTPSDestinations, alias) {
 		kind = "ftps.deliver"
+	}
+	if protocol := c.Protocols[alias]; protocol != "" {
+		kind = protocol + ".deliver"
 	}
 	return workflow.Step{ID: "deliver_" + strconv.Itoa(i+1), Kind: kind, Connection: target.Connection, Filename: target.Filename}
 }

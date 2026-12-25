@@ -10,11 +10,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/ctlplne/freightctl/internal/checks"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/portability"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -22,10 +24,10 @@ import (
 )
 
 // qualifyEstateRestoreConnections restores the administrator's estate,
-// which holds an SFTP connection, a local-folder connection and the
-// workflows that use them, into a new tenant. The destination binds its
-// own credentials: the same SFTP host key with a fresh client key, and a
-// local folder profiled in the destination. Each restored workflow draft
+// which holds an SFTP connection, a local-folder connection, one that sends to
+// S3 and the workflows that use them, into a new tenant. The destination binds
+// its own credentials: the same SFTP host key with a fresh client key, a local
+// folder profiled in the destination, and its own files for S3. Each restored workflow draft
 // must name the restored connection in place of the source one, with no
 // references in the bindings file, and a second run replays everything.
 // Once the destination approves the restored collection workflow, it
@@ -51,10 +53,28 @@ func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service 
 	if _, err = policies.RegisterOutputPolicy(ctx, source, "estate-source-output-policy", checks.OutputPolicyRequest{Producer: sourceIdentity.Actor, Definition: csv}); err != nil {
 		t.Fatal("source output policy", err)
 	}
+	// A connection that sends over another protocol than SFTP and FTPS, and a
+	// workflow over it.
+	flows := workflow.Service{Custody: service}
+	pin := strings.Repeat("a", 64)
+	bucket := secure.S3Destination{Address: "s3.partner.example:443", ServerName: "s3.partner.example", CAFile: "/source/ca.pem", CASHA256: pin, Region: "eu-central-1", Bucket: "partner-inbound", AccessKeyID: "AKIAEXAMPLE", SecretFile: "/source/s3.secret", SecretSHA256: strings.Repeat("b", 64)}
+	registered, err := flows.RegisterConnection(ctx, source, "estate-source-s3", workflow.ConnectionRequest{Send: &delivery.Receiver{S3: &delivery.S3Definition{Prefix: "acme/invoices", Destination: bucket,
+		ReceiverContract: store.S3ReceiverContract{Schema: 1, DocumentSHA256: pin, Visibility: "complete-multipart-upload", Overwrite: "if-none-match", Duplicates: "key-names-delivery-id", Receipt: "metadata-and-full-readback"}}}})
+	if err != nil {
+		t.Fatal("source S3 connection", err)
+	}
+	var sending workflow.ConnectionView
+	if err = json.Unmarshal(registered.Resource, &sending); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = flows.Draft(ctx, source, "estate-source-s3-workflow", workflow.DraftRequest{Definition: workflow.Definition{Schema: 1, Name: "Estate to S3", Steps: []workflow.Step{
+		{ID: "send", Kind: "s3.deliver", Connection: workflow.Reference{ID: sending.ID, Version: sending.Version, Hash: sending.Hash}, Filename: "invoices.csv"}}}}); err != nil {
+		t.Fatal("source workflow over S3", err)
+	}
 	archive := filepath.Join(dir, "estate.tar")
 	raw, err := command(administrator, "estate-export", "--output", archive)
 	var exported estateExportReceipt
-	if err != nil || json.Unmarshal(raw, &exported) != nil || exported.Kinds["connection"] < 2 || exported.Kinds["workflow"] < 2 ||
+	if err != nil || json.Unmarshal(raw, &exported) != nil || exported.Kinds["connection"] < 3 || exported.Kinds["workflow"] < 3 ||
 		exported.Kinds["intake_policy"] != 1 || exported.Kinds["output_policy"] != 1 {
 		t.Fatalf("source estate export: %v %s", err, raw)
 	}
@@ -132,6 +152,13 @@ func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service 
 			}
 			bindings.Members[m.Name] = map[string]json.RawMessage{"local.root_reference": value(output),
 				"local.configuration_sha256": value(profile.ConfigurationHash), "local.root_fingerprint": value(profile.RootFingerprint)}
+		case "s3":
+			body := extract(m.Name)
+			if bytes.Contains(body, []byte("/source/")) || bytes.Contains(body, []byte(bucket.SecretSHA256)) {
+				t.Fatalf("the estate gives the source's credentials away: %s", body)
+			}
+			bindings.Members[m.Name] = map[string]json.RawMessage{"send.s3.destination.ca_reference": value("/destination/ca.pem"),
+				"send.s3.destination.secret_key_reference": value("/destination/s3.secret"), "send.s3.destination.secret_key_sha256": value(strings.Repeat("c", 64))}
 		default:
 			t.Fatalf("unexpected connection protocol %q", c.Protocol)
 		}
@@ -186,7 +213,6 @@ func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service 
 		return outcomes, report
 	}
 	first, report := restore()
-	flows := workflow.Service{Custody: service}
 	restored := map[workflow.Reference]workflow.Reference{}
 	for name, source := range sources {
 		o := first[name]
@@ -209,6 +235,9 @@ func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service 
 		}
 		if source.Protocol == "sftp" && (view.HostFingerprint != source.SourceSSHHostPin || view.KeyFingerprint == source.SourceSSHClientPin || view.Address != source.Registration.Address) {
 			t.Fatalf("restored SFTP connection trusts %s with client %s, source pinned %s with %s", view.HostFingerprint, view.KeyFingerprint, source.SourceSSHHostPin, source.SourceSSHClientPin)
+		}
+		if source.Protocol == "s3" && (view.Send == nil || view.Send.S3 == nil || view.Send.S3.Bucket != bucket.Bucket || view.Send.S3.SecretReferenceHash != secure.Digest([]byte("/destination/s3.secret")) || view.Address != bucket.Address) {
+			t.Fatalf("restored S3 connection %+v", view.Send)
 		}
 		if source.Protocol == "local" && (view.Local == nil || !view.Local.ReadOnly) {
 			t.Fatalf("restored local connection %+v", view.Local)
@@ -248,7 +277,7 @@ func qualifyEstateRestoreConnections(t *testing.T, ctx context.Context, service 
 		}
 		workflows++
 	}
-	if report.Counts["refused"] != 0 || report.Counts["restored"] != len(sources)+workflows+2 || workflows < 2 {
+	if report.Counts["refused"] != 0 || report.Counts["restored"] != len(sources)+workflows+2 || workflows < 3 {
 		t.Fatalf("first run counts %v", report.Counts)
 	}
 	// The policies came back with the source's exact rules: the same

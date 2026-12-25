@@ -12,6 +12,11 @@ you come back later and keep every box the warehouse already has, after
 checking each one by its fingerprint. If you never got the stamped form back,
 you do not fill a second locker. You go and look inside the one you named.
 
+To send every file of a kind there, or one every night, put the same `s3`
+object under `send` of a registered connection. A [workflow](workflows.md) uses it
+in steps of the kind `s3.deliver`, by hand or from a
+[schedule](scheduled-workflows.md).
+
 ## The definition
 
 A delivery request names the service, how to trust it, which access key to
@@ -219,5 +224,5 @@ the checksum echo, the receipt and the definition refusals.
 - No server-side encryption settings (SSE-S3, SSE-KMS, SSE-C), object lock,
   tags or storage classes. A version id is recorded when the service returns
   one, but versioned buckets are not exercised.
-- Direct deliveries only: no workflow step and no recipient encryption.
+- No recipient encryption with OpenPGP.
 - Proven against stock MinIO only, not Amazon S3, Ceph or another service.

@@ -23,6 +23,13 @@ type ExecutionBinding struct {
 	ConnectionVersion int    `json:"connection_version"`
 	ConnectionHash    string `json:"connection_hash"`
 }
+
+// Exact says whether the binding names one step of one run, with the workflow
+// and the connection that it uses.
+func (b *ExecutionBinding) Exact() bool {
+	return ValidID(b.WorkflowID) && ValidID(b.RunID) && ValidID(b.ConnectionID) && b.WorkflowVersion > 0 && b.ConnectionVersion > 0 && b.StepID != "" && validHex64(b.WorkflowHash) && validHex64(b.ConnectionHash)
+}
+
 type Configuration struct {
 	ID                string          `json:"id"`
 	Version           int             `json:"version"`

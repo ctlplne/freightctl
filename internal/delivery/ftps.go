@@ -65,7 +65,7 @@ func validFTPSDefinition(f *FTPSDefinition, finalDirectory string) bool {
 
 func validProtocolDefinition(d *Definition) bool {
 	if d.Schema == 15 {
-		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && d.GCS == nil && d.SMB == nil && d.AS4 == nil && d.OFTP2 == nil && d.PeSIT == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && d.GCS == nil && d.SMB == nil && d.AS4 == nil && d.OFTP2 == nil && d.PeSIT == nil && (d.Binding == nil || d.Binding.Exact()) && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.GraphDrive.Valid()
 	}
 	if d.GraphDrive != nil {
@@ -93,28 +93,28 @@ func validProtocolDefinition(d *Definition) bool {
 		return false
 	}
 	if d.Schema == 11 {
-		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && d.GCS == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && d.GCS == nil && (d.Binding == nil || d.Binding.Exact()) && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && secure.ValidSMBName(d.Filename) && ValidFTPSFilename(d.Filename) && d.SMB.Valid()
 	}
 	if d.SMB != nil {
 		return false
 	}
 	if d.Schema == 10 {
-		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.AzureBlob == nil && (d.Binding == nil || d.Binding.Exact()) && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.GCS.Valid()
 	}
 	if d.GCS != nil {
 		return false
 	}
 	if d.Schema == 9 {
-		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.S3 == nil && (d.Binding == nil || d.Binding.Exact()) && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.AzureBlob.Valid()
 	}
 	if d.AzureBlob != nil {
 		return false
 	}
 	if d.Schema == 8 {
-		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.JetStream == nil && d.AS1 == nil && d.AS3 == nil && (d.Binding == nil || d.Binding.Exact()) && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.S3.Valid()
 	}
 	if d.S3 != nil {
@@ -135,7 +135,7 @@ func validProtocolDefinition(d *Definition) bool {
 		return false
 	}
 	if d.Schema == 5 {
-		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && d.Binding == nil && d.Encryption == nil && d.Transfer == nil &&
+		return d.FTPS == nil && d.DAV == nil && d.AS2 == nil && (d.Binding == nil || d.Binding.Exact()) && d.Encryption == nil && d.Transfer == nil &&
 			reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && d.Directory == "" && ValidFTPSFilename(d.Filename) && d.JetStream.Valid()
 	}
 	if d.JetStream != nil {
@@ -149,7 +149,7 @@ func validProtocolDefinition(d *Definition) bool {
 		return false
 	}
 	if d.Schema == 3 {
-		return d.FTPS == nil && d.Encryption == nil && d.Binding == nil && d.Transfer == nil && reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && ValidFTPSFilename(d.Filename) && d.DAV.Valid(d.Directory)
+		return d.FTPS == nil && d.Encryption == nil && (d.Binding == nil || d.Binding.Exact()) && d.Transfer == nil && reflect.DeepEqual(d.Destination, secure.SSHDestination{}) && ValidFTPSFilename(d.Filename) && d.DAV.Valid(d.Directory)
 	}
 	if d.DAV != nil {
 		return false

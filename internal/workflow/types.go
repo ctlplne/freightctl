@@ -1,6 +1,7 @@
 // Package workflow is the shared typed configuration and execution boundary.
 // Definitions contain registered connection references, never executable code or
-// model-granted authority. The first executor supports ordered SFTP deliveries.
+// model-granted authority. A step delivers one file over the protocol of its
+// connection.
 package workflow
 
 import (
@@ -242,10 +243,13 @@ func Normalize(d Definition) (Definition, error) {
 	d.Steps = owned
 	seen := map[string]bool{}
 	for _, s := range d.Steps {
-		if !stepPattern.MatchString(s.ID) || seen[s.ID] || (s.Kind != "sftp.deliver" && s.Kind != "ftps.deliver") || !store.ValidID(s.Connection.ID) || s.Connection.Version < 1 || !hashPattern.MatchString(s.Connection.Hash) || !filenamePattern.MatchString(s.Filename) || (s.Kind == "ftps.deliver" && !delivery.ValidFTPSFilename(s.Filename)) {
+		if !stepPattern.MatchString(s.ID) || seen[s.ID] || !strings.HasSuffix(s.Kind, ".deliver") || !delivery.StepTakes(strings.TrimSuffix(s.Kind, ".deliver"), s.Filename) || !store.ValidID(s.Connection.ID) || s.Connection.Version < 1 || !hashPattern.MatchString(s.Connection.Hash) {
 			return d, fmt.Errorf("%w: unsupported or incomplete step", ErrInput)
 		}
 		seen[s.ID] = true
+		if s.Encryption != nil && s.Kind != "sftp.deliver" && s.Kind != "ftps.deliver" {
+			return d, fmt.Errorf("%w: recipient encryption needs a step over sftp or ftps", ErrInput)
+		}
 		if s.Encryption != nil && (!store.ValidID(s.Encryption.Key.ID) || s.Encryption.Key.Version < 1 || !hashPattern.MatchString(s.Encryption.Key.Hash) || (s.Encryption.Profile != "seipd-v1-aes256" && s.Encryption.Profile != "seipd-v2-aes256-ocb")) {
 			return d, fmt.Errorf("%w: incomplete recipient encryption policy", ErrInput)
 		}
