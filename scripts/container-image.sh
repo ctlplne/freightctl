@@ -16,7 +16,10 @@ tag=$2
 case "$arch" in amd64|arm64) ;; *) echo "arch must be amd64 or arm64" >&2; exit 2 ;; esac
 case "$tag" in *[!A-Za-z0-9._:/-]*|'') echo "unsafe tag" >&2; exit 2 ;; esac
 rm -rf .cache/container-context
-mkdir -p .cache/container-context/private
+mkdir -p .cache/container-context/state/.private
+# The image keeps these two modes whatever umask you build under.
+chmod 755 .cache/container-context/state
+chmod 700 .cache/container-context/state/.private
 GOOS=linux GOARCH="$arch" CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 sh scripts/go.sh build -mod=readonly -trimpath -buildvcs=false -ldflags=-buildid= \
   -o ".cache/container-context/freightctl-linux-$arch" ./cmd/freightctl
 cp deploy/container/Containerfile .cache/container-context/Containerfile

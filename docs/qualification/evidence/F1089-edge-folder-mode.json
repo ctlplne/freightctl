@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "F1089",
+  "observed_at": "2026-12-25",
+  "base_candidate": "8a8913df",
+  "qualification_claim": false,
+  "scope": "The container image's private folder and the gateway edge's volume have mode 0700 whichever Docker version built the image (D248).",
+  "contract": [
+    "The image recipe copies a parent folder that already holds .private with mode 0700, so the mode no longer depends on how a builder applies --chmod to the target folder.",
+    "prepare.sh gateway sets owner and mode of the edge's folder itself.",
+    "The container journey also reads the owner and mode of the folder in the image.",
+    "The probe of the script isolation journey sorts the two mounts it lists. It still requires both, each read-only."
+  ],
+  "first_failures": [
+    "GitHub on a7f40f98, both processors, the first run of the container journey there: the edge's volume had mode 755, not 700.",
+    "Reproduced here with BuildKit 0.20.2, taken as the builder inside GitHub's Docker 28.0.4: the old recipe gives .private mode 0755, this Mac's BuildKit 0.35.2 gives 0700. The new recipe gives 0700 with both.",
+    "GitHub x86_64 on a7f40f98: the isolation probe found the same two read-only mounts in the other order."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Docker 29.10.2, and BuildKit 0.20.2 in its own container, removed afterwards. No inference.",
+    "tests": "The container journey passes with both builders. prepare.sh gateway on an edge folder of mode 755 owned by root: before, it stayed so; now 65532 and 700. The script isolation journey passes.",
+    "logs": {
+      "github": {
+        "sha256": "b4b6f8643bcc524a2f87db04bb78db6a59d1a153cf22d901df6479e9bef1b250",
+        "bytes": 8922
+      },
+      "container_buildkit_0_20": {
+        "sha256": "bde7fff5a2f283e9dec0ca0c427099e7452b16164c2472c1485e2620fb9b74ff",
+        "bytes": 439
+      },
+      "container_buildkit_0_35": {
+        "sha256": "05cfa8658a32bdb18daea13c87ea3248e2ddf3441dc2c539487276ed593f0c6e",
+        "bytes": 437
+      },
+      "scripts": {
+        "sha256": "812b9942855ed4e8516842c5cc735b96177086228752ab65d690323fc90c8709",
+        "bytes": 364
+      }
+    }
+  },
+  "native": "The change itself has not run on GitHub yet. The run of a7f40f98 confirms D243 and D245 on both processors. For D244 the whole script journey passes on arm64; on x86_64 the approved script ran and the journey then stopped at the order of the mounts.",
+  "limits": "start does not change the mode of a volume made earlier; docs/containers.md gives the command. The amd64 image was not built here."
+}

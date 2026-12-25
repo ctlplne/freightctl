@@ -114,7 +114,7 @@ grep CapBnd /proc/self/status | tr -d '\t'
 grep NoNewPrivs /proc/self/status | tr -d '\t'
 touch /var/tmp/x 2>/dev/null && echo root-writable || echo root-read-only
 head -c 2000000 /dev/zero > /dev/shm/fill 2>/dev/null && echo shm-large || echo shm-bounded
-awk '$2=="/in/input"||$2=="/approved/script"{split($4,o,","); print $2 ":" o[1]}' /proc/mounts
+awk '$2=="/in/input"||$2=="/approved/script"{split($4,o,","); print $2 ":" o[1]}' /proc/mounts | sort
 cp /bin/busybox /tmp/true && (/tmp/true 2>/dev/null && echo scratch-exec || echo scratch-noexec)
 (wget -q -T 2 -O /dev/null http://1.1.1.1/ 2>/dev/null || nc -w 2 1.1.1.1 80 </dev/null 2>/dev/null) && echo network || echo no-network
 echo routes:$(awk 'NR>1' /proc/net/route | wc -l) addresses:$(ip -o addr show | grep -v ' lo ' | wc -l)

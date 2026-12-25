@@ -111,6 +111,15 @@ terminating it: your client checks serve's own certificate, end to end.
 5. **Pin the gateway.** `prepare.sh gateway` writes `gateway.json` and
    `link.json`. The edge trusts only the link's certificate, and the link
    only the edge's. A pin that is not 64 lowercase hex digits is refused.
+   It also closes the edge's folder to everyone but its owner (mode 0700).
+   Images built before 2026-12-25 with an older Docker, such as 28.0, could
+   leave that folder listable (0755); the key file in it was 0600 all along.
+   To close it in a deployment you already have, with
+   `$pg` set to the `pg_image` line of `evaluate.sh`:
+
+   ```sh
+   docker run --rm -v freightctl-edgestate:/edge --entrypoint chmod "$pg" 700 /edge
+   ```
 6. **Hand you three files** in the new output directory (mode 0700, each
    file 0600):
    - `workspace.json`: the tenant and partner IDs.

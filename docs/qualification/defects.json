@@ -3890,7 +3890,7 @@
     {
       "id": "D243",
       "severity": "Major: correct messages of partners on OpenSSL 3.0 were refused for good",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of a7f40f98",
       "observed_on": "2026-12-25",
       "candidate": "69a57c7b",
       "journey": "TestNativeAS1MailDropReceive",
@@ -3905,7 +3905,7 @@
     {
       "id": "D244",
       "severity": "Major: no approved script ran on Linux for an operator with umask 077, which the guides recommend",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of a7f40f98",
       "observed_on": "2026-12-25",
       "candidate": "007a233b",
       "journey": "TestApprovedScriptsRunSealedInStockDocker",
@@ -3920,7 +3920,7 @@
     {
       "id": "D245",
       "severity": "Minor: a monitoring scrape could briefly count a finished gateway session as still crossing",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of a7f40f98",
       "observed_on": "2026-12-25",
       "candidate": "c1b434c7",
       "journey": "TestGatewayHealthSaysWhetherAPartnerWouldBeCarried",
@@ -3960,6 +3960,21 @@
       "resolution": "Fixed sentences name each reason, and SCP answers after the rest of the file has been read and thrown away.",
       "regression_evidence": [
         "docs/qualification/evidence/F1087-room-and-full-storage-answers.json"
+      ]
+    },
+    {
+      "id": "D248",
+      "severity": "Minor: other users inside a container that mounts the edge's volume could list its file names; the key itself was mode 0600",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "a7f40f98",
+      "journey": "TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot",
+      "title": "The gateway edge's folder was open for listing when an older Docker built the image",
+      "first_failure": "container_integration_test.go: 65532:65532 755 /edge, not 700",
+      "cause": "The recipe relied on COPY --chmod for the target folder, which older builders leave at 0755. An empty volume takes the mode of the image's folder, and nothing set it afterwards.",
+      "resolution": "The image carries a folder made with mode 0700, and the preparation step sets it on the volume as well.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1089-edge-folder-mode.json"
       ]
     }
   ]

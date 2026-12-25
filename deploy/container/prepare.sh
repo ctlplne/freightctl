@@ -62,7 +62,10 @@ gateway)
 	refuse_existing /edge/gateway.json /state/link.json
 	printf '{"link_listen":"0.0.0.0:9443","identity":{"cert":".private/edge.crt","key":".private/edge.key"},"link_fingerprints":["%s"],"routes":[{"name":"https","listen":"0.0.0.0:8443"}]}\n' "$LINK_PIN" >/edge/gateway.json
 	printf '{"gateway":"edge:9443","gateway_fingerprint":"%s","identity":{"cert":".private/link.crt","key":".private/link.key"},"routes":[{"name":"https","target":"127.0.0.1:28446"}],"idle_links":2}\n' "$EDGE_PIN" >/state/link.json
-	chown 65532:65532 /edge/gateway.json /state/link.json
+	chown 65532:65532 /edge /edge/gateway.json /state/link.json
+	# /edge was still empty when its first container mounted it, so Docker gave
+	# it the mode of the image's own folder. Close it again, whatever that was.
+	chmod 700 /edge
 	echo "prepared: the edge trusts only the link's certificate, and the link only the edge's"
 	;;
 *)

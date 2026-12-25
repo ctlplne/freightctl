@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -131,6 +132,14 @@ func TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot(t *testin
 	}
 	if _, _, err := command(ctx, nil, nil, "docker", "run", "--rm", "--entrypoint", "/bin/sh", image, "-c", "true"); err == nil {
 		t.Fatal("the image has a shell")
+	}
+	// An empty volume takes the owner and mode of the image's own folder, so
+	// that folder must be private whichever builder made the image.
+	must("docker", "create", "--name", name+"-look", image)
+	folder, err := tar.NewReader(strings.NewReader(must("docker", "cp", name+"-look:/var/lib/freightctl/.private", "-"))).Next()
+	must("docker", "rm", name+"-look")
+	if err != nil || folder.Uid != 65532 || folder.Gid != 65532 || folder.FileInfo().Mode().Perm() != 0o700 {
+		t.Fatalf("the image's own .private folder: %v %+v", err, folder)
 	}
 
 	// up: the whole first run, then the edge on the host's loopback.
