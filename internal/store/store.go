@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -717,6 +718,8 @@ type Scope struct {
 type Store struct {
 	Pool  *pgxpool.Pool
 	fence *clusterFence
+	// sending counts the files that this process sends right now.
+	sending atomic.Int32
 }
 type File struct {
 	ID      string `json:"id"`
@@ -755,14 +758,14 @@ type Transaction struct {
 
 // Connection strings are read from bounded protected references. pgx requires a string copy.
 func connect(ctx context.Context, path string) (*pgxpool.Pool, error) {
-	p, _, err := connectFenced(ctx, path)
+	p, _, err := connectFenced(ctx, path, connections)
 	return p, err
 }
 
 // connectFenced also returns the pool's cluster fence. A reference may list
 // several hosts with target_session_attrs=read-write; every candidate host
 // is checked against the fence before use.
-func connectFenced(ctx context.Context, path string) (*pgxpool.Pool, *clusterFence, error) {
+func connectFenced(ctx context.Context, path string, most int32) (*pgxpool.Pool, *clusterFence, error) {
 	secret, err := secure.ReadSecret(path, 4096)
 	if err != nil {
 		return nil, nil, err
@@ -772,7 +775,7 @@ func connectFenced(ctx context.Context, path string) (*pgxpool.Pool, *clusterFen
 	if err != nil {
 		return nil, nil, errors.New("invalid database reference")
 	}
-	cfg.MaxConns = 8
+	cfg.MaxConns = most
 	cfg.MinConns = 0
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 	markDatabaseSockets(&cfg.ConnConfig.Config)
@@ -794,8 +797,20 @@ func connectFenced(ctx context.Context, path string) (*pgxpool.Pool, *clusterFen
 	}
 	return p, fence, nil
 }
-func Open(ctx context.Context, path string) (*Store, error) {
-	p, fence, err := connectFenced(ctx, path)
+
+// connections is how many PostgreSQL connections one process opens at most.
+const connections = 8
+
+func Open(ctx context.Context, path string) (*Store, error) { return open(ctx, path, connections) }
+
+// OpenToSend is Open for a process that sends this many files at once. Each
+// needs up to three connections.
+func OpenToSend(ctx context.Context, path string, files int) (*Store, error) {
+	return open(ctx, path, max(connections, int32(3*files+2)))
+}
+
+func open(ctx context.Context, path string, most int32) (*Store, error) {
+	p, fence, err := connectFenced(ctx, path, most)
 	if err != nil {
 		return nil, err
 	}

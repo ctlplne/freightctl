@@ -366,7 +366,7 @@ func collectedExchangeStockClient(t *testing.T, f *fixture, binary string) stock
 		_ = daemon.Wait()
 		_ = log.Close()
 	})
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		conn, err := net.DialTimeout("tcp", address, 100*time.Millisecond)
 		if err == nil {

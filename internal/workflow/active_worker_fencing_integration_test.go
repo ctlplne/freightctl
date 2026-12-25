@@ -155,14 +155,14 @@ func TestFrozenDeliveryWorkerLosesItsFenceAndCannotPublish(t *testing.T) {
 	}
 
 	t.Logf("step at %s", time.Since(began).Round(time.Millisecond))
-	// 3. Under load: the frozen worker still holds one of the two database-wide
-	// stream slots and this test holds the other. Another delivery is refused
-	// for capacity without being claimed, then completes once a slot is free.
-	check, release, err := f.s.Custody.DB.DeliveryWorkerSlot(f.ctx)
-	if err != nil || check() != nil {
-		t.Fatal("the second stream slot was not free", err)
+	// 3. Under load: the frozen worker still holds one of the eight sending
+	// places of this workspace and other processes hold the rest. Another
+	// delivery is refused for capacity without being claimed, then completes
+	// once a place is free.
+	release, taken := fillPlaces(t, f.ctx, f.runtimePath, f.scope)
+	if taken != 7 {
+		t.Fatal("beside the frozen worker there was room for", taken)
 	}
-	t.Cleanup(release) // Idempotent; a held connection would stall pool shutdown.
 	over := start(small.ID)
 	if err = finish(over, 30*time.Second); err == nil || over.stderr.String() != "freightctl: "+delivery.ErrBusy.Error()+"\n" {
 		t.Fatalf("a delivery was not refused for stream capacity: %v %q", err, over.stderr.String())

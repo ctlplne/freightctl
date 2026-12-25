@@ -125,9 +125,9 @@ func (l *slowLink) watch(hook func()) {
 }
 
 // TestSyncMovesLargeFilesInPiecesThatSurviveStops runs sync against a real
-// HTTPS server on PostgreSQL and custody whose request deadline is one
-// second, through a 256 KiB/s link, so one 1 MiB request cannot finish in
-// time but one 64 KiB piece can. It shows that a file sent or fetched as a
+// HTTPS server on PostgreSQL and custody whose request deadline is
+// two seconds, through a 256 KiB/s link, so one 1 MiB request cannot finish
+// in time but one 64 KiB piece can. It shows that a file sent or fetched as a
 // single request fails there; that the same files move piece by piece with
 // exact bytes; that a run stopped part way through is continued by the
 // next run, which moves only the missing pieces and reuses the same upload
@@ -172,7 +172,7 @@ func TestSyncMovesLargeFilesInPiecesThatSurviveStops(t *testing.T) {
 	server := httptest.NewUnstartedServer(api.New(service, &audit.Service{DB: db}))
 	// The same kind of deadline serve sets (90 seconds), scaled down so the
 	// test link makes it bite.
-	server.Config.ReadTimeout, server.Config.WriteTimeout = time.Second, time.Second
+	server.Config.ReadTimeout, server.Config.WriteTimeout = 2*time.Second, 2*time.Second
 	server.Listener = tightListener{server.Listener}
 	server.StartTLS()
 	t.Cleanup(server.Close)

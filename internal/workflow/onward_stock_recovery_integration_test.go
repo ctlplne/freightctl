@@ -36,7 +36,6 @@ func stockOnwardWorkerDeath(t *testing.T, browser observeStockOnward) {
 	secretPath, actor, agent := prepared.token, prepared.actor, prepared.scope
 	recovery, review := prepared.request, prepared.review
 	start, runID, id := recovery.Start, recovery.RunID, recovery.DeliveryID
-	db := f.s.Custody.DB
 	body := []byte("abc")
 	// Add a pause at the local success update for this one synthetic delivery.
 	// The ordinary worker has already linked, verified and closed the final file.
@@ -115,13 +114,8 @@ func stockOnwardWorkerDeath(t *testing.T, browser observeStockOnward) {
 	wrong.Start.ReviewHash = secure.Digest([]byte("unrelated review"))
 	agentHTTP(recoveryRoute, "different-review", wrong, 409)
 	func() {
-		for range 2 {
-			_, release, err := db.DeliveryWorkerSlot(f.ctx)
-			if err != nil {
-				t.Fatal("retain exact test stream capacity", err)
-			}
-			defer release()
-		}
+		free, _ := fillPlaces(t, f.ctx, f.runtimePath, f.scope)
+		defer free()
 		agentHTTP(recoveryRoute, "capacity-saturated", recovery, 413)
 	}()
 	if remote.sessions(t) != 1 {

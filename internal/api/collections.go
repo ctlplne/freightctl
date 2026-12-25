@@ -51,7 +51,7 @@ func (s *Server) collection(action string) http.HandlerFunc {
 			failure(w, e)
 			return
 		}
-		service := &workflow.Service{Custody: s.Service}
+		service := &workflow.Service{Custody: s.Service, Limit: requestLimit}
 		var out any
 		limit := 20
 		if text := r.URL.Query().Get("limit"); text != "" {

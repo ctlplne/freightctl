@@ -18,6 +18,16 @@ type DueDelivery struct {
 	ChangedAt time.Time
 }
 
+// DueQuestion is what a worker knows when it asks what comes next.
+type DueQuestion struct {
+	// Skip and Closed are deliveries and servers to leave out for now.
+	Skip, Closed []string
+	// Served are servers in the order in which they had their turn. The one
+	// that had it last comes last; those that are not here come first.
+	Served []string
+	Limit  int
+}
+
 // uncertainFor is how long an uncertain outcome is looked at without being
 // asked. After that somebody has to talk to the partner.
 const uncertainFor = 24 * time.Hour
@@ -52,9 +62,8 @@ const workOn = `SELECT i.tenant_id,i.partner_id,i.delivery_id,s.run_id,s.step_id
 // Each server has its line, and the lines take turns: first the delivery that
 // has waited longest for each server, then the second for each. So a partner
 // with a thousand files does not hold up the others. Sending and looking take
-// turns in the same way. Skip and closed are deliveries and servers to leave
-// out for now.
-func (t *Transaction) DueDeliveries(ctx context.Context, skip, closed []string, limit int) ([]DueDelivery, error) {
+// turns in the same way.
+func (t *Transaction) DueDeliveries(ctx context.Context, ask DueQuestion) ([]DueDelivery, error) {
 	// PostgreSQL cannot know how long a line is. It would rather fetch and
 	// sort a whole one than walk along the index and stop after its head.
 	if _, err := t.Tx.Exec(ctx, `SELECT set_config('enable_bitmapscan','off',true),set_config('enable_sort','off',true)`); err != nil {
@@ -71,10 +80,11 @@ func (t *Transaction) DueDeliveries(ctx context.Context, skip, closed []string, 
 		 UNION ALL `+workOn+` JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(i.tenant_id,i.partner_id,i.changed_event_id)`+itsStep+`
 		 WHERE i.state='ambiguous' AND NOT i.definition ? 'as2' AND e.happened_at>statement_timestamp()-make_interval(secs=>$7) AND`+ownDelivery+`AND i.delivery_id<>ALL($4::uuid[]) AND i.server<>ALL($5::text[]) AND`+itsTurn+`
 		), turns AS (
-		 SELECT *,row_number() OVER (PARTITION BY server,state='ambiguous' ORDER BY next_at,delivery_id) AS turn FROM ready ORDER BY turn,next_at,delivery_id LIMIT $6)
+		 SELECT *,row_number() OVER (PARTITION BY server,state='ambiguous' ORDER BY next_at,delivery_id) AS turn,coalesce(array_position($8::text[],server),0) AS served
+		 FROM ready ORDER BY turn,served,next_at,delivery_id LIMIT $6)
 		SELECT q.delivery_id::text,coalesce(q.run_id::text,''),coalesce(q.step_id,''),q.state,q.server,e.happened_at
-		FROM turns q JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(q.tenant_id,q.partner_id,q.changed_event_id) ORDER BY q.turn,q.next_at,q.delivery_id`,
-		t.Actor, t.AuthorityRevision, t.Root, listed(skip), listed(closed), limit, uncertainFor.Seconds())
+		FROM turns q JOIN events e ON (e.tenant_id,e.partner_id,e.event_id)=(q.tenant_id,q.partner_id,q.changed_event_id) ORDER BY q.turn,q.served,q.next_at,q.delivery_id`,
+		t.Actor, t.AuthorityRevision, t.Root, listed(ask.Skip), listed(ask.Closed), ask.Limit, uncertainFor.Seconds(), listed(ask.Served))
 	if err != nil {
 		return nil, err
 	}

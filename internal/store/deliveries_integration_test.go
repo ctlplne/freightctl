@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -195,20 +196,65 @@ func TestDeliveryMigrationEventsIsolationAndFencing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer otherDB.Pool.Close()
-	check1, release1, err := db.DeliveryWorkerSlot(ctx)
+	check1, release1, err := db.DeliveryWorkerSlot(ctx, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release1()
-	_, release2, err := otherDB.DeliveryWorkerSlot(ctx)
+	_, release2, err := otherDB.DeliveryWorkerSlot(ctx, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release2()
-	if _, _, err = db.DeliveryWorkerSlot(ctx); !errors.Is(err, ErrLimit) {
-		t.Fatal("database-wide worker budget exceeded", err)
-	}
 	if err = check1(); err != nil {
 		t.Fatal(err)
+	}
+	// A process takes no more places than its connections can serve: two of
+	// eight connections, one for each three of a larger pool.
+	_, release3, err := db.DeliveryWorkerSlot(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = db.DeliveryWorkerSlot(ctx, scope); !errors.Is(err, ErrLimit) {
+		t.Fatal("a process with eight connections sends a third file", err)
+	}
+	release3()
+	release3()
+	// One workspace may use eight places, all of them together thirty-two.
+	open := []func(){}
+	defer func() {
+		for _, release := range open {
+			release()
+		}
+	}()
+	fill := func(scope Scope) (n int) {
+		t.Helper()
+		many, err := OpenToSend(ctx, runtimePath, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		open = append(open, many.Pool.Close)
+		for {
+			_, release, err := many.DeliveryWorkerSlot(ctx, scope)
+			if errors.Is(err, ErrLimit) {
+				return n
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			n++
+			open = slices.Insert(open, 0, release)
+		}
+	}
+	if n := fill(scope); n != 6 {
+		t.Fatal("beside two of its files a workspace has room for", n)
+	}
+	total := 8
+	for range 5 {
+		total += fill(Scope{Tenant: secure.NewID(), Partner: secure.NewID()})
+	}
+	// Other tests may be sending files in the same database right now.
+	if total > 32 || total < 20 {
+		t.Fatal("the installation sends", total, "files at once")
 	}
 }

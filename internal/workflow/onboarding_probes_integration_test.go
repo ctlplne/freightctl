@@ -294,7 +294,7 @@ func TestOnboardingProbeReceiptRollbackAndBoundedQueue(t *testing.T) {
 		}
 		t.Fatal("third probe worker admitted", err)
 	}
-	_, releaseTransfer, err := f.s.Custody.DB.DeliveryWorkerSlot(f.ctx)
+	_, releaseTransfer, err := f.s.Custody.DB.DeliveryWorkerSlot(f.ctx, f.scope)
 	if err != nil {
 		t.Fatal("probes consumed transfer slots", err)
 	}

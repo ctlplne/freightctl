@@ -31,8 +31,8 @@ func TestDAVDeliveryLostMoveReplyOnLoopback(t *testing.T) {
 }
 
 func TestDAVDeliveryWorkerSlotSerializesConcurrentLivenessChecks(t *testing.T) {
-	consumer, _, _, _ := browserAPI(t, time.Minute)
-	check, release, err := consumer.DB.DeliveryWorkerSlot(t.Context())
+	consumer, scope, _, _ := browserAPI(t, time.Minute)
+	check, release, err := consumer.DB.DeliveryWorkerSlot(t.Context(), scope)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,10 +8,12 @@ import (
 	"path"
 	"reflect"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/pace"
 	"github.com/ctlplne/freightctl/internal/store"
@@ -430,6 +432,14 @@ func (s *Service) failedCollectionWork(scope store.Scope, id, owner string, fenc
 	return collectionResult(ctx, t, key, meaning, j)
 }
 
+// collectionLongest is longer than any batch may take; the real limit depends
+// on the size of the files that are still missing.
+const collectionLongest = 30 * 24 * time.Hour
+
+// collectionBegin is the time to sign in at the source and read the manifest.
+// Only tests change it.
+var collectionBegin = 90 * time.Second
+
 // WorkCollection performs only the approved read/copy input stage. Downstream
 // intent admission is a separate metadata refresh; ordinary workflow Work and
 // its exact-file independent approval remain responsible for every send.
@@ -437,8 +447,17 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 	if !store.ValidID(id) || !keyPattern.MatchString(key) || !hashPattern.MatchString(x.Hash) {
 		return nil, ErrInput
 	}
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	// Ninety seconds are enough to begin. What the files need comes on top as
+	// soon as the manifest has said how large they are, unless somebody waits
+	// for this call.
+	ctx, cancel := context.WithTimeout(ctx, collectionLongest)
 	defer cancel()
+	begin, late := collectionBegin, atomic.Bool{}
+	if s.Limit != nil {
+		begin = s.Limit(0)
+	}
+	patience := time.AfterFunc(begin, func() { late.Store(true); cancel() })
+	defer patience.Stop()
 	_, meaning, _ := digest(struct{ Kind, ID, Hash string }{"work_collection", id, x.Hash})
 	t, e := s.collectionWorkerBegin(ctx, scope)
 	if e != nil {
@@ -486,17 +505,23 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 		defer close(done)
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
-		for {
+		for renewed := time.Now(); ; {
 			select {
 			case <-stop:
 				return
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if s.checkCollectionLease(ctx, scope, id, owner, fence, true) != nil {
-					cancel()
-					return
-				}
+			}
+			// Each renewal is an event, so it renews only when a third of the
+			// lease has passed, and asks in between.
+			renew := time.Since(renewed) >= 10*time.Second
+			if renew {
+				renewed = time.Now()
+			}
+			if s.checkCollectionLease(ctx, scope, id, owner, fence, renew) != nil {
+				cancel()
+				return
 			}
 		}
 	}()
@@ -508,6 +533,9 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 		return s.checkCollectionLease(ctx, scope, id, owner, fence, false)
 	}
 	fail := func(reason string, attention bool) (*Result, error) {
+		if late.Load() {
+			reason, attention = "source_too_slow", false
+		}
 		return s.failedCollectionWork(scope, id, owner, fence, key, meaning, reason, attention)
 	}
 	var peer collectionReadPeer
@@ -575,6 +603,15 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 	}
 	if e != nil {
 		return fail("collection_metadata_unavailable", false)
+	}
+	pending := int64(0)
+	for _, i := range inputs {
+		if i.State == "pending" {
+			pending += i.Size
+		}
+	}
+	if s.Limit == nil && patience.Stop() {
+		patience.Reset(delivery.LookLimit(pending))
 	}
 	for index := range inputs {
 		i := &inputs[index]

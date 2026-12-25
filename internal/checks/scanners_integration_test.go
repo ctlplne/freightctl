@@ -291,7 +291,7 @@ func TestScannerSlotsRemainSeparateFromDelivery(t *testing.T) {
 		}
 		t.Fatal("scan admission unbounded", err)
 	}
-	_, delivery, err := f.wf.Custody.DB.DeliveryWorkerSlot(f.ctx)
+	_, delivery, err := f.wf.Custody.DB.DeliveryWorkerSlot(f.ctx, f.scope)
 	if err != nil {
 		t.Fatal("scanning consumed transfer slots", err)
 	}

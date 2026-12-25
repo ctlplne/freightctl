@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
+	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
@@ -29,69 +31,128 @@ type Delivery struct {
 	Observation    json.RawMessage `json:"observation"`
 }
 
-const deliveryCapacityNamespace int32 = 721815035
-const deliveryCapacity int32 = 2
+// Sending places. ELI5: the doors of a loading dock. Every file on its way needs
+// one. The dock has thirty-two, and one customer may use eight of them, so a
+// customer with many slow trucks leaves doors for the others.
+const (
+	deliveryCapacity int32 = 32
+	// workspaceCapacity is for one partner workspace.
+	workspaceCapacity int32 = 8
 
-// DeliveryWorkerSlot caps this initial database-wide worker profile at two
-// streams across processes. A retained session lock disappears on process death.
-func (s *Store) DeliveryWorkerSlot(ctx context.Context) (func() error, func(), error) {
+	deliveryCapacityNamespace  int32 = 721815035
+	workspaceCapacityNamespace int32 = 721815044
+)
+
+// DeliveryWorkerSlot takes a sending place for one file of this workspace, or
+// says ErrLimit. A place is a pair of locks of a PostgreSQL session that the
+// sender keeps as long as it sends, so it is free again when the process dies.
+func (s *Store) DeliveryWorkerSlot(ctx context.Context, scope Scope) (func() error, func(), error) {
+	leave, ok := s.enter()
+	if !ok {
+		return nil, nil, ErrLimit
+	}
 	conn, err := s.Pool.Acquire(ctx)
 	if err != nil {
+		leave()
 		return nil, nil, err
 	}
-	for slot := int32(0); slot < deliveryCapacity; slot++ {
-		var locked bool
-		if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1,$2)`, deliveryCapacityNamespace, slot).Scan(&locked); err != nil {
-			conn.Release()
+	held := []advisoryLock{}
+	give := func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		for _, l := range held {
+			if _, err := conn.Exec(cleanup, `SELECT pg_advisory_unlock($1,$2)`, l.kind, l.key); err != nil {
+				_ = conn.Conn().Close(cleanup)
+				break
+			}
+		}
+		conn.Release()
+		leave()
+	}
+	for _, p := range sendingPlaces(scope) {
+		key, err := freePlace(ctx, conn, `SELECT pg_try_advisory_lock($1,$2)`, p)
+		if err != nil {
+			give()
 			return nil, nil, err
 		}
-		if locked {
-			// The HTTP upload and its response can check the slot concurrently.
-			// A PostgreSQL connection handles one command at a time.
-			var mu sync.Mutex
-			released := false
-			check := func() error {
-				mu.Lock()
-				defer mu.Unlock()
-				if released {
-					return ErrState
-				}
-				return conn.Conn().Ping(ctx)
-			}
-			release := func() {
-				mu.Lock()
-				defer mu.Unlock()
-				if released {
-					return
-				}
-				released = true
-				cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				defer cancel()
-				if _, err := conn.Exec(cleanup, `SELECT pg_advisory_unlock($1,$2)`, deliveryCapacityNamespace, slot); err != nil {
-					_ = conn.Conn().Close(cleanup)
-				}
-				conn.Release()
-			}
-			return check, release, nil
+		held = append(held, advisoryLock{p.kind, key})
+	}
+	// The HTTP upload and its response can check the place concurrently.
+	// A PostgreSQL connection handles one command at a time.
+	var mu sync.Mutex
+	released := false
+	check := func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		if released {
+			return ErrState
+		}
+		return conn.Conn().Ping(ctx)
+	}
+	release := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !released {
+			released = true
+			give()
 		}
 	}
-	conn.Release()
-	return nil, nil, ErrLimit
+	return check, release, nil
 }
 
-// DeliveryObservationSlot uses the sender's stream budget with an automatic
-// transaction release, without acquiring a second pooled connection.
-func (t *Transaction) DeliveryObservationSlot(ctx context.Context) error {
-	for slot := int32(0); slot < deliveryCapacity; slot++ {
+type advisoryLock struct{ kind, key int32 }
+
+// places are numbered locks of one kind, from base on.
+type places struct{ kind, base, number int32 }
+
+// sendingPlaces are the two kinds that a file on its way needs one of each:
+// the installation's, and those that this workspace may use.
+func sendingPlaces(scope Scope) []places {
+	whose := fnv.New32a()
+	whose.Write([]byte(scope.Tenant + ":" + scope.Partner))
+	return []places{{deliveryCapacityNamespace, 0, deliveryCapacity}, {workspaceCapacityNamespace, int32(whose.Sum32()), workspaceCapacity}}
+}
+
+// freePlace tries the places one after the other, from a random one on, and
+// says which lock it got, or ErrLimit.
+func freePlace(ctx context.Context, conn interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, try string, p places) (int32, error) {
+	first := rand.Int32N(p.number)
+	for n := range p.number {
+		key := p.base + (first+n)%p.number
 		var locked bool
-		if err := t.Tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1,$2)`, deliveryCapacityNamespace, slot).Scan(&locked); err != nil {
-			return err
+		if err := conn.QueryRow(ctx, try, p.kind, key).Scan(&locked); err != nil {
+			return 0, err
 		}
 		if locked {
-			return nil
+			return key, nil
 		}
 	}
-	return ErrLimit
+	return 0, ErrLimit
+}
+
+// enter keeps one process from sending more files than its connections can
+// serve. Each file keeps one for its place, and needs up to two more for a
+// moment: to renew its lease, and to ask whether it may go on.
+func (s *Store) enter() (func(), bool) {
+	if s.sending.Add(1) > max(1, (s.Pool.Config().MaxConns-2)/3) {
+		s.sending.Add(-1)
+		return nil, false
+	}
+	return func() { s.sending.Add(-1) }, true
+}
+
+// DeliveryObservationSlot takes a sending place of this workspace for a look at
+// a partner's server. It ends with the transaction and needs no second
+// connection.
+func (t *Transaction) DeliveryObservationSlot(ctx context.Context) error {
+	for _, p := range sendingPlaces(t.Scope) {
+		if _, err := freePlace(ctx, t.Tx, `SELECT pg_try_advisory_xact_lock($1,$2)`, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeliveryStagedSince says whether every transition of this actor's

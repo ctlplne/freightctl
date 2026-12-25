@@ -346,6 +346,8 @@ const reasons: Record<string, string> = {
     "The batch ID conflicts with an earlier claim, or an existing input prevents admission. Inspect the original job.",
   input_claim_owned_by_prior_job:
     "An earlier job owns this unfinished input. Follow that original job’s recovery history.",
+  source_too_slow:
+    "The files did not arrive in the time that they need on a slow line. It is tried again; files that have arrived are kept.",
   source_file_verification_or_capacity_failed:
     "A file read, promised digest or custody capacity check failed. Accepted siblings stay unavailable until the batch completes.",
   collection_authority_or_lease_changed:

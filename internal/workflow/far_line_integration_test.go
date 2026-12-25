@@ -219,6 +219,55 @@ func TestAStoppedWorkerGivesItsDeliveryBack(t *testing.T) {
 	w.received(t, d, "stopped.dat", data)
 }
 
+// The answer to a large file was lost. Looking it up on a slow line takes much
+// longer than twenty seconds, and holds nobody up meanwhile.
+func TestALargeFileIsLookedUpOnASlowLine(t *testing.T) {
+	w := newWorkerFixture(t)
+	line := newFarLine(t, "127.0.0.1:"+w.r.port, 0, 0)
+	arrived, _ := w.large(t, line.address, "arrived.dat", 5<<19)
+	gone, _ := w.large(t, line.address, "gone.dat", 5<<19)
+	for _, d := range []*store.Delivery{arrived, gone} {
+		if done, err := w.s.Work(w.ctx, w.scope, d.ID); err != nil || done.State != "succeeded" {
+			t.Fatal(brief(done), err)
+		}
+		w.forced(t, d.ID, `state='ambiguous',observation='{"code":"publication_receipt_uncertain"}'`)
+	}
+	line.speed.Store(64 << 10) // forty seconds for one crossing
+	type sight struct {
+		d    *store.Delivery
+		err  error
+		took time.Duration
+	}
+	look := func(id string) <-chan sight {
+		seen := make(chan sight, 1)
+		go func() {
+			began := time.Now()
+			d, err := w.s.Reconcile(w.ctx, w.scope, id)
+			seen <- sight{d, err, time.Since(began)}
+		}()
+		return seen
+	}
+	first, second := look(arrived.ID), look(gone.ID)
+	time.Sleep(5 * time.Second)
+	// While it looks, its owner cancels the other one. That neither waits for
+	// the look nor is undone by it.
+	began, now := time.Now(), w.status(t, gone.ID)
+	if out, err := w.s.Command(w.ctx, w.scope, gone.ID, "cancel-gone", "cancel", now.DefinitionHash, now.Revision); err != nil || out.Delivery.State != "cancelled" {
+		t.Fatal("cancelling during a look", err)
+	}
+	if took := time.Since(began); took > 10*time.Second {
+		t.Fatal("cancelling waited for the look:", took)
+	}
+	if s := <-second; !errors.Is(s.err, store.ErrRevision) || w.status(t, gone.ID).State != "cancelled" {
+		t.Fatal("a look at a cancelled delivery", brief(s.d), s.err)
+	}
+	s := <-first
+	if s.err != nil || s.d.State != "succeeded" || s.d.Attempts != 1 || s.took < 25*time.Second || !bytes.Contains(w.status(t, arrived.ID).Observation, []byte(`"reconciled": true`)) {
+		t.Fatalf("after %s: %s %v", s.took, brief(s.d), s.err)
+	}
+	t.Logf("settled after %s on a line of 64 KiB a second", s.took.Round(time.Second))
+}
+
 func brief(d *store.Delivery) string {
 	if d == nil {
 		return "nothing"

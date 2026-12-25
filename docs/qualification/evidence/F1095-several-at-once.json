@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "F1095",
+  "observed_at": "2026-12-25",
+  "base_candidate": "326b931a",
+  "qualification_claim": false,
+  "scope": "A delivery worker sends several files at once and no partner can take all of its hands; looking up an uncertain outcome and collecting files have the time that the files need (docs/delivery-worker.md).",
+  "contract": [
+    "delivery-worker --at-once N (4 by default, 1 to 10). As soon as one file has arrived the worker asks what comes next: the server whose last turn is longest ago, and there the file that has waited longest.",
+    "One server gets at most one hand less than there are. Where nobody opened the last time, or nobody rang yet, one hand rings alone.",
+    "The installation has 32 sending places instead of 2, one partner workspace may use 8 of them, and a process takes at most one for each three of its PostgreSQL connections. The places are locks of PostgreSQL sessions, free again when a process dies.",
+    "A look at a partner's server for an uncertain outcome holds no transaction and no lock, and may last 90 seconds plus the time that the file needs once at 32 KiB a second instead of 20 seconds in all. If somebody changes the delivery meanwhile, the look counts for nothing.",
+    "A collection has 90 seconds to sign in and read the manifest, and then the time that its missing files need. Inside an HTTPS request it has 80 seconds. If that was not enough it says source_too_slow. It renews its lease every 10 instead of every 5 seconds."
+  ],
+  "first_failures": [
+    "Recorded as open by F1093 and F1094: two files at a time for the whole installation and one per worker, so one slow partner could hold up everybody; and 20 seconds for a look, 90 for a whole batch.",
+    "My first version of the worker started two files and then waited for one of them to end, although a third hand was free. TestASlowPartnerLeavesAHandForTheOthers found it: the small file for somebody else needed 25 seconds."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 40 to 260; Go 1.27.5; private native PostgreSQL 16.16, databases at schema 209; stock OpenSSH 10.3p1 behind doors and lines of the test. No inference.",
+    "journeys": "A partner on a line of 128 KiB a second gets two of three hands; a small file for another partner, queued much later, arrives within 10 seconds while both are under way. Four files for a closed door: one knock. Two files under way are handed back together when the worker stops. An uncertain file of 2.5 MiB is looked up in 40 seconds on a line of 64 KiB a second, while its neighbour is cancelled within seconds. A collected file of 1.5 MiB arrives in 19 seconds although the time to begin is 8.",
+    "tests": "With the race detector: 27 workflow tests, the store's test of places and fences, the worker command, the WebDAV worker, and the encryption and scanner slots (F1095-focus.log). The full delivery, workflow, API, checks, command and store suites with PostgreSQL (F1095-suites.log): 13 tests failed. Five always fail on this machine, because an image, the stopped Docker database or a GitHub runner is missing. Eight ran out of time at a load of 200 to 260; six of them passed alone (F1095-again.log). The other two had limits of 5 and 60 seconds and of 1 second for a dozen programs and for a storage commit; with 30, 180 and 2 seconds they pass (F1095-last.log), and the worker command's test no longer depends on when a neighbour is due.",
+    "breaks": "15 of 15 noticed (F1095-breaks.log), among them: a free hand waits for the others; one partner gets every hand; all hands ring at a new door; whoever was served last comes first; one workspace gets every place; places are not given back; a look has twenty seconds, or counts although the delivery changed; a collection gets no time for its files.",
+    "logs": {
+      "suites": {
+        "sha256": "89988f0f2900991abe3737c0efa0240ca62386b8dc422237adc340fa80826074",
+        "bytes": 46157
+      },
+      "focus": {
+        "sha256": "5a616ee3e0fc05ad7fad82e6484ddf5ed24a6e01989c7ad3eff3ce81c64b316f",
+        "bytes": 7502
+      },
+      "again": {
+        "sha256": "e26f368871559da74530e4f553643c7f07b248ef1bf5160b8fed5817931fa3bf",
+        "bytes": 6536
+      },
+      "last": {
+        "sha256": "72f50e01051d04dfe327b0cb522061da13a0dfcc8a3a6f13244794bd2b1632c2",
+        "bytes": 5231
+      },
+      "breaks": {
+        "sha256": "ff68536209114fa8c028d58075fff68a00a5be1f64f4c075ca4306e1f8909a87",
+        "bytes": 1994
+      }
+    }
+  },
+  "native": "Not run on GitHub yet; the tests with stock OpenSSH have their place in native-linux.yml.",
+  "limits": "The schedule worker still sends the runs of its schedule one after the other; a delivery worker beside it sends them several at a time. An attempt that breaks off starts again with the first byte. The numbers of places are fixed. The lines and doors are made by a relay on one machine."
+}

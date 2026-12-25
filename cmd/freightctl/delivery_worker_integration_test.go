@@ -101,6 +101,14 @@ func TestTheDeliveryWorkerCommandSendsWhatIsApproved(t *testing.T) {
 	if lines := once(); len(lines) != 1 || lines[0].DeliveryID != waits.ID || lines[0].Attempts != 2 {
 		t.Fatalf("after delivery-retry the worker says %+v", lines)
 	}
+	// Soon it is due again, and would take the one knock at the closed door from
+	// the run below.
+	if now, err = engine.Status(ctx, in.scope, waits.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = run(append([]string{"delivery-cancel"}, append(flags, "--delivery-id", waits.ID, "--definition-hash", now.DefinitionHash, "--expected-revision", fmt.Sprint(now.Revision), "--idempotency-key", "enough")...)); err != nil {
+		t.Fatal("delivery-cancel", err)
+	}
 	service := &workflow.Service{Custody: in.custody}
 	registered, err := service.RegisterConnection(ctx, in.scope, "connection", workflow.ConnectionRequest{Address: nobody, User: receiver.user, Directory: receiver.inbox, HostPublicFile: receiver.hostPublic, KeyFile: key, KeyPublicFile: key + ".pub"})
 	var connection workflow.ConnectionView

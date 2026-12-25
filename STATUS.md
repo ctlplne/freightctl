@@ -5,6 +5,13 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1095](docs/qualification/evidence/F1095-several-at-once.json) lets a delivery
+worker send several files at once, with one hand always free for the other
+partners ([who comes
+first](docs/delivery-worker.md#several-files-at-once-and-who-comes-first)).
+Looking up uncertain outcomes and collecting files now have the time that
+large files need on slow lines, too.
+
 [F1094](docs/qualification/evidence/F1094-large-files.json) lets large files
 reach partners who are far away or on slow lines ([large
 files](docs/delivery-worker.md#large-files-and-partners-far-away), D252).

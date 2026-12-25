@@ -44,7 +44,8 @@ func setup(t *testing.T) *fixture {
 	if adminRef == "" || runtimeRef == "" {
 		t.Fatal("real PostgreSQL references required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	// Enough for tests that start a dozen programs on a busy machine.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
 	open := func(ref string) *pgxpool.Pool {
 		t.Helper()

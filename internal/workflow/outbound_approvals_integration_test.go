@@ -145,7 +145,7 @@ func TestOutboundDispatchPolicyCannotBeBypassedThroughOrdinaryWorkflowOrCapacity
 	// before acquiring a stream or consuming an attempt/ciphertext reservation.
 	var release []func()
 	for i := 0; i < 2; i++ {
-		_, done, e := f.s.Custody.DB.DeliveryWorkerSlot(f.ctx)
+		_, done, e := f.s.Custody.DB.DeliveryWorkerSlot(f.ctx, f.scope)
 		if e != nil {
 			t.Fatal(e)
 		}

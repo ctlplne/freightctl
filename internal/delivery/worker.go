@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"strconv"
@@ -177,7 +176,10 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.limit(planned.Source.Size))
 	defer cancel()
-	slot := s.Custody.DB.DeliveryWorkerSlot
+	place := func(ctx context.Context) (func() error, func(), error) {
+		return s.Custody.DB.DeliveryWorkerSlot(ctx, scope)
+	}
+	slot := place
 	if planned.Encryption != nil {
 		slot = s.Custody.DB.EncryptionWorkerSlot
 	}
@@ -249,7 +251,7 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 		}
 		release()
 		release = nil
-		slotCheck, release, err = s.Custody.DB.DeliveryWorkerSlot(ctx)
+		slotCheck, release, err = place(ctx)
 		if err != nil {
 			source.Close()
 			return stageFailure("delivery_capacity_unavailable")
@@ -400,80 +402,159 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	return s.transition(ctx, scope, id, owner, fence, "succeeded", receipt(d, spec, false))
 }
 
-// Reconcile never sends, creates, renames or removes remote bytes. A missing file
-// cannot prove the receiver never consumed it; ambiguity is retained in that case.
+// LookLimit is how long one look at a partner's server may last: the file
+// crosses the line once.
+func LookLimit(size int64) time.Duration {
+	return 90*time.Second + time.Duration(size/slowestLine)*time.Second
+}
+
+// Reconcile looks at the partner's server for the outcome of an uncertain
+// publication, and settles it if the exact file is there. It never sends,
+// creates, renames or removes remote bytes. A missing file cannot prove that
+// the partner never took it, so the outcome stays uncertain then.
+//
+// A look at a large file takes a while, so it holds no transaction and no lock
+// meanwhile. If somebody changes the delivery in that time, this look counts
+// for nothing.
 func (s *Service) Reconcile(ctx context.Context, scope store.Scope, id string) (*store.Delivery, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	d, wire, err := s.beginLook(ctx, scope, id)
+	if err != nil || wire == nil {
+		return d, err
+	}
+	looking, cancel := context.WithTimeout(ctx, LookLimit(wire.Source.Size))
 	defer cancel()
-	t, d, spec, err := s.begin(ctx, scope, id, true)
+	if looking, err = s.Custody.DB.Connecting(looking, scope.Tenant); err != nil {
+		return nil, err
+	}
+	receipt, seen := s.look(looking, scope, d, wire, pace.Sparingly(func() error {
+		t, now, spec, err := s.begin(looking, scope, id, false)
+		if err != nil {
+			return err
+		}
+		defer t.Tx.Rollback(looking)
+		if now.Revision != d.Revision {
+			return store.ErrRevision
+		}
+		return s.mayLook(looking, t, now, spec, true)
+	}))
+
+	ctx, cancel = context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	t, now, spec, err := s.begin(ctx, scope, id, true)
 	if err != nil {
 		return nil, err
 	}
 	defer t.Tx.Rollback(ctx)
-	if err = s.reconcile(ctx, t, d, spec, true); err != nil {
+	if now.State == "succeeded" {
+		return now, t.Tx.Commit(ctx) // somebody else was quicker
+	}
+	if now.Revision != d.Revision {
+		return nil, store.ErrRevision
+	}
+	if err = s.mayLook(ctx, t, now, spec, true); err != nil {
 		return nil, err
 	}
-	return d, t.Tx.Commit(ctx)
+	if err = settleLook(ctx, t, now, receipt, seen); err != nil {
+		return nil, err
+	}
+	return now, t.Tx.Commit(ctx)
 }
 
+// beginLook is the first part of Reconcile, in a transaction of its own.
+func (s *Service) beginLook(ctx context.Context, scope store.Scope, id string) (*store.Delivery, *Definition, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	t, d, spec, err := s.begin(ctx, scope, id, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer t.Tx.Rollback(ctx)
+	wire, err := s.uncertain(ctx, t, d, spec, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	return d, wire, t.Tx.Commit(ctx)
+}
+
+// reconcile is Reconcile within one open transaction, for a caller whose
+// receipt has to be written together with what the look showed.
 func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition, management bool) error {
 	ctx, err := t.Connecting(ctx)
 	if err != nil {
 		return err
 	}
-	check := func() error {
-		if err := t.Reauthorize(ctx); err != nil {
-			return err
-		}
-		if err := require(t, management); err != nil {
-			return err
-		}
-		if err := t.CheckExecutionObservationBinding(ctx, spec.Binding); err != nil {
-			return err
-		}
-		if err := t.FileAccessible(ctx, d.FileID); err != nil {
-			return err
-		}
-		if spec.Encryption != nil {
-			if _, err := t.EncryptionKey(ctx, *spec.Encryption); err != nil {
-				return err
-			}
-		}
-		return s.storage(spec)
+	wire, err := s.uncertain(ctx, t, d, spec, management)
+	if err != nil || wire == nil {
+		return err
 	}
-	if err := check(); err != nil {
+	check := func() error { return s.mayLook(ctx, t, d, spec, management) }
+	receipt, seen := s.look(ctx, t.Scope, d, wire, pace.Sparingly(check))
+	if err = check(); err != nil {
+		return err
+	}
+	return settleLook(ctx, t, d, receipt, seen)
+}
+
+// mayLook asks whether the caller may still look for this delivery.
+func (s *Service) mayLook(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition, management bool) error {
+	if err := t.Reauthorize(ctx); err != nil {
+		return err
+	}
+	if err := require(t, management); err != nil {
+		return err
+	}
+	if err := t.CheckExecutionObservationBinding(ctx, spec.Binding); err != nil {
+		return err
+	}
+	if err := t.FileAccessible(ctx, d.FileID); err != nil {
 		return err
 	}
 	if spec.Encryption != nil {
+		if _, err := t.EncryptionKey(ctx, *spec.Encryption); err != nil {
+			return err
+		}
+	}
+	return s.storage(spec)
+}
+
+// uncertain takes up an uncertain outcome, or a publication whose worker is
+// gone, and returns the definition of what the partner should hold. It returns
+// nil if there is nothing to look for: the outcome is known, or, as with AS2,
+// the partner has no question for it.
+func (s *Service) uncertain(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition, management bool) (*Definition, error) {
+	if err := s.mayLook(ctx, t, d, spec, management); err != nil {
+		return nil, err
+	}
+	wire := spec
+	if spec.Encryption != nil {
 		key, err := t.EncryptionKey(ctx, *spec.Encryption)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		artifact, err := t.DeliveryCiphertext(ctx, d.ID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if artifact.DefinitionHash != d.DefinitionHash || artifact.DeliveryID != d.ID || artifact.Proof.PrimaryFingerprint != key.Fingerprint || artifact.Proof.EncryptionFingerprint != key.Recipient.Fingerprint {
-			return store.ErrState
+			return nil, store.ErrState
 		}
-		spec, err = encryptedDefinition(spec, artifact)
-		if err != nil {
-			return err
+		if wire, err = encryptedDefinition(spec, artifact); err != nil {
+			return nil, err
 		}
 	}
 	now, err := t.DatabaseTime(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if d.State == "succeeded" {
-		return nil
+		return nil, nil
 	}
 	if d.State != "ambiguous" && !(d.State == "publishing" && d.LeaseUntil != nil && !d.LeaseUntil.After(now)) {
-		return store.ErrState
+		return nil, store.ErrState
 	}
 	if !management {
 		if err = t.DeliveryObservationSlot(ctx); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if d.State == "publishing" {
@@ -483,106 +564,93 @@ func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.
 		clearLease(d)
 		d.Observation = observation("worker_lost_during_publication")
 		if err = t.SaveDelivery(ctx, d, previous); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if err = check(); err != nil {
-		return err
+	if err = s.mayLook(ctx, t, d, spec, management); err != nil {
+		return nil, err
 	}
-	glance := pace.Sparingly(check)
 	if spec.AS2 != nil {
-		// This profile has no read-only peer receipt query. Preserve an
-		// ambiguous result or the sealed MDN already recorded by Work.
-		return nil
+		return nil, nil
 	}
-	var sequence uint64
-	var receiptObserved json.RawMessage
-	var object *secure.S3Object
-	var blob *secure.AzureObject
-	var gcsObject *secure.GCSObject
-	var graphItem *secure.GraphItem
-	if spec.AS1 != nil {
-		receiptObserved, err = s.observeAS1(ctx, t.Scope, d, spec, glance)
-	} else if spec.AS3 != nil {
-		receiptObserved, err = observeAS3(ctx, d, spec, glance)
-	} else if spec.S3 != nil {
-		object, err = observeS3(ctx, d, spec, glance)
-	} else if spec.AzureBlob != nil {
-		blob, err = observeAzureBlob(ctx, d, spec, glance)
-	} else if spec.GCS != nil {
-		gcsObject, err = observeGCS(ctx, d, spec, glance)
-	} else if spec.GraphDrive != nil {
-		graphItem, err = observeGraphDrive(ctx, d, spec, glance)
-	} else if spec.SMB != nil {
-		err = observeSMB(ctx, d, spec, glance)
-	} else if spec.AS4 != nil {
-		receiptObserved, err = s.observeAS4(ctx, t.Scope, d, spec, glance)
-	} else if spec.OFTP2 != nil {
-		receiptObserved, err = s.observeOFTP2(ctx, t.Scope, d, spec, glance)
-	} else if spec.PeSIT != nil {
-		receiptObserved, err = s.observePeSIT(ctx, t.Scope, d, spec, glance)
-	} else if spec.JetStream != nil {
-		sequence, err = observeJetStream(ctx, d, spec, glance)
-	} else if spec.DAV != nil {
-		err = observeDAV(ctx, d, spec, glance)
-	} else if spec.FTPS != nil {
-		err = observeFTPS(ctx, d, spec, glance)
-	} else {
-		var client *sftp.Client
-		var stream io.Closer
-		client, stream, err = OpenSFTP(ctx, spec.Destination)
-		if err == nil {
-			defer stream.Close()
-			defer client.Close()
-			if err = remoteDirectory(client, spec.Directory); err == nil {
-				err = verifyRemote(ctx, client, finalPath(d, spec), spec, glance)
-			}
+	return wire, nil
+}
+
+// look asks the partner's server for the outcome of a delivery and returns the
+// receipt for what it shows. An error means that it does not show the exact
+// file, or could not be asked.
+func (s *Service) look(ctx context.Context, scope store.Scope, d *store.Delivery, spec *Definition, check func() error) (json.RawMessage, error) {
+	switch {
+	case spec.AS1 != nil:
+		return s.observeAS1(ctx, scope, d, spec, check)
+	case spec.AS3 != nil:
+		return observeAS3(ctx, d, spec, check)
+	case spec.AS4 != nil:
+		return s.observeAS4(ctx, scope, d, spec, check)
+	case spec.OFTP2 != nil:
+		return s.observeOFTP2(ctx, scope, d, spec, check)
+	case spec.PeSIT != nil:
+		return s.observePeSIT(ctx, scope, d, spec, check)
+	case spec.S3 != nil:
+		object, err := observeS3(ctx, d, spec, check)
+		if err != nil {
+			return nil, err
 		}
+		return s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID}, true), nil
+	case spec.AzureBlob != nil:
+		blob, err := observeAzureBlob(ctx, d, spec, check)
+		if err != nil {
+			return nil, err
+		}
+		return azureBlobReceipt(d, spec, azureBlobOutcome{ETag: blob.ETag, VersionID: blob.VersionID}, true), nil
+	case spec.GCS != nil:
+		object, err := observeGCS(ctx, d, spec, check)
+		if err != nil {
+			return nil, err
+		}
+		return gcsReceipt(d, spec, gcsOutcome{Generation: object.Generation}, true), nil
+	case spec.GraphDrive != nil:
+		item, err := observeGraphDrive(ctx, d, spec, check)
+		if err != nil {
+			return nil, err
+		}
+		return graphDriveReceipt(d, spec, graphOutcome{ItemID: item.ID, ETag: item.ETag, QuickXor: item.QuickXor}, true), nil
+	case spec.JetStream != nil:
+		sequence, err := observeJetStream(ctx, d, spec, check)
+		if err != nil {
+			return nil, err
+		}
+		return jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: sequence}, true), nil
+	case spec.SMB != nil:
+		return smbReceipt(d, spec, true), observeSMB(ctx, d, spec, check)
+	case spec.DAV != nil:
+		return davReceipt(d, spec, true, time.Time{}), observeDAV(ctx, d, spec, check)
+	case spec.FTPS != nil:
+		return ftpsReceipt(d, spec, true, time.Time{}), observeFTPS(ctx, d, spec, check)
 	}
-	if err != nil { // Observation failure is itself retained, without inventing a receipt.
-		if err = check(); err != nil {
-			return err
-		}
-		if _, err = t.Append(ctx, "DeliveryReconciliationObserved", d.ID, map[string]any{"definition_hash": d.DefinitionHash, "state": d.State, "code": "remote_postcondition_not_confirmed", "fence": d.Fence}); err != nil {
-			return err
-		}
-		// The previous publishing->ambiguous transition, if any, still commits.
-		return nil
+	client, stream, err := OpenSFTP(ctx, spec.Destination)
+	if err != nil {
+		return nil, err
 	}
-	if err = check(); err != nil {
+	defer stream.Close()
+	defer client.Close()
+	if err = remoteDirectory(client, spec.Directory); err != nil {
+		return nil, err
+	}
+	return receipt(d, spec, true), verifyRemote(ctx, client, finalPath(d, spec), spec, check)
+}
+
+// settleLook records what a look showed: the exact file, or nothing sure. That
+// it showed nothing is kept as well, without inventing a receipt.
+func settleLook(ctx context.Context, t *store.Transaction, d *store.Delivery, receipt json.RawMessage, seen error) error {
+	if seen != nil {
+		_, err := t.Append(ctx, "DeliveryReconciliationObserved", d.ID, map[string]any{"definition_hash": d.DefinitionHash, "state": d.State, "code": "remote_postcondition_not_confirmed", "fence": d.Fence})
 		return err
 	}
 	previous := d.Revision
 	d.Revision++
 	d.State = "succeeded"
-	d.Observation = receipt(d, spec, true)
-	if spec.DAV != nil {
-		d.Observation = davReceipt(d, spec, true, time.Time{})
-	}
-	if spec.FTPS != nil {
-		d.Observation = ftpsReceipt(d, spec, true, time.Time{})
-	}
-	if spec.JetStream != nil {
-		d.Observation = jetstreamReceipt(d, spec, jetstreamOutcome{Sequence: sequence}, true)
-	}
-	if spec.AS1 != nil || spec.AS3 != nil || spec.AS4 != nil || spec.OFTP2 != nil || spec.PeSIT != nil {
-		d.Observation = receiptObserved
-	}
-	if spec.AzureBlob != nil {
-		d.Observation = azureBlobReceipt(d, spec, azureBlobOutcome{ETag: blob.ETag, VersionID: blob.VersionID}, true)
-	}
-	if spec.GCS != nil {
-		d.Observation = gcsReceipt(d, spec, gcsOutcome{Generation: gcsObject.Generation}, true)
-	}
-	if spec.GraphDrive != nil {
-		d.Observation = graphDriveReceipt(d, spec, graphOutcome{ItemID: graphItem.ID, ETag: graphItem.ETag, QuickXor: graphItem.QuickXor}, true)
-	}
-	if spec.SMB != nil {
-		d.Observation = smbReceipt(d, spec, true)
-	}
-	if spec.S3 != nil {
-		d.Observation = s3Receipt(d, spec, s3Outcome{ETag: object.ETag, VersionID: object.VersionID}, true)
-	}
+	d.Observation = receipt
 	return t.SaveDelivery(ctx, d, previous)
 }
 

@@ -255,7 +255,7 @@
     },
     {
       "path": "web/src/collections.tsx",
-      "sha256": "17421d8731459a41b5ca34b8e9574a5bf7da642b8aa226e22c51d450925b2bb4"
+      "sha256": "d82535819d2dc5ab2f2a5a10aacb02799209b8b6d7aa106a242bca62f8537470"
     },
     {
       "path": "web/src/connection-provisioning-types.ts",
@@ -686,8 +686,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "d76a8bc0f9284483157c43b8a503a0648cde1e5004d46fcfbec8f9174958b0ba",
-      "size": 1490562
+      "sha256": "859e632745ab7e6588d927a9628bbe315e584c9fdc560abed2d6bc8b5f7f11f0",
+      "size": 1490701
     },
     {
       "name": "app.js.LEGAL.txt",

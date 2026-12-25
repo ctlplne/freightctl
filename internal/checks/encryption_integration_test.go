@@ -205,7 +205,7 @@ func TestEncryptionSlotsConsumeNoTransferSlotsAndHoldUpNoUploads(t *testing.T) {
 		}
 		t.Fatal("encryption slot bound", err)
 	}
-	_, transfer, err := f.wf.Custody.DB.DeliveryWorkerSlot(f.ctx)
+	_, transfer, err := f.wf.Custody.DB.DeliveryWorkerSlot(f.ctx, f.scope)
 	if err != nil {
 		t.Fatal("encryption consumed transfer slots", err)
 	}

@@ -188,7 +188,7 @@ func TestDeliveryWorkersOutlastAPartnersOutage(t *testing.T) {
 	waiting := w.queue(t, away.address, "waiting")
 	healthy := w.queue(t, here.address, "healthy")
 	run := w.run(t, "ordered", here.address, away.address)
-	if ids := w.next(t, nil, nil, 10); len(ids) != 3 || slices.Contains(ids, run.Steps[1].DeliveryID) {
+	if ids := w.next(t, nil, nil, nil, 10); len(ids) != 3 || slices.Contains(ids, run.Steps[1].DeliveryID) {
 		t.Fatal("the run's second step comes before its first", ids)
 	}
 
@@ -285,14 +285,14 @@ func TestARoundRingsOnceAtAClosedDoor(t *testing.T) {
 }
 
 // next asks PostgreSQL what a worker of this account would do next.
-func (w *workerFixture) next(t *testing.T, skip, closed []string, limit int) []string {
+func (w *workerFixture) next(t *testing.T, skip, closed, served []string, limit int) []string {
 	t.Helper()
 	tx, err := w.fixture.s.Custody.DB.Begin(w.ctx, w.scope)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Tx.Rollback(w.ctx)
-	due, err := tx.DueDeliveries(w.ctx, skip, closed, limit)
+	due, err := tx.DueDeliveries(w.ctx, store.DueQuestion{Skip: skip, Closed: closed, Served: served, Limit: limit})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,15 +347,16 @@ func TestEveryPartnerHasItsTurn(t *testing.T) {
 		return names
 	}
 	for _, c := range []struct {
-		what         string
-		skip, closed []string
-		want         []string
+		what                 string
+		skip, closed, served []string
+		want                 []string
 	}{
-		{"every partner's first, then every partner's second", nil, nil, []string{"shut-a", "many-a", "one-a", "shut-b", "many-b"}},
-		{"nothing for a closed door", nil, []string{away.address}, []string{"many-a", "one-a", "many-b", "many-c", "many-d"}},
-		{"nothing that is left alone", []string{many[0], one[0]}, []string{away.address}, []string{"many-b", "many-c", "many-d"}},
+		{"every partner's first, then every partner's second", nil, nil, nil, []string{"shut-a", "many-a", "one-a", "shut-b", "many-b"}},
+		{"nothing for a closed door", nil, []string{away.address}, nil, []string{"many-a", "one-a", "many-b", "many-c", "many-d"}},
+		{"nothing that is left alone", []string{many[0], one[0]}, []string{away.address}, nil, []string{"many-b", "many-c", "many-d"}},
+		{"whoever was served last comes last", nil, nil, []string{small.address, away.address}, []string{"many-a", "one-a", "shut-a", "many-b", "shut-b"}},
 	} {
-		if got := named(w.next(t, c.skip, c.closed, 5)); !slices.Equal(got, c.want) {
+		if got := named(w.next(t, c.skip, c.closed, c.served, 5)); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v", c.what, got)
 		}
 	}
@@ -363,7 +364,7 @@ func TestEveryPartnerHasItsTurn(t *testing.T) {
 	for _, id := range many[:2] {
 		w.forced(t, id, `state='ambiguous',attempts=1,fence=1`)
 	}
-	if got := named(w.next(t, nil, []string{away.address}, 5)); !slices.Equal(got, []string{"many-a", "many-c", "one-a", "many-b", "many-d"}) {
+	if got := named(w.next(t, nil, []string{away.address}, nil, 5)); !slices.Equal(got, []string{"many-a", "many-c", "one-a", "many-b", "many-d"}) {
 		t.Errorf("sending and looking in turn: %v", got)
 	}
 	for _, id := range many[:2] {
@@ -405,7 +406,7 @@ func TestALongLineCostsNoMoreThanItsHead(t *testing.T) {
 		}
 		defer asked.Tx.Rollback(w.ctx)
 		before := deliveriesRead(t, w.fixture, asked)
-		due, err := asked.DueDeliveries(w.ctx, nil, nil, roundSize)
+		due, err := asked.DueDeliveries(w.ctx, store.DueQuestion{Limit: roundSize})
 		if err != nil || len(due) != roundSize || !slices.ContainsFunc(due, func(d store.DueDelivery) bool { return d.ID == one.ID }) {
 			t.Fatalf("%s statistics: %d deliveries, %v", statistics, len(due), err)
 		}
@@ -425,23 +426,10 @@ func TestADeliveryWorkerWaitsForASendingPlace(t *testing.T) {
 	here := newDoor(t, "127.0.0.1:"+w.r.port)
 	here.open.Store(true)
 	first, second := w.queue(t, here.address, "first"), w.queue(t, here.address, "second")
-	leave := []func(){}
-	for {
-		_, release, err := w.fixture.s.Custody.DB.DeliveryWorkerSlot(w.ctx)
-		if errors.Is(err, store.ErrLimit) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		leave = append(leave, release)
+	free, taken := fillPlaces(t, w.ctx, w.fixture.runtimePath, w.scope)
+	if taken != 8 {
+		t.Fatal("a workspace has room for", taken)
 	}
-	free := sync.OnceFunc(func() {
-		for _, release := range leave {
-			release()
-		}
-	})
-	defer free()
 	worker := &DeliveryWorker{Service: w.fixture.s, Scope: w.scope, Once: true}
 	silent := func(r DeliveryWork) { t.Errorf("the worker says %+v", r) }
 	if dealt, err := worker.Round(w.ctx, silent); !errors.Is(err, delivery.ErrBusy) || !errors.Is(err, store.ErrLimit) || dealt != 0 {

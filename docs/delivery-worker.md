@@ -4,10 +4,11 @@ An approved delivery is a decision, not yet a transfer. A **delivery worker**
 carries it out: it sends whatever one account has approved as soon as it is
 due, and keeps trying while a partner's server is away.
 
-ELI5: the postman of one office. He goes round again and again and takes what
-lies ready. He rings once at each door and comes back later where nobody
-opened. The parts of one job he carries in their order. Where he is not sure
-that a parcel was taken he looks, and never leaves a second one.
+ELI5: the postmen of one office. They take what lies ready, one parcel for each
+partner in turn. One rings at a new door and comes back later where nobody
+opened. However long one of them waits at a slow partner's door, another stays
+free for everybody else. The parts of one job are carried in their order. Where
+nobody is sure that a parcel was taken they look, and never leave a second one.
 
 ## Start one
 
@@ -51,16 +52,29 @@ Every attempt passes the same checks as one started by hand: current rights,
 approvals, the source file, the network rules, lease and fence. The worker
 adds none and skips none.
 
-## Who comes first
+## Several files at once, and who comes first
 
-The partners take turns: first the file that has waited longest for each
-server, then the second for each server, and so on. So a partner with a
-thousand files does not hold up the others. If a server does not answer, the
-worker does not ring there again for ten seconds, however many files wait for
-it. Looking up uncertain outcomes takes turns with sending in the same way.
+A worker sends up to four files at the same time (`--at-once`, 1 to 10). As soon
+as one of them has arrived it asks what comes next: the server that has waited
+longest for its turn, and there the file that has waited longest. So a partner
+with a thousand files does not hold up the others.
 
-freightctl sends two files at a time for the whole installation. While both
-places are taken the worker waits for one; no delivery loses an attempt by it.
+- One server never gets all four, but at most three. However slow its line is,
+  one hand stays free for everybody else.
+- Where nobody opened the last time, or where this worker has not been yet, one
+  hand rings alone. If nobody opens, the worker does not ring there again for
+  ten seconds, however many files wait for it.
+- Looking up uncertain outcomes takes turns with sending in the same way.
+
+The whole installation has thirty-two sending places, for all workers and
+commands together, and one partner workspace may use eight of them. While no
+place is free a worker waits for one; no delivery loses an attempt by it.
+Every other freightctl process, `serve` included, sends two files at a time.
+
+A worker needs up to three PostgreSQL connections for each file that it sends at
+once, and never opens more than `3 × --at-once + 2`. The other processes open
+at most eight each. Count them together when you set PostgreSQL's
+`max_connections`.
 
 An account can have ten thousand deliveries open, from a draft to an uncertain
 outcome. That leaves room for the files that wait while one partner is away.
@@ -170,6 +184,9 @@ stock OpenSSH that the test shuts and opens:
   files than one round takes wait behind a closed door, and every other partner
   still has its turn at once. Of six thousand waiting files PostgreSQL reads
   fewer than two hundred to say what comes next.
+- `TestASlowPartnerLeavesAHandForTheOthers` and `TestOneHandRingsAtANewDoor`: a
+  partner on a slow line gets two of three hands, and a small file for somebody
+  else, queued much later, arrives meanwhile.
 - `TestADeliveryGivesUpAfterSixtyAttemptsAndStartsAnewWhenAsked`,
   `TestARunIsTriedAgainWhereItStood` and
   `TestAConsentCoversItsNumberOfAttempts`: the limits above, also against
