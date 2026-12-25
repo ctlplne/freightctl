@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+Owner decision S010 gives freightctl a license: the source-available
+[Business Source License 1.1](LICENSE), free for production use, with each
+version converting to MPL-2.0 four years after it is published ([in plain
+words](docs/license.md)). Its exact wording waits for the owner's reading
+before it is pushed.
+
 [F1091](docs/qualification/evidence/F1091-keycloak-reference-age.json) finds why
 a required one-time code from Keycloak sometimes counted for nothing: our
 guide left out how long Keycloak must remember it (D249). The log now names
