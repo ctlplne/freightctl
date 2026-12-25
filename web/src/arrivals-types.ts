@@ -387,3 +387,18 @@ export function asArrivalResult(
   bool(r, "external_contact");
   return { resource: r, replayed: o.replayed as boolean };
 }
+/**
+ * What an arrival says when the last look at its source failed (FailedLooks in
+ * internal/store/scheduled_collections.go).
+ */
+export const failedLooks = [
+  "source_connection_unavailable",
+  "source_host_key_changed",
+  "network_not_allowed",
+  "source_name_unknown",
+  "ready_manifest_unavailable",
+  "producer_manifest_invalid",
+];
+export const lookFailed = (a: { state: string; reason: string }): boolean =>
+  ["waiting", "probing", "attention", "missing"].includes(a.state) &&
+  failedLooks.includes(a.reason);

@@ -799,7 +799,7 @@ func (s *Service) prepareTransition(ctx context.Context, t *store.Transaction, d
 		}
 		d.State = next
 		clearLease(d)
-		d.NextAt = now.Add(retryPause(d.Attempts))
+		d.NextAt = now.Add(RetryPause(d.Attempts))
 	default:
 		return store.ErrState
 	}

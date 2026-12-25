@@ -53,6 +53,8 @@ import {
   type CollectionView,
   type CollectionInput,
   stepKind,
+  longestCutoff,
+  mostAttempts,
 } from "./collections-types";
 
 type Props = {
@@ -329,7 +331,7 @@ function DifferenceReview({
     </section>
   );
 }
-const reasons: Record<string, string> = {
+export const reasons: Record<string, string> = {
   awaiting_collection_worker:
     "Queued metadata only. A separately confirmed worker can read the approved source.",
   source_read_pending:
@@ -339,7 +341,7 @@ const reasons: Record<string, string> = {
   batch_captured:
     "Every source file has a durable local receipt. Intake checks and downstream sending approvals still apply.",
   source_connection_unavailable:
-    "The source connection, pinned identity or credentials could not be confirmed.",
+    "The source’s server could not be reached, or did not accept the sign-in. Nothing was read. It is tried again by itself, at most half an hour later.",
   source_host_key_changed:
     "The partner’s server showed a host key other than the one pinned for it, so nothing was signed in or read. Confirm the new key with the partner, then pin it in a new reviewed connection version.",
   network_not_allowed:
@@ -348,6 +350,12 @@ const reasons: Record<string, string> = {
     "The source’s name has no address right now, so nothing was opened. Check the name with the partner.",
   source_manifest_unavailable:
     "The ready manifest was not readable. The original source rule and cutoff remain in place.",
+  local_name_taken:
+    "Another file already has the name under which this one is to be stored, and it is never replaced. Move or rename that file, and the next attempt goes on by itself.",
+  attempt_interrupted:
+    "The worker was stopped in the middle. The next one goes on by itself.",
+  ready_manifest_unavailable:
+    "The ready manifest could not be read. Its folder may have changed, or the account may not read it.",
   producer_manifest_invalid:
     "The producer manifest did not match the approved completion contract. Review its names, sizes and digests.",
   producer_batch_binding_refused:
@@ -1464,7 +1472,7 @@ export function Collections({
                         id={id}
                         type="number"
                         min={1}
-                        max={3600}
+                        max={longestCutoff}
                         required
                         value={timeout}
                         onChange={(e) => {
@@ -1598,7 +1606,7 @@ export function Collections({
           <p>
             Job <code>{selected.job.id}</code>. Capture recorded:{" "}
             {selected.job.captured ? "yes" : "no"}. Attempts{" "}
-            {selected.job.attempts} of 8; takeover fence {selected.job.fence}. A
+            {selected.job.attempts} of {mostAttempts}; takeover fence {selected.job.fence}. A
             fence is the counter that prevents an older worker from accepting
             bytes after a takeover.
           </p>
@@ -1702,7 +1710,7 @@ export function Collections({
             </button>
             {canExecute &&
               selected.current_authority &&
-              selected.job.attempts < 8 &&
+              selected.job.attempts < mostAttempts &&
               ["queued", "retry", "reading", "attention"].includes(
                 selected.job.state,
               ) && (

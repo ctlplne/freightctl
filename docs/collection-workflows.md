@@ -41,7 +41,8 @@ references. It exposes no token value,token digest or host credential path.
 The source is excluded from delivery pickers. It can wait on a calendar
 ([scheduled collection](scheduled-collections.md)): a 404 for the due-named
 ready manifest means "not published yet" and the arrival keeps waiting; any
-other refusal (401, 403, a redirect, a server error) raises attention. A
+other refusal (401, 403, a redirect, a server error) is said in Attention and
+looked at again. A
 404 for a file the manifest already promised stays a failure.
 Receiving a batch grants no forwarding or execution authority. Add and approve
 ordinary onward steps separately when required;business acceptance stays unknown
@@ -135,7 +136,7 @@ Ordinary file permissions, live connection/key state, workflow authority and eac
 
 An input's identity includes the registered connection family, remote directory, source name, byte count and digest. A workflow family claims that identity once across its versions. A new producer batch ID or host-key version alone does not make unchanged input new. Reusing a producer batch ID with different contents is refused.
 
-Local names are `<SHA-256>-<source name>` in the approved virtual folder. They are created without replacement. A collision remains visible instead of overwriting an existing path.
+Local names are `<SHA-256>-<source name>` in the approved virtual folder. They are created without replacement. If another file already has that name, for example because two workflows fetch the same file into the same folder, the job says `local_name_taken` and tries again. Move or rename the other file and it goes on by itself; or give each workflow a folder of its own.
 
 Preparing a new workflow revision does not move or rebind existing claims, targets, files or runs. A later batch may refer to earlier accepted inputs; follow **Inspect original input job** for their original workflow and receipt history. The later job neither republishes nor resends them. An input remains claimed if its original job is cancelled or expires; cancellation is not an instruction to duplicate an uncertain exchange.
 
@@ -143,9 +144,11 @@ Cancellation stops further collection and sending under that job. Already captur
 
 ## Leases, cutoffs and retry receipts
 
-Each job freezes a 1–3600 second collection/sending cutoff from durable queue time. A worker checks it with current account, source, target, storage and workflow authority before acceptance and consequential sends. A cutoff is an authorization boundary, not proof that the recipient's business process finished by that time.
+Each job freezes a collection/sending cutoff from durable queue time, between one second and seven days (604800 seconds) away. Large files on a slow line need more than an hour. A worker checks it with current account, source, target, storage and workflow authority before acceptance and consequential sends. A cutoff is an authorization boundary, not proof that the recipient's business process finished by that time.
 
-Reading leases last 30 seconds, capped by the original cutoff, and renew during live work. A replacement waits for the recorded lease to expire. Its attempt and fence counters increase; the older fence cannot accept bytes after takeover. The original maximum of eight attempts is retained. Stream slots, storage quotas and the approved file/byte bounds also apply. A full downstream queue leaves remaining input claims intact.
+Reading leases last 30 seconds, capped by the original cutoff, and renew during live work. A replacement waits for the recorded lease to expire. Its attempt and fence counters increase; the older fence cannot accept bytes after takeover. A failed attempt is repeated like [that of a delivery](delivery-worker.md#how-long-a-delivery-keeps-trying): after two seconds, then twice as long each time and at most half an hour, sixty times in all. That is about a day, if the cutoff allows it, so the maintenance hour of a partner costs nobody anything. What needs a person ends in `attention` at once, such as a manifest that contradicts the approved contract.
+
+Sixteen collections may run at once in one installation, and four of them for one partner workspace. The [deliveries](delivery-worker.md#several-files-at-once-and-who-comes-first) have places of their own. While no place is free the work waits, and loses no attempt. Storage quotas and the approved file/byte bounds also apply. A full downstream queue leaves remaining input claims intact.
 
 After a lost response, retry the same operation with its original key and identical meaning. It returns the recorded receipt. A failed attempt's receipt remains historical even after a later attempt succeeds; choose a new key for a newly reviewed retry after its recorded backoff. A historical receipt grants no current execution authority.
 

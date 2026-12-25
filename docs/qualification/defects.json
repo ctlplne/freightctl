@@ -4081,6 +4081,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1098-workflows-over-every-storage.json"
       ]
+    },
+    {
+      "id": "D256",
+      "severity": "High for whoever collects by the calendar: one look at a partner's folder that failed, for whatever reason and however briefly, ended the collection of that day until a person pressed a button",
+      "state": "fixed locally",
+      "observed_on": "2026-12-26",
+      "candidate": "7667844c",
+      "journey": "TestAnArrivalWaitsForAPartnerWhoIsAway",
+      "title": "A scheduled collection stopped for a person at the first failed look",
+      "first_failure": "state attention, reason source_connection_unavailable, after the first look (docs/scheduled-collections.md of 7667844c says it as a rule)",
+      "cause": "The first version knew no way to tell a failure that passes from one that needs a person, and asked the person each time.",
+      "resolution": "An arrival keeps looking at its cadence until its window closes, and Attention shows from the first failure on that it is trying and why it fails.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1100-patient-collections.json"
+      ]
     }
   ]
 }

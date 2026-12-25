@@ -5,6 +5,12 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1100](docs/qualification/evidence/F1100-patient-collections.json) makes fetching
+as patient as sending: a [collection](docs/collection-workflows.md) waits for about a
+day while a partner's server is away, and a [scheduled
+one](docs/scheduled-collections.md) keeps looking until its window closes (D256).
+Until now it gave up after four minutes, or at the first look that failed.
+
 [F1099](docs/qualification/evidence/F1099-one-worker-for-everybody.json) lets one
 worker send what everybody in a workspace has approved, with an account that may do
 nothing else ([in the owner's place](docs/delivery-worker.md#in-the-owners-place)).

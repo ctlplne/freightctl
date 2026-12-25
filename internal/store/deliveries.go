@@ -41,12 +41,24 @@ const (
 
 	deliveryCapacityNamespace  int32 = 721815035
 	workspaceCapacityNamespace int32 = 721815044
+
+	// Collections have places of their own, so that a slow source holds up no
+	// delivery. Before schema 213 there were two in the whole installation.
+	collectionCapacity           int32 = 16
+	workspaceCollections         int32 = 4
+	collectionCapacityNamespace  int32 = 721815043
+	workspaceCollectionNamespace int32 = 721815046
 )
 
 // DeliveryWorkerSlot takes a sending place for one file of this workspace, or
 // says ErrLimit. A place is a pair of locks of a PostgreSQL session that the
 // sender keeps as long as it sends, so it is free again when the process dies.
 func (s *Store) DeliveryWorkerSlot(ctx context.Context, scope Scope) (func() error, func(), error) {
+	return s.takePlace(ctx, sendingPlaces(scope))
+}
+
+// takePlace takes one place of each kind, or none.
+func (s *Store) takePlace(ctx context.Context, needed []places) (func() error, func(), error) {
 	leave, ok := s.enter()
 	if !ok {
 		return nil, nil, ErrLimit
@@ -69,7 +81,7 @@ func (s *Store) DeliveryWorkerSlot(ctx context.Context, scope Scope) (func() err
 		conn.Release()
 		leave()
 	}
-	for _, p := range sendingPlaces(scope) {
+	for _, p := range needed {
 		key, err := freePlace(ctx, conn, `SELECT pg_try_advisory_lock($1,$2)`, p)
 		if err != nil {
 			give()
@@ -108,9 +120,13 @@ type places struct{ kind, base, number int32 }
 // sendingPlaces are the two kinds that a file on its way needs one of each:
 // the installation's, and those that this workspace may use.
 func sendingPlaces(scope Scope) []places {
+	return workspacePlaces(scope, deliveryCapacityNamespace, deliveryCapacity, workspaceCapacityNamespace, workspaceCapacity)
+}
+
+func workspacePlaces(scope Scope, all, most, own, share int32) []places {
 	whose := fnv.New32a()
 	whose.Write([]byte(scope.Tenant + ":" + scope.Partner))
-	return []places{{deliveryCapacityNamespace, 0, deliveryCapacity}, {workspaceCapacityNamespace, int32(whose.Sum32()), workspaceCapacity}}
+	return []places{{all, 0, most}, {own, int32(whose.Sum32()), share}}
 }
 
 // freePlace tries the places one after the other, from a random one on, and

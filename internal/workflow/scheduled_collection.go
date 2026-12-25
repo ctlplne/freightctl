@@ -181,7 +181,7 @@ func (s *Service) scheduledCollectionManifest(ctx context.Context, scope store.S
 
 func validateCollectionSchedule(j *store.CollectionJob, d *CollectionDefinition) error {
 	if d.Schedule == nil {
-		if d.Source.Contract != CollectionContract || d.Timeout > 3600 {
+		if d.Source.Contract != CollectionContract || d.Timeout > 604800 {
 			return store.ErrState
 		}
 		return nil

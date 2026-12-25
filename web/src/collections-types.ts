@@ -44,6 +44,9 @@ import {
   type ScheduledRun,
 } from "./schedules-types";
 
+/** How often a collection is tried, and how many seconds its cutoff may be away. */
+export const mostAttempts = 60,
+  longestCutoff = 7 * 86400;
 export const collectionContract = "immutable-files-sha256-manifest-v1";
 export const scheduledCollectionContract =
   "immutable-files-sha256-scheduled-manifest-v1";
@@ -1036,12 +1039,7 @@ export function asCollectionDefinition(v: unknown): CollectionDefinition {
     authority_revision: num(o, "authority_revision"),
     storage_id: id(o, "storage_id"),
     namespace_root: "/",
-    timeout_seconds: num(
-      o,
-      "timeout_seconds",
-      1,
-      o.schedule === undefined ? 3600 : 604800,
-    ),
+    timeout_seconds: num(o, "timeout_seconds", 1, longestCutoff),
     effects,
     ...(o.schedule === undefined
       ? {}
@@ -1188,7 +1186,7 @@ export function asCollectionJob(
     captured,
     revision: num(o, "revision"),
     fence: num(o, "fence", 0, 8),
-    attempts: num(o, "attempts", 0, 8),
+    attempts: num(o, "attempts", 0, mostAttempts),
     lease_owner: owner,
     lease_until: until,
     next_at: date(o, "next_at"),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -21,6 +22,20 @@ type ArrivalAction struct {
 	SourceContact bool    `json:"external_contact"`
 }
 
+// manifestNotYet is what an arrival says while the partner's note is simply not
+// there. Everything else that a look at the source says is a failure to look
+// (store.FailedLooks), and the next look may go better.
+const manifestNotYet = "expected_ready_manifest_not_observed"
+
+// missingReason says why no manifest came until the window closed: because of the
+// last failure to look, or because there was none.
+func missingReason(last string) string {
+	if slices.Contains(store.FailedLooks, last) {
+		return last
+	}
+	return "no_verified_ready_manifest_by_cutoff"
+}
+
 func arrivalResult(ctx context.Context, t *store.Transaction, key, meaning string, a *store.ScheduleArrival, contact bool) (*Result, error) {
 	return scheduleResult(t, ctx, key, meaning, a.ID, ArrivalAction{Kind: "workflow_schedule_arrival", ID: a.ID, Hash: a.Hash, State: a.State, Revision: a.Revision, CollectionID: a.JobID, ManifestHash: a.ManifestHash, SourceContact: contact})
 }
@@ -31,6 +46,7 @@ func (s *Service) ProbeScheduleArrival(ctx context.Context, scope store.Scope, i
 	if !store.ValidID(id) || !keyPattern.MatchString(key) || !hashPattern.MatchString(x.Hash) {
 		return nil, ErrInput
 	}
+	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	_, meaning, _ := digest(struct {
@@ -72,7 +88,7 @@ func (s *Service) ProbeScheduleArrival(ctx context.Context, scope store.Scope, i
 			a.Owner = ""
 			a.Until = nil
 			a.Next = binding.ArrivalDeadline
-			a.Reason = "no_verified_ready_manifest_by_cutoff"
+			a.Reason = missingReason(a.Reason)
 			if err = t.SaveScheduleArrival(ctx, a, before); err != nil {
 				t.Tx.Rollback(ctx)
 				return nil, err
@@ -104,7 +120,7 @@ func (s *Service) ProbeScheduleArrival(ctx context.Context, scope store.Scope, i
 	if a.Next.After(now) || (a.State == "probing" && a.Until != nil && a.Until.After(now)) {
 		return nil, store.ErrArrival
 	}
-	slotCheck, release, err := s.Custody.DB.CollectionWorkerSlot(ctx)
+	slotCheck, release, err := s.Custody.DB.CollectionWorkerSlot(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -126,8 +142,11 @@ func (s *Service) ProbeScheduleArrival(ctx context.Context, scope store.Scope, i
 		return s.checkArrivalProbe(readCtx, scope, id, owner, fence)
 	}
 	peer, err := s.openSource(readCtx, scope.Tenant, connection, d.Collection.Source.Kind, check)
+	// Whatever goes wrong now may be over at the next look: the partner's server
+	// is away, or its note is still being written. So the arrival keeps waiting
+	// and says what it was. Attention shows that at once.
 	reason := sourceOpenReason(err, "source_connection_unavailable")
-	state := "attention"
+	state := "waiting"
 	var manifest *CollectionManifest
 	var hash string
 	if err == nil {
@@ -136,8 +155,7 @@ func (s *Service) ProbeScheduleArrival(ctx context.Context, scope store.Scope, i
 		if readErr != nil {
 			reason = "ready_manifest_unavailable"
 			if errors.Is(readErr, os.ErrNotExist) {
-				state = "waiting"
-				reason = "expected_ready_manifest_not_observed"
+				reason = manifestNotYet
 			}
 		} else {
 			manifest, hash, err = parseCollectionManifest(data, d.Collection.Source)
@@ -149,7 +167,12 @@ func (s *Service) ProbeScheduleArrival(ctx context.Context, scope store.Scope, i
 			}
 		}
 	}
-	return s.finishArrivalProbe(scope, id, owner, fence, key, meaning, state, reason, manifest, hash)
+	if state != "ready" && stopped(asked) {
+		reason = interrupted
+	}
+	return written(func() (*Result, error) {
+		return s.finishArrivalProbe(scope, id, owner, fence, key, meaning, state, reason, manifest, hash)
+	})
 }
 func (s *Service) claimArrivalProbe(ctx context.Context, scope store.Scope, id, hash, owner string) (*store.ScheduleArrival, *ScheduleDefinition, *ConnectionDefinition, error) {
 	t, err := s.arrivalBegin(ctx, scope)
@@ -298,7 +321,7 @@ func (s *Service) finishArrivalProbe(scope store.Scope, id, owner string, fence 
 	}
 	if !binding.ArrivalDeadline.After(now) {
 		a.State = "missing"
-		a.Reason = "no_verified_ready_manifest_by_cutoff"
+		a.Reason = missingReason(reason)
 		m = nil
 	}
 	if m != nil && a.State == "ready" {

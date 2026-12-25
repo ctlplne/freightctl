@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -57,7 +58,7 @@ func (s *Service) CollectionReady(ctx context.Context, scope store.Scope, id str
 	}
 	if !j.Captured {
 		r.Reason = "collection_lease_cadence_or_manual_recovery"
-		r.WorkDue = j.Attempts < 8 && !j.Next.After(now) && (j.State == "queued" || j.State == "retry" || (j.State == "reading" && j.Until != nil && !j.Until.After(now)))
+		r.WorkDue = j.Attempts < delivery.MaxAttempts && !j.Next.After(now) && (j.State == "queued" || j.State == "retry" || (j.State == "reading" && j.Until != nil && !j.Until.After(now)))
 		return r, t.Tx.Commit(ctx)
 	}
 	r.Reason = "collection_has_no_pending_routes"

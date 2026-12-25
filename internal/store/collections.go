@@ -103,8 +103,11 @@ func (t *Transaction) CollectionLock(ctx context.Context, exclusive bool) error 
 	_, e := t.Tx.Exec(ctx, `SELECT `+name+`(hashtextextended($1,0))`, t.Scope.Tenant+":"+t.Scope.Partner+":workflow-collections")
 	return e
 }
-func (s *Store) CollectionWorkerSlot(ctx context.Context) (func() error, func(), error) {
-	return s.workerSlot(ctx, 721815043)
+
+// CollectionWorkerSlot takes a place for one collection of this workspace, or for
+// one look at a source, or says ErrLimit. There are half as many as for sending.
+func (s *Store) CollectionWorkerSlot(ctx context.Context, scope Scope) (func() error, func(), error) {
+	return s.takePlace(ctx, workspacePlaces(scope, collectionCapacityNamespace, collectionCapacity, workspaceCollectionNamespace, workspaceCollections))
 }
 func (t *Transaction) CollectionDefinitionCurrent(ctx context.Context, definition json.RawMessage) error {
 	var ok bool

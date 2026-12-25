@@ -108,6 +108,12 @@ func (t *Transaction) ScheduleArrivals(ctx context.Context, id string, version, 
 	}
 	return out, rows.Err()
 }
+
+// FailedLooks is what an arrival says when the last look at its source failed. It
+// looks again at the next poll, and a person who can do something about it sees it
+// in Attention.
+var FailedLooks = []string{"source_connection_unavailable", "source_host_key_changed", "network_not_allowed", "source_name_unknown", "ready_manifest_unavailable", "producer_manifest_invalid"}
+
 func (t *Transaction) ScheduleCollectionActive(ctx context.Context, id string) (int, error) {
 	var count int
 	err := t.Tx.QueryRow(ctx, `SELECT count(*) FROM workflow_schedule_arrivals a JOIN workflow_schedules s ON (s.tenant_id,s.partner_id,s.actor_id,s.schedule_id,s.version)=(a.tenant_id,a.partner_id,a.actor_id,a.schedule_id,a.schedule_version) LEFT JOIN workflow_collection_jobs j ON (j.tenant_id,j.partner_id,j.id)=(a.tenant_id,a.partner_id,a.collection_id) WHERE a.actor_id=$1 AND a.schedule_id=$2 AND s.state='active' AND (a.definition->>'deadline_at')::timestamptz>clock_timestamp() AND (((a.state='ready' OR (a.state IN ('waiting','probing','attention') AND (a.definition->>'arrival_deadline_at')::timestamptz>clock_timestamp()))) OR (a.state='admitted' AND j.state NOT IN ('cancelled','expired') AND (NOT j.captured OR (freightctl_collection_needs_routing(j.tenant_id,j.partner_id,j.actor_id,j.definition) AND EXISTS(SELECT 1 FROM workflow_collection_inputs i LEFT JOIN workflow_runs r ON (r.tenant_id,r.partner_id,r.run_id)=(i.tenant_id,i.partner_id,i.run_id) WHERE (i.tenant_id,i.partner_id,i.actor_id,i.first_job_id)=(a.tenant_id,a.partner_id,a.actor_id,a.collection_id) AND (i.state<>'queued' OR r.state NOT IN ('succeeded','cancelled','kept_local')))))))`, t.Actor, id).Scan(&count)

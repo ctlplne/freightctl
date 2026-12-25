@@ -38,8 +38,8 @@ out. The browser's **Collections** tab explains it, and Attention ends the
 entry with it, for example
 `deadline_soon after 1 attempt(s): source_host_key_changed`. A collection
 keeps retrying until its cutoff, as a delivery does, in case the partner
-puts the old key back; an arrival probe waits in `attention` for an
-explicit retry. The collection does not record the key the server showed.
+puts the old key back, and an arrival probe looks again at each poll until its
+cutoff. The collection does not record the key the server showed.
 To see it, read it with stock tools from the freightctl host:
 
 ```sh
@@ -221,7 +221,7 @@ from the partner's side reaches the record.
 - **SFTP sources, end to end.** `TestStockSFTPSourceNamesAChangedHostKey`
   (tag `integration`) collects from stock OpenSSH through a connection
   pinned to another key. The collection records `source_host_key_changed`
-  and retries, the scheduled arrival probe records it in `attention`,
+  and retries, the scheduled arrival probe records it and keeps waiting,
   Attention ends both entries with it, and the server's log shows that no
   session signed in. Without the named reason, both record
   `source_connection_unavailable`.

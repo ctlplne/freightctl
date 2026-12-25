@@ -99,7 +99,7 @@ func collectionDefinition(j *store.CollectionJob) (*CollectionDefinition, error)
 	return &d, nil
 }
 func (s *Service) collectionPreview(ctx context.Context, t *store.Transaction, x CollectionSelection) (*CollectionPreview, error) {
-	if x.Timeout < 1 || x.Timeout > 3600 || x.Authority < 1 || !store.ValidID(x.Workflow.ID) || x.Workflow.Version < 1 || !hashPattern.MatchString(x.Workflow.Hash) {
+	if x.Timeout < 1 || x.Timeout > 604800 || x.Authority < 1 || !store.ValidID(x.Workflow.ID) || x.Workflow.Version < 1 || !hashPattern.MatchString(x.Workflow.Hash) {
 		return nil, ErrInput
 	}
 	if x.Authority != t.AuthorityRevision {

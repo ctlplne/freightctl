@@ -202,7 +202,8 @@ folder", which need very different responses (patience versus a person
 fixing sharing). So after a 404 for the note, freightctl asks for the
 folder itself: if Graph returns it as a folder of this drive, the note is
 simply not there yet and the arrival keeps waiting; anything else (404,
-403, a file where the folder should be) raises attention. Like a courier
+403, a file where the folder should be) is said in Attention, and looked at
+again at the next poll. Like a courier
 who first checks the mailbox exists before deciding the letter is just
 late. Migration 147 admits the scheduled contract for this kind.
 

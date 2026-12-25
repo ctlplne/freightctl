@@ -70,7 +70,7 @@ func TestGraphDriveCalendarWaitsForDueReadyManifestThenCollects(t *testing.T) {
 
 	// 1. The application cannot see the folder: a person must fix sharing.
 	arrival := arrivalProbe(t, server, prefix, bearer, id, hash, "graph-calendar-probe-1")
-	if arrival.Arrival.State != "attention" || arrival.Arrival.Reason != "ready_manifest_unavailable" {
+	if arrival.Arrival.State != "waiting" || arrival.Arrival.Reason != "ready_manifest_unavailable" {
 		t.Fatalf("invisible folder: %s %s", arrival.Arrival.State, arrival.Arrival.Reason)
 	}
 	// 2. The folder is shared but the producer has not finished: keep waiting.

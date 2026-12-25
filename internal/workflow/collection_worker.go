@@ -144,7 +144,7 @@ func (s *Service) claimCollection(ctx context.Context, scope store.Scope, id, ha
 	if e != nil {
 		return nil, nil, nil, e
 	}
-	if !j.Deadline.After(now) || j.Attempts >= 8 || j.Next.After(now) || (j.State != "queued" && j.State != "retry" && j.State != "attention" && !(j.State == "reading" && j.Until != nil && !j.Until.After(now))) {
+	if !j.Deadline.After(now) || j.Attempts >= delivery.MaxAttempts || j.Next.After(now) || (j.State != "queued" && j.State != "retry" && j.State != "attention" && !(j.State == "reading" && j.Until != nil && !j.Until.After(now))) {
 		return nil, nil, nil, store.ErrCollection
 	}
 	if j.State == "attention" {
@@ -298,6 +298,20 @@ func (s *Service) acceptCollectionInput(ctx context.Context, scope store.Scope, 
 	})
 	return e
 }
+
+// nameTaken says whether another file already has the name under which this one is
+// to be stored. It is not replaced: a person moves one of the two, or two workflows
+// get folders of their own, and the next attempt goes on.
+func (s *Service) nameTaken(ctx context.Context, scope store.Scope, i *store.CollectionInput) bool {
+	t, err := s.collectionWorkerBegin(ctx, scope)
+	if err != nil {
+		return false
+	}
+	defer t.Tx.Rollback(ctx)
+	entry, err := t.Entry(ctx, i.Target)
+	return err == nil && entry.FileID != i.ObjectID
+}
+
 func (s *Service) completeCollectionWork(ctx context.Context, scope store.Scope, id, owner string, fence int64, key, meaning string) (*Result, error) {
 	// Sealed acceptance already owns namespace before joining effect guards.
 	// Completion uses the same order, then locks its job row.
@@ -379,6 +393,29 @@ func sourceOpenReason(e error, otherwise string) string {
 	return otherwise
 }
 
+// refusal says how an attempt ends that may not go on: with a person who looks at
+// the reason, unless only PostgreSQL could not be asked. Then the next attempt asks.
+func refusal(err error, reason string) (string, bool) {
+	if store.IsDatabaseUnreachable(err) {
+		return "collection_metadata_unavailable", false
+	}
+	return reason, true
+}
+
+// written repeats a short note to PostgreSQL if the line to it broke in that very
+// moment. If PostgreSQL stays away, the lease ends by itself and the next worker
+// goes on.
+func written(note func() (*Result, error)) (*Result, error) {
+	for range 4 {
+		r, err := note()
+		if !store.IsDatabaseUnreachable(err) {
+			return r, err
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return note()
+}
+
 func (s *Service) failedCollectionWork(scope store.Scope, id, owner string, fence int64, key, meaning, reason string, attention bool) (*Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -407,10 +444,15 @@ func (s *Service) failedCollectionWork(scope store.Scope, id, owner string, fenc
 	if e != nil {
 		return nil, e
 	}
+	// The lease has run out, for example because PostgreSQL was away for longer.
+	// The next worker takes the job over as it is, and no person has to.
+	if j.Attempts < delivery.MaxAttempts && j.Deadline.After(now) && (j.Until == nil || !j.Until.After(now)) {
+		return nil, store.ErrCollection
+	}
 	previous := j.Revision
 	j.Revision++
 	j.State = "retry"
-	if attention || j.Attempts >= 8 || j.Until == nil || !j.Until.After(now) {
+	if attention || j.Attempts >= delivery.MaxAttempts || j.Until == nil || !j.Until.After(now) {
 		j.State = "attention"
 	}
 	if !j.Deadline.After(now) {
@@ -420,8 +462,7 @@ func (s *Service) failedCollectionWork(scope store.Scope, id, owner string, fenc
 	j.Until = nil
 	j.Reason = reason
 	if j.State == "retry" {
-		delay := time.Duration(1<<min(j.Attempts, 6)) * time.Second
-		j.Next = now.Add(delay)
+		j.Next = now.Add(delivery.RetryPause(j.Attempts))
 		if j.Next.After(j.Deadline) {
 			j.Next = j.Deadline
 		}
@@ -435,6 +476,17 @@ func (s *Service) failedCollectionWork(scope store.Scope, id, owner string, fenc
 // collectionLongest is longer than any batch may take; the real limit depends
 // on the size of the files that are still missing.
 const collectionLongest = 30 * 24 * time.Hour
+
+// interrupted is what a collection or an arrival says when its worker was stopped
+// in the middle.
+const interrupted = "attempt_interrupted"
+
+// stopped says whether whoever asked for this work has ended it. A connection that
+// took over their deadline may notice it a moment before their own timer does.
+func stopped(asked context.Context) bool {
+	deadline, ok := asked.Deadline()
+	return asked.Err() != nil || ok && !time.Now().Before(deadline)
+}
 
 // collectionBegin is the time to sign in at the source and read the manifest.
 // Only tests change it.
@@ -450,6 +502,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 	// Ninety seconds are enough to begin. What the files need comes on top as
 	// soon as the manifest has said how large they are, unless somebody waits
 	// for this call.
+	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, collectionLongest)
 	defer cancel()
 	begin, late := collectionBegin, atomic.Bool{}
@@ -489,7 +542,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 	if e = t.Tx.Commit(ctx); e != nil {
 		return nil, e
 	}
-	slotCheck, release, e := s.Custody.DB.CollectionWorkerSlot(ctx)
+	slotCheck, release, e := s.Custody.DB.CollectionWorkerSlot(ctx, scope)
 	if e != nil {
 		return nil, e
 	}
@@ -536,7 +589,12 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 		if late.Load() {
 			reason, attention = "source_too_slow", false
 		}
-		return s.failedCollectionWork(scope, id, owner, fence, key, meaning, reason, attention)
+		if stopped(asked) { // the worker was stopped, and nothing is wrong
+			reason, attention = interrupted, false
+		}
+		return written(func() (*Result, error) {
+			return s.failedCollectionWork(scope, id, owner, fence, key, meaning, reason, attention)
+		})
 	}
 	var peer collectionReadPeer
 	defer func() {
@@ -566,7 +624,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			}
 			manifest, hash, e = s.scheduledCollectionManifest(ctx, scope, d)
 			if e != nil {
-				return fail("scheduled_manifest_binding_unavailable", true)
+				return fail(refusal(e, "scheduled_manifest_binding_unavailable"))
 			}
 		} else {
 			if e = open(); e != nil {
@@ -582,7 +640,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			}
 		}
 		if e = s.captureCollectionManifest(ctx, scope, id, owner, fence, manifest, hash); e != nil {
-			return fail("producer_batch_binding_refused", true)
+			return fail(refusal(e, "producer_batch_binding_refused"))
 		}
 	}
 
@@ -622,7 +680,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			return fail("input_claim_owned_by_prior_job", true)
 		}
 		if e = check(); e != nil {
-			return fail("collection_authority_or_lease_changed", true)
+			return fail(refusal(e, "collection_authority_or_lease_changed"))
 		}
 		sealed := false
 		existing, verifyErr := s.Custody.Disk.VerifiedContext(ctx, custody.Name(scope.Tenant, scope.Partner, i.ObjectID), i.Size, i.SHA256)
@@ -633,7 +691,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 		}
 		i, e = s.prepareCollectionInput(ctx, scope, id, i.ID, owner, fence, sealed, i.ObjectID)
 		if e != nil {
-			return fail("input_fence_or_binding_changed", true)
+			return fail(refusal(e, "input_fence_or_binding_changed"))
 		}
 		if !sealed {
 			// The partner's server sets the pace here, so no storage lock is
@@ -651,9 +709,12 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			}
 		}
 		if e = check(); e != nil {
-			return fail("collection_authority_or_lease_changed", true)
+			return fail(refusal(e, "collection_authority_or_lease_changed"))
 		}
 		if e = s.acceptCollectionInput(ctx, scope, id, owner, fence, i); e != nil {
+			if errors.Is(e, store.ErrRevision) && s.nameTaken(ctx, scope, i) {
+				return fail("local_name_taken", false)
+			}
 			return fail("local_acceptance_not_confirmed", false)
 		}
 	}

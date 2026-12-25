@@ -117,7 +117,8 @@ about a day ([how long](delivery-worker.md#how-long-a-delivery-keeps-trying)), a
 notification or a mail for about two and a half hours. If you allow the network
 in that time, the work goes on by itself. After it a delivery is `blocked`,
 its timeline still names the reason, and its owner can start a new round. A
-collection waits in Attention for a decision after eight attempts.
+collection is as patient as a delivery, and then waits in Attention for a
+decision.
 
 | Where | Not allowed by the rules | The name has no address |
 | --- | --- | --- |

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "F1100",
+  "observed_at": "2026-12-26",
+  "base_candidate": "c06e1d1b",
+  "qualification_claim": false,
+  "scope": "Fetching files from a partner waits out an outage by itself, as sending has done since F1093 (docs/collection-workflows.md, docs/scheduled-collections.md).",
+  "contract": [
+    "A collection is tried up to sixty times, two seconds after the first attempt and at most half an hour apart, for about a day, as long as its cutoff allows. Before it was eight times, which is four minutes (migration 213).",
+    "The cutoff of a collection that somebody starts by hand may be up to seven days away, as it always could be for a scheduled one. Before it was an hour, which a large file on a slow line needs alone.",
+    "A scheduled arrival whose source cannot be looked at, or whose ready manifest is half written, keeps looking at its approved cadence until its window closes. Attention shows at once that it is trying, how often, and why it fails. If nothing came, the end says what the last failure was.",
+    "Sixteen collections may run at once in one installation and four of them for one workspace; before, two in all. They take no place from deliveries.",
+    "Stopping a worker is no matter for a person, nor is a PostgreSQL that cannot be asked for a moment, or for longer than the half minute for which an attempt is reserved: the next attempt goes on, and files that have arrived are kept.",
+    "If another file already has the name under which a fetched one is to be stored, the job says local_name_taken and goes on by itself once that name is free. Nothing is ever replaced."
+  ],
+  "first_failures": [
+    "D256: one failed look at a partner's folder put a scheduled collection into 'attention', and it waited there for a person until its window had closed. The partner's server only had to be away for the seconds of that one look.",
+    "A collection gave up after its eighth attempt, about four minutes into a partner's maintenance.",
+    "Found by the calendar worker's test: a name that is taken was reported as 'local_acceptance_not_confirmed', which tells nobody what to do."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 60 to 180; Go 1.27.5; private native PostgreSQL 16.16 at schema 213; stock OpenSSH as the partner, behind a door that the test shuts and opens. No inference.",
+    "journeys": "The partner is away when a file is due and then writes half of its note first; the file arrives without anybody's help. A window closes and says why nothing came. The sixtieth attempt succeeds after fifty-nine failures. A worker is stopped in the middle and PostgreSQL's line is cut. Two workflows fetch the same file into one folder (F1100-collections.log).",
+    "tests": "Every existing test about collections, schedules, arrivals, routing and handoffs in the workflow package, and those of the store and the API about them (F1100-regression.log): three failed. One dumps a database with the pg_dump of a Docker container that is stopped here, one builds the program with the race detector and did not get through on the busy machine in its ten minutes, and one was a real gap of this slice that is closed since. On the final code: the collections, arrivals and delivery workers with the race detector (F1100-workflow.log, F1100-last.log), the store's, the delivery's and the architecture packages, and the API's and commands' tests about collections, arrivals, calendars and Attention (F1100-focus.log; its one failure is the same gap). Four hundred and seventy-six console tests pass, and 52 of 52 API contracts are valid.",
+    "breaks": "Each of twenty-one rules was taken out once, and a test noticed it (F1100-breaks.log). Four were noticed only after a test was made stricter. One of these showed that three more refusals had asked for a person when only PostgreSQL could not be asked.",
+    "logs": {
+      "collections": {
+        "sha256": "515332c4b216d1ff5d96ff695cb6e4f65f9f7f697cc233fbb5bbc9cb79dac215",
+        "bytes": 806
+      },
+      "regression": {
+        "sha256": "b912381fbbffa04510df2fd10dac72489563440138c9345c060690da6b189a64",
+        "bytes": 72908
+      },
+      "breaks": {
+        "sha256": "9e21217888151442c39feb7b148f84f8eb5637f55dd9500431bb0a2dad4abc1d",
+        "bytes": 4169
+      },
+      "focus": {
+        "sha256": "feeec9f176a1bbafe5a53eb75654df5726c20a4c7793af99ab0d5d9e4d684c26",
+        "bytes": 29460
+      },
+      "workflow": {
+        "sha256": "afda52d0c6263f9dd8d85a672640f1dec4a6b936b65463447441795d23592020",
+        "bytes": 4718
+      },
+      "last": {
+        "sha256": "2e1a1618ff230bde9b9881f8808ea944f9e3ac7472ae37b069e337307c20bb07",
+        "bytes": 2702
+      },
+      "places": {
+        "sha256": "7dad6f3e1f5d13ed9b82ebd737de06a2d25cc6807bcebe368f106871f409e13d",
+        "bytes": 156
+      }
+    }
+  },
+  "native": "Not run on GitHub yet.",
+  "limits": "A collection reads a file that broke off from its first byte again. A real outage of hours was not waited for; the test sets the counter of attempts instead."
+}

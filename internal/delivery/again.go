@@ -11,15 +11,16 @@ import (
 )
 
 // MaxAttempts is how often a delivery is tried before it gives up; migration
-// 208 holds the same number. With the pauses of retryPause that takes about a
-// day, so a partner's outage of some hours costs nobody anything.
+// 208 holds the same number, and migration 213 for collections. With the pauses
+// of RetryPause that takes about a day, so a partner's outage of some hours costs
+// nobody anything.
 const MaxAttempts = 60
 
 const exhausted = "attempt_budget_exhausted"
 
-// retryPause is how long a delivery waits after its nth attempt: two seconds,
-// then twice as long each time, and at most half an hour.
-func retryPause(attempts int) time.Duration {
+// RetryPause is how long a delivery or a collection waits after its nth attempt:
+// two seconds, then twice as long each time, and at most half an hour.
+func RetryPause(attempts int) time.Duration {
 	return min(time.Second<<min(max(attempts, 1), 11), 30*time.Minute)
 }
 

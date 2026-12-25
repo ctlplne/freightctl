@@ -19,8 +19,8 @@ import (
 // for it gets no credential and no read, and the collection says why:
 // source_host_key_changed, not source_connection_unavailable, which reads
 // like a network fault to wait out. A scheduled arrival's probe says the
-// same, and Attention ends each entry with that reason, as it does for
-// deliveries. The server is stock OpenSSH; its log proves nobody signed in.
+// same and looks again at the next poll, and Attention ends each entry with that
+// reason at once, as it does for deliveries. The server is stock OpenSSH; its log proves nobody signed in.
 func TestStockSFTPSourceNamesAChangedHostKey(t *testing.T) {
 	f := setup(t)
 	producer := newStockSFTPPeer(t, f, true)
@@ -94,6 +94,7 @@ func sourceRefusedFor(t *testing.T, f *fixture, producer *mixedStockReceiver, re
 
 	t.Run("arrival", func(t *testing.T) {
 		x, due := scheduledCollectionFor(t, f, pinned)
+		x.Deadline, x.Arrival = 200, &ScheduleArrivalSelection{LateAfter: 100, Deadline: 150, Poll: 1} // not late yet
 		schedule := saveSchedule(t, f, x, "", 0, "refused-arrival")
 		waitSchedule(t, f, due)
 		_, tick := tickSchedule(t, f, schedule, "refused-due")
@@ -109,14 +110,14 @@ func sourceRefusedFor(t *testing.T, f *fixture, producer *mixedStockReceiver, re
 			t.Fatal(err)
 		}
 		v, err := f.s.ScheduleArrivalStatus(f.ctx, f.scope, id)
-		if err != nil || v.Arrival.State != "attention" || v.Arrival.Reason != reason || v.Arrival.Probes != 1 {
+		if err != nil || v.Arrival.State != "waiting" || v.Arrival.Reason != reason || v.Arrival.Probes != 1 {
 			t.Fatalf("an arrival probe of this source, want %s: %+v %v", reason, v, err)
 		}
 		if producer.sessions(t) != 0 {
 			t.Fatal("the probe signed in, yet it said ", reason)
 		}
 		s := section("arrival_missing")
-		if len(s.Items) != 1 || s.Items[0].ResourceID != id || s.Items[0].Detail != "attention after 1 probe(s): "+reason {
+		if len(s.Items) != 1 || s.Items[0].ResourceID != id || s.Items[0].Detail != "trying after 1 probe(s): "+reason {
 			t.Fatalf("Attention for the arrival: %+v", s)
 		}
 	})

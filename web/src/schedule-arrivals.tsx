@@ -7,9 +7,8 @@ import { ApprovalConfirm } from "./onboarding-approvals";
 import {
   asArrivalView,
   asArrivalResult,
-  type ArrivalView,
-} from "./arrivals-types";
-import { Collections } from "./collections";
+  type ArrivalView, lookFailed } from "./arrivals-types";
+import { Collections, reasons } from "./collections";
 
 type Props = {
   api: Api;
@@ -144,6 +143,14 @@ export function ScheduleArrival({
         <time dateTime={b.deadline_at}>{b.deadline_at}</time>.
       </p>
       <ScheduledArrivalSource c={c} />
+      {lookFailed(a) && (
+        <p role="status">
+          The last look at the source failed. {reasons[a.reason]}{" "}
+          {a.state === "missing"
+            ? "It stayed so until the arrival cutoff."
+            : "The worker looks again by itself until the arrival cutoff."}
+        </p>
+      )}
       <p>
         Verified arrival: {view.arrival_timeliness.replaceAll("_", " ")}.{" "}
         {a.observed_at && <time dateTime={a.observed_at}>{a.observed_at}</time>}{" "}
@@ -153,8 +160,8 @@ export function ScheduleArrival({
       <p>
         {a.probes} source probes. Minimum interval{" "}
         {c.arrival.poll_interval_seconds}s; next eligible observation{" "}
-        <time dateTime={a.next_probe_at}>{a.next_probe_at}</time>. Waiting does
-        not consume the collection worker’s eight byte-transfer attempts.{" "}
+        <time dateTime={a.next_probe_at}>{a.next_probe_at}</time>. Looking uses
+        none of the collection’s own attempts.{" "}
         {a.lease_until && (
           <>
             Original probe lease ends{" "}
@@ -247,7 +254,7 @@ export function ScheduleArrival({
           </p>
           <p>
             {pending.action === "probe"
-              ? "This can make one bounded read from the approved source. It records absence, a verified immutable manifest, or attention. After the arrival cutoff it records missing without source contact."
+              ? "This can make one bounded read from the approved source. It records a verified immutable manifest, that there is none yet, or why the source could not be read. After the arrival cutoff it records missing without source contact."
               : pending.action === "admit"
                 ? "This records a collection job for the already frozen manifest without contacting the source. It keeps the original execution cutoff. A later ordinary collection worker verifies bytes; intake and independent dispatch approval still apply."
                 : "This blocks future source work and sending for this occurrence. Already captured local bytes and receiver copies remain; cancellation cannot recall them."}
