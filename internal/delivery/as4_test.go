@@ -47,7 +47,7 @@ func TestAS4RequestIsExactAndCannotCarryAnotherProtocolsAuthority(t *testing.T) 
 		"gcs":             func(r *Request) { r.GCS = gcsContract() },
 		"as2":             func(r *Request) { r.AS2 = &AS2Selection{} },
 		"filename":        func(r *Request) { r.Filename = "../x" },
-		"host address":    func(r *Request) { r.AS4.Destination.Address = "as4.partner.test:8443" },
+		"one label":       func(r *Request) { r.AS4.Destination.Address = "as4host:8443" },
 		"unpinned CA":     func(r *Request) { r.AS4.Destination.CASHA256 = "" },
 		"relative key":    func(r *Request) { r.AS4.Keys.SignerKey = "sender.p8" },
 		"key is cert":     func(r *Request) { cert := r.AS4.Keys.SignerCertificate; r.AS4.Keys.SignerKey = cert },

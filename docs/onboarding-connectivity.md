@@ -2,7 +2,7 @@
 
 The connectivity test records an intent before opening a connection to an already registered SFTP receiver. It checks the pinned SSH host identity, the selected login key, SFTP negotiation, advertised `fsync`/`hardlink` extensions and each directory component. It does not open a payload, list names, write, rename or delete remote files. A successful result is **connectivity evidence**. Write permission, actual extension behavior, file integrity, receiver business acceptance and production activation require their separate tests and decisions.
 
-This is the outbound, numeric-loopback `sftp-readonly-v1` development profile. Other protocols and inbound roles remain required work. Recording an HTTPS or other protocol requirement does not make it eligible for this SFTP test. The full onboarding journey still requires exact account/credential/folder/workflow bindings, an independent file exchange, approval, activation and queued-work key lifecycle.
+This is the outbound `sftp-readonly-v1` development profile. The operator's [network rules](networks.md) decide whether the receiver may be contacted; if they do not allow it, or its name has no address, the test ends with `network_not_allowed` or `receiver_name_unknown` and nothing is opened. Other protocols and inbound roles remain required work. Recording an HTTPS or other protocol requirement does not make it eligible for this SFTP test. The full onboarding journey still requires exact account/credential/folder/workflow bindings, an independent file exchange, approval, activation and queued-work key lifecycle.
 
 ## Browser
 

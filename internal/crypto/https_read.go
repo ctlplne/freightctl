@@ -6,13 +6,13 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -61,14 +62,11 @@ func httpsReadServerName(name string) bool {
 	return true
 }
 
-// ValidHTTPSPeer checks the two independently pinned parts of an HTTPS peer.
-// The address is a canonical numeric socket and the name is the TLS identity.
+// ValidHTTPSPeer checks the two parts of an HTTPS peer. The address, an IP
+// address or a DNS name with a port, says where to knock; the server name is
+// the TLS identity that must answer there.
 func ValidHTTPSPeer(address, serverName string) bool {
-	host, port, err := net.SplitHostPort(address)
-	n, portErr := strconv.Atoi(port)
-	ip := net.ParseIP(host)
-	return err == nil && ip != nil && ip.String() == host && !ip.IsUnspecified() && !ip.IsMulticast() &&
-		portErr == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == port && httpsReadServerName(serverName)
+	return egress.ValidAddress(address) && httpsReadServerName(serverName)
 }
 
 func ValidateHTTPSReadDestination(d HTTPSReadDestination) error {
@@ -266,9 +264,9 @@ func pinnedHTTPTransport(trust *tls.Config, peer string) *http.Transport {
 		if network != "tcp" || address != peer {
 			return nil, ErrHTTPSRead
 		}
-		socket, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, address)
+		socket, err := egress.Dial(ctx, address, 10*time.Second)
 		if err != nil {
-			return nil, ErrHTTPSRead
+			return nil, fmt.Errorf("%w: %w", ErrHTTPSRead, err)
 		}
 		if tcp, ok := socket.(*net.TCPConn); !ok || tcp.SetWriteBuffer(httpsSendBuffer) != nil {
 			socket.Close()

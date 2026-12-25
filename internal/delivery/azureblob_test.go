@@ -26,7 +26,7 @@ func TestAzureBlobDefinitionRefusesLoosePrefixesWeakerContractsAndUnpinnedTrust(
 		"parent segment":     func(a *AzureBlobDefinition) { a.Prefix = "acme/../other" },
 		"wildcard":           func(a *AzureBlobDefinition) { a.Prefix = "acme/*" },
 		"long prefix":        func(a *AzureBlobDefinition) { a.Prefix = strings.Repeat("a/", 256) + "a" },
-		"host name address":  func(a *AzureBlobDefinition) { a.Destination.Address = "acct.blob.core.windows.net:443" },
+		"name of one label":  func(a *AzureBlobDefinition) { a.Destination.Address = "blobstore:443" },
 		"other account host": func(a *AzureBlobDefinition) { a.Destination.ServerName = "other.blob.core.windows.net" },
 		"unpinned SAS":       func(a *AzureBlobDefinition) { a.Destination.SASSHA256 = "" },
 		"relative SAS":       func(a *AzureBlobDefinition) { a.Destination.SASFile = "blob.sas" },

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -19,8 +20,9 @@ import (
 func TestBackendRejectsRedirectDigestAndOversizedResponse(t *testing.T) {
 	for _, mode := range []string{"redirect", "digest", "oversized", "truncated", "wrong_model"} {
 		t.Run(mode, func(t *testing.T) {
-			var generation atomic.Int32
+			var asked, generation atomic.Int32
 			peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked.Add(1)
 				if mode == "redirect" {
 					http.Redirect(w, r, "http://127.0.0.1:1/should-not-follow", 307)
 					return
@@ -54,8 +56,11 @@ func TestBackendRejectsRedirectDigestAndOversizedResponse(t *testing.T) {
 				t.Fatal(err)
 			}
 			data, hash, _ := canonical(Context{Schema: 1, Kind: "propose", Destinations: []string{"d1"}})
-			if _, err = generate(context.Background(), p, data, hash); err == nil {
-				t.Fatal("bad model transport accepted", mode)
+			if _, err = generate(context.Background(), p, data, hash); err == nil || asked.Load() != 0 {
+				t.Fatal("a server was asked although nobody looked at the network rules", err)
+			}
+			if _, err = generate(egresstest.Here(context.Background()), p, data, hash); err == nil || asked.Load() == 0 {
+				t.Fatal("bad model transport accepted", mode, err)
 			}
 			if (mode == "redirect" || mode == "digest") && generation.Load() != 0 {
 				t.Fatal("context sent after failed endpoint trust")
@@ -85,7 +90,7 @@ func TestBackendRequiresExactApprovedContextBeforeAnyContact(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = generate(t.Context(), p, json.RawMessage(tc.data), hash)
+			_, err = generate(egresstest.Here(t.Context()), p, json.RawMessage(tc.data), hash)
 			if !errors.Is(err, tc.want) || hits.Load() != 0 {
 				t.Fatal("unapproved context caused endpoint contact")
 			}
@@ -120,7 +125,7 @@ func TestBackendSendsCanonicalApprovedContextAfterStorageRoundTrip(t *testing.T)
 		t.Fatal(err)
 	}
 	reordered := json.RawMessage(`{"kind": "propose", "destinations": ["d1"], "schema_version": 1}`)
-	if _, err = generate(t.Context(), p, reordered, hash); err != nil || hits.Load() != 2 {
+	if _, err = generate(egresstest.Here(t.Context()), p, reordered, hash); err != nil || hits.Load() != 2 {
 		t.Fatal("matching context could not reach the bounded endpoint contract", err)
 	}
 }

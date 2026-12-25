@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"slices"
 	"strconv"
 
@@ -209,6 +210,10 @@ func buildContext(ctx context.Context, t *store.Transaction, r PrepareRequest, p
 				finding("uncertain_delivery", "read_only_reconcile", cite)
 			case d.State == "publishing":
 				finding("publication_pending", "inspect_receipt", cite)
+			case observation.Code == "network_not_allowed":
+				finding("address_not_allowed", "check_network_rules", cite)
+			case observation.Code == "receiver_name_unknown":
+				finding("name_not_found", "check_receiver_name", cite)
 			case observation.Code == "receiver_connection_failed":
 				finding("connection_not_established", "check_receiver_trust_and_network", cite)
 			case observation.Code == "source_not_verified" || observation.Code == "source_changed_during_delivery":
@@ -300,13 +305,22 @@ func buildContext(ctx context.Context, t *store.Transaction, r PrepareRequest, p
 	return c, b, nil
 }
 
+// appendDeliveryLabels names what may identify the partner in operator text.
+// A server's host counts on its own too: people write it without the port.
 func appendDeliveryLabels(labels []string, def *workflow.ConnectionDefinition) []string {
+	host := func(address string) string {
+		name, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return ""
+		}
+		return name
+	}
 	if f := def.FTPS; f != nil {
 		d := f.Destination
-		return append(labels, def.Directory, f.StagingDirectory, d.Address, d.ServerName, d.User, d.CAFile, d.PasswordFile)
+		return append(labels, def.Directory, f.StagingDirectory, d.Address, host(d.Address), d.ServerName, d.User, d.CAFile, d.PasswordFile)
 	}
 	d := def.Destination
-	return append(labels, def.Directory, d.Address, d.KeyFile, d.User)
+	return append(labels, def.Directory, d.Address, host(d.Address), d.KeyFile, d.User)
 }
 
 func orderedDeliveryStep(i int, c *Context, alias string, target Destination) workflow.Step {
@@ -338,6 +352,8 @@ var explanations = map[string]string{
 	"uncertain_delivery":         "The delivery outcome is recorded as uncertain. The receiver may already have bytes; do not resend without resolving the recorded receipt.",
 	"publication_pending":        "Publication was authorized but a final integrity receipt is not recorded. Inspect current lease and receipt state; business acceptance is unknown.",
 	"connection_not_established": "The worker could not establish the configured receiver connection. Host trust, identity, negotiation or network failure may be responsible; the evidence does not confirm which.",
+	"address_not_allowed":        "The network rules of this installation do not allow the receiver's address, so nothing was opened or sent. Whoever runs the installation can see and change the rules; until then every attempt ends the same way.",
+	"name_not_found":             "The receiver's DNS name has no address right now, so nothing was opened or sent. The name may be misspelled, withdrawn by the partner, or unknown to this installation's resolver.",
 	"source_not_verified":        "The worker could not verify the exact accepted source bytes. Inspect custody; this event alone does not distinguish missing data from corruption.",
 	"delivery_blocked":           "The delivery is blocked. Inspect its recorded outcome before preparing any recovery.",
 	"dispatch_in_progress":       "The worker is staging an approved delivery. No final delivery receipt is established by this state.",

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 )
 
 // Bounds on what one session may read from the server.
@@ -116,10 +117,9 @@ func Dial(ctx context.Context, d Destination) (*Conn, error) {
 		d.User != "" && (len(d.User) > 255 || strings.ContainsAny(d.User, "\x00\r\n")) || len(d.Password) > 1024 {
 		return nil, ErrProtocol
 	}
-	var dialer net.Dialer
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	tcp, err := dialer.DialContext(dctx, "tcp", d.Address)
+	tcp, err := egress.Dial(dctx, d.Address, 15*time.Second)
 	if err != nil {
 		return nil, err
 	}

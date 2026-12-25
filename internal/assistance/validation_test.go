@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/delivery"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -47,6 +49,41 @@ func TestRedactKeepsFullPrivateLabelAndGenericTokenCoverage(t *testing.T) {
 		got, err := redact(tc.input, labels)
 		if err != nil || got != tc.want {
 			t.Fatalf("literal and generic privacy masks disagree: %q (%v)", got, err)
+		}
+	}
+}
+
+// A partner is known by its server's DNS name. People write that name without
+// the port that the connection stores with it, and a model may not learn it
+// either way.
+func TestServerNamesOfDeliveriesStayOutOfOperatorText(t *testing.T) {
+	for _, d := range []workflow.ConnectionDefinition{
+		{Destination: secure.SSHDestination{Address: "files.partner.example:22"}},
+		{FTPS: &delivery.FTPSDefinition{Destination: secure.FTPSDestination{Address: "files.partner.example:990", ServerName: "tls.partner.example"}}},
+	} {
+		labels := map[string]string{}
+		for _, label := range appendDeliveryLabels(nil, &d) {
+			labels[label] = "[label redacted]"
+		}
+		got, err := redact("Send it to files.partner.example today, port 22.", labels)
+		if want := "Send it to [label redacted] today, port 22."; err != nil || got != want {
+			t.Fatalf("%q (%v), want %q", got, err, want)
+		}
+	}
+}
+
+// The endpoint is one server, written as the network rules know it.
+func TestModelEndpointsNameOneServer(t *testing.T) {
+	for endpoint, server := range map[string]string{
+		"http://127.0.0.1:11434": "127.0.0.1:11434", "http://[::1]:11434/": "[::1]:11434", "https://model.partner.example": "model.partner.example:443",
+		"https://model.partner.example:8443": "model.partner.example:8443", "https://10.20.0.5:8443": "10.20.0.5:8443",
+		"https://localhost:8443": "", "https://Model.partner.example": "", "https://model.partner.example.": "", "https://10.1:8443": "", "https://0.0.0.0": "", "https://model.partner.example:0": "",
+		"https://model.partner.example:99999": "", "https://[fe80::1%25en0]:8443": "", "http://model.partner.example": "", "http://10.20.0.5:80": "", "ftp://model.partner.example": "",
+		"https://user@model.partner.example": "", "https://model.partner.example/other": "", "https://model.partner.example?x=1": "", "https://": "", "": "",
+	} {
+		p, err := normalizeProfile(Profile{Schema: 1, Endpoint: endpoint, Model: "contract-peer", ModelDigest: strings.Repeat("a", 64), TokenizerDigest: strings.Repeat("b", 64), AllowRemote: true})
+		if (err == nil) != (server != "") || err == nil && p.server() != server {
+			t.Errorf("%q: %v, %q, want %q", endpoint, err, p.server(), server)
 		}
 	}
 }

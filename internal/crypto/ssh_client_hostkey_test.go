@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -77,7 +78,7 @@ func TestSFTPClientNamesTheHostKeyItWasShown(t *testing.T) {
 		return r
 	}
 	dial := func(address string, pinned ssh.PublicKey) error {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(egresstest.Here(context.Background()), 20*time.Second)
 		defer cancel()
 		stream, err := DialSFTP(ctx, SSHDestination{Address: address, User: "partner", Host: SSHPublic{Wire: pinned.Marshal(), Fingerprint: ssh.FingerprintSHA256(pinned)},
 			KeyFile: clientFile, KeyFingerprint: ssh.FingerprintSHA256(clientPublic)})

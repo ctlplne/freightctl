@@ -32,6 +32,10 @@ const outcomes: Record<string, string> = {
     "Pinned SSH identity, authentication, SFTP negotiation, advertised extensions and directory traversal passed. No file was exchanged.",
   connection_failed:
     "The pinned SSH connection or SFTP negotiation failed. Check the receiver and registered trust/credential references.",
+  network_not_allowed:
+    "This installation may not connect to the receiver’s address, so nothing was opened. Whoever runs the installation can allow it with freightctl networks.",
+  receiver_name_unknown:
+    "The receiver’s name has no address right now, so nothing was opened. Check the name with the partner.",
   required_extensions_missing:
     "The receiver did not advertise the required fsync and hardlink extensions.",
   directory_unavailable:

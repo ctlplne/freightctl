@@ -100,3 +100,77 @@ func TestNoOtherProcessCreation(t *testing.T) {
 		}
 	}
 }
+
+// Connections to servers that tenants name are opened by internal/egress
+// alone, which asks the operator's network rules first. Everybody else who
+// opens one is listed here with the reason why no tenant chose where it goes.
+func TestOnlyTheNetworkRulesOpenConnections(t *testing.T) {
+	own := map[string]string{
+		"internal/egress/dial.go":                      "opens them for everybody else",
+		"internal/accel/sender.go":                     "runs on the user's machine and goes to their freightctl",
+		"cmd/freightctl/canary.go":                     "tests the freightctl its operator names",
+		"cmd/freightctl/support_metrics.go":            "reads the metrics of this freightctl",
+		"cmd/freightctl/main.go":                       "sends traces where the operator's flag says",
+		"internal/admission/admissiontest/listener.go": "is part of tests",
+		"internal/crypto/gateway.go":                   "joins the operator's own gateway",
+		"internal/crypto/ldaps.go":                     "asks the directory in the operator's file",
+		"internal/crypto/native_proof_tls.go":          "reaches a test listener on this machine only",
+		"internal/ftpsd/server.go":                     "opens a client's own data connection, to the client",
+		"internal/gateway/edge.go":                     "opens a client's own data connection, to the client",
+		"internal/gateway/link.go":                     "reaches the internal services in the operator's file",
+		"internal/oidc/provider.go":                    "asks the identity provider in the operator's file",
+		"internal/otlp/otlp.go":                        "sends traces where the operator's flag says",
+		"internal/scanner/clamd.go":                    "uses a socket file on this machine",
+		"internal/store/database_unreachable.go":       "reaches the operator's database",
+	}
+	opens := func(src string) string {
+		for _, call := range []string{"net.Dial", "tls.Dial", "http.DefaultTransport", "http.DefaultClient", "http.Get(", "http.Post(", "http.PostForm(", "http.Head("} {
+			if strings.Contains(src, call) {
+				return call
+			}
+		}
+		// A transport dials for itself unless it is told how, and so does a
+		// client without a transport.
+		if strings.Contains(src, "http.Transport{") && !strings.Contains(src, "egress.Dial(") {
+			return "http.Transport"
+		}
+		for _, client := range strings.Split(src, "http.Client{")[1:] {
+			if !strings.Contains(client[:min(len(client), 200)], "Transport:") {
+				return "http.Client"
+			}
+		}
+		return ""
+	}
+	seen := map[string]bool{}
+	root := filepath.Join("..", "..")
+	for _, directory := range []string{"internal", "cmd"} {
+		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			if call := opens(string(src)); call != "" {
+				if seen[rel] = true; own[rel] == "" {
+					t.Errorf("%s opens a connection with %s; a server that a tenant names is reached through internal/egress", rel, call)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for rel := range own {
+		if !seen[rel] {
+			t.Errorf("%s no longer opens a connection; take it off the list", rel)
+		}
+	}
+}

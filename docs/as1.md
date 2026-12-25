@@ -134,7 +134,7 @@ seal fingerprint.
   "filename": "invoice-850.x12",
   "as1": {
     "destination": {
-      "address": "10.0.0.25:465",
+      "address": "relay.corp.example:465",
       "server_name": "mx.partner.example",
       "ca_reference": "/etc/freightctl/as1/partner-mx-ca.pem",
       "ca_sha256": "<sha256 of that CA file>"
@@ -176,7 +176,7 @@ How the pieces fit together:
 Go and PostgreSQL both check every field. Both refuse:
 
 - display names or lists in an address;
-- host names instead of IP addresses;
+- an address that is no IP address or DNS name with a port;
 - relative or `..` references;
 - unpinned material;
 - weaker envelopes or contracts;

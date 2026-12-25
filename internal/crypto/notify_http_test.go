@@ -21,7 +21,7 @@ func TestNotificationEndpointValidation(t *testing.T) {
 		t.Fatal("valid endpoint refused")
 	}
 	for _, mutate := range []func(*NotificationEndpoint){
-		func(e *NotificationEndpoint) { e.Address = "notify.test:8443" },
+		func(e *NotificationEndpoint) { e.Address = "notify.test." + ":8443" },
 		func(e *NotificationEndpoint) { e.Path = "hooks" },
 		func(e *NotificationEndpoint) { e.Path = "/a b" },
 		func(e *NotificationEndpoint) { e.CAReference = "ca.pem" },

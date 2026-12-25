@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ctlplne/freightctl/internal/admission"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -101,7 +102,7 @@ func (m *LinkMail) Send(ctx context.Context, to string, message func(time.Time) 
 	relay.To = to
 	var status int
 	var err error
-	admission.Elsewhere(ctx, func() { status, err = SendMessage(ctx, &relay, message) })
+	admission.Elsewhere(ctx, func() { status, err = SendMessage(egress.Configured(ctx), &relay, message) })
 	return status, err
 }
 

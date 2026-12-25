@@ -25,6 +25,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 func TestAS4BodyServesFramingPayloadAndClosingAtEveryOffset(t *testing.T) {
@@ -171,12 +173,12 @@ func TestAS4PostSendsTheSignedMessageAndVerifiesTheReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := send.Post(context.Background())
+	receipt, err := send.Post(egresstest.Here(context.Background()))
 	if err != nil || receipt.RefToMessageID != m.MessageID || !as4SameReferences(receipt.References, send.Prepared().References) {
 		t.Fatalf("receipt %+v %v", receipt, err)
 	}
 	first := peer.last.Load().([]byte)
-	if _, err = send.Post(context.Background()); !errors.Is(err, ErrAS4HTTPS) || peer.requests.Load() != 1 {
+	if _, err = send.Post(egresstest.Here(context.Background())); !errors.Is(err, ErrAS4HTTPS) || peer.requests.Load() != 1 {
 		t.Fatal("one AS4Send posted twice")
 	}
 	// A resend of the same message is byte-identical.
@@ -184,7 +186,7 @@ func TestAS4PostSendsTheSignedMessageAndVerifiesTheReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = again.Post(context.Background()); err != nil || !bytes.Equal(peer.last.Load().([]byte), first) {
+	if _, err = again.Post(egresstest.Here(context.Background())); err != nil || !bytes.Equal(peer.last.Load().([]byte), first) {
 		t.Fatalf("resend differs: %v", err)
 	}
 
@@ -201,7 +203,7 @@ func TestAS4PostSendsTheSignedMessageAndVerifiesTheReceipt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = s.Post(context.Background()); !errors.Is(err, ErrAS4Receipt) {
+		if _, err = s.Post(egresstest.Here(context.Background())); !errors.Is(err, ErrAS4Receipt) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -211,7 +213,7 @@ func TestAS4PostSendsTheSignedMessageAndVerifiesTheReceipt(t *testing.T) {
 	}
 	s, _ := NewAS4Send(d, k, m, source, ok, as4TestNow)
 	var signal *AS4ErrorSignal
-	if _, err = s.Post(context.Background()); !errors.As(err, &signal) {
+	if _, err = s.Post(egresstest.Here(context.Background())); !errors.As(err, &signal) {
 		t.Fatalf("error signal: %v", err)
 	}
 	peer.answer = func(w http.ResponseWriter, _ []byte, _ []byte, _ []AS4Reference, _ AS4UserMessage) {
@@ -219,14 +221,14 @@ func TestAS4PostSendsTheSignedMessageAndVerifiesTheReceipt(t *testing.T) {
 		conn.Close()
 	}
 	s, _ = NewAS4Send(d, k, m, source, ok, as4TestNow)
-	if _, err = s.Post(context.Background()); !errors.Is(err, ErrAS4HTTPS) {
+	if _, err = s.Post(egresstest.Here(context.Background())); !errors.Is(err, ErrAS4HTTPS) {
 		t.Fatalf("cut connection: %v", err)
 	}
 	// Authority lost before the send: nothing leaves.
 	before := peer.requests.Load()
 	denied := errors.New("authority revoked")
 	s, _ = NewAS4Send(d, k, m, source, func() error { return denied }, as4TestNow)
-	if _, err = s.Post(context.Background()); !errors.Is(err, denied) || peer.requests.Load() != before {
+	if _, err = s.Post(egresstest.Here(context.Background())); !errors.Is(err, denied) || peer.requests.Load() != before {
 		t.Fatalf("revoked authority: %v", err)
 	}
 
@@ -318,7 +320,7 @@ func TestPinnedHTTPSUploadOutlivesTheIdleBoundWhileBytesMove(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer transport.CloseIdleConnections()
-		req, _ := http.NewRequest(http.MethodPost, server.URL+"/as4", bytes.NewReader(payload))
+		req, _ := http.NewRequestWithContext(egresstest.Here(t.Context()), http.MethodPost, server.URL+"/as4", bytes.NewReader(payload))
 		req.Host = "slow.partner.test"
 		start := time.Now()
 		defer func() { elapsed = time.Since(start) }()
@@ -352,7 +354,7 @@ func TestGuardedSourceChecksAuthorityPerMiBAndAtTheEnd(t *testing.T) {
 	data := bytes.Repeat([]byte("y"), 4<<20+5)
 	var checks atomic.Int64
 	at := []int64{}
-	source := &guardedDeliverySource{ctx: t.Context(), every: 1 << 20, source: io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data)))}
+	source := &guardedDeliverySource{ctx: egresstest.Here(t.Context()), every: 1 << 20, source: io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data)))}
 	source.check = func() error { checks.Add(1); at = append(at, source.read.Load()); return nil }
 	got, err := io.ReadAll(source)
 	if err != nil || !bytes.Equal(got, data) {
@@ -371,7 +373,7 @@ func TestGuardedSourceChecksAuthorityPerMiBAndAtTheEnd(t *testing.T) {
 	}
 	denied := errors.New("lease lost")
 	var calls atomic.Int64
-	lost := &guardedDeliverySource{ctx: t.Context(), every: 1 << 20, source: io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))), check: func() error {
+	lost := &guardedDeliverySource{ctx: egresstest.Here(t.Context()), every: 1 << 20, source: io.NewSectionReader(bytes.NewReader(data), 0, int64(len(data))), check: func() error {
 		if calls.Add(1) > 2 {
 			return denied
 		}
@@ -385,7 +387,7 @@ func TestGuardedSourceChecksAuthorityPerMiBAndAtTheEnd(t *testing.T) {
 	// when authority is lost during it.
 	small := []byte("tail")
 	var n atomic.Int64
-	last := &guardedDeliverySource{ctx: t.Context(), every: 1 << 20, source: io.NewSectionReader(bytes.NewReader(small), 0, 4), check: func() error {
+	last := &guardedDeliverySource{ctx: egresstest.Here(t.Context()), every: 1 << 20, source: io.NewSectionReader(bytes.NewReader(small), 0, 4), check: func() error {
 		if n.Add(1) == 2 {
 			return denied
 		}

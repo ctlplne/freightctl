@@ -37,7 +37,12 @@ nothing.
    applies the new migrations in one pass. A second `init` changes nothing.
    `freightctl schema-version` reports the schema a program expects without
    opening a database.
-4. **Start the new release's processes.** Queued work proceeds. Work an old
+4. **Allow your private networks**, if the old release's schema was older
+   than 207 and files, notifications, scans or mail go to servers in private
+   networks. The new release reaches those only by a
+   [network rule](networks.md); without one that work fails with
+   `network_not_allowed`.
+5. **Start the new release's processes.** Queued work proceeds. Work an old
    worker held resumes after its lease expires: at most 30 seconds for
    deliveries.
 

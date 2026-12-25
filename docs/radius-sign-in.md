@@ -139,7 +139,7 @@ strict, so remove the comments before use.
   "schema_version": 1,
   "tenant": "<tenant uuid>",
   "partner": "<partner uuid>",
-  "address": "192.0.2.10:2083",                     // IP literal and port; no DNS lookup
+  "address": "radius.example.com:2083",             // IP address or DNS name, and port
   "server_name": "radius.example.com",              // must be in the server certificate
   "ca_file": "/path/to/radius-ca.pem",              // the only trust anchor
   "client_certificate_file": "/path/to/freightctl-client.pem",

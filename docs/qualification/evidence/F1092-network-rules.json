@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "F1092",
+  "observed_at": "2026-12-25",
+  "base_candidate": "a5628c0d",
+  "qualification_claim": false,
+  "scope": "freightctl reaches real partner servers, named by IP address or DNS name, and the operator decides once which networks the servers of tenants may be in (D250, docs/networks.md).",
+  "contract": [
+    "Every connection to a server that a tenant names goes through internal/egress: deliveries of every kind, collections and arrival probes, onboarding tests and observations, notifications, digests and stop notices, ICAP scans and the assistance model endpoint.",
+    "The name is looked up at each connection, each address is judged, and the connection goes to the very address that was judged. The pinned host key or certificate then decides who gets anything.",
+    "Without rules of its own an installation allows the Internet and the machine itself, and no other address inside the operator's network. Link-local, multicast and reserved addresses are never allowed.",
+    "Migration 207: network_rules, one append-only row per revision, forced row security, readable by the runtime role and written by a database administrator only; one guard for the form of an address, used by the definitions of AS3, WebDAV collections and ICAP scanners.",
+    "freightctl networks shows the rules, replaces them against the revision in hand, and tries an address for one tenant without connecting. Every process reads them before each connection, so they count at once.",
+    "Refusals have names: network_not_allowed; receiver_, source_, relay_, scanner_ and endpoint_name_unknown.",
+    "One list of addresses (web/tests/fixtures/server-addresses.json) is judged alike by Go, PostgreSQL and the console. An architecture test lists every other place that opens a connection, with its reason.",
+    "Operator text that names a server without its port is hidden from a model as well (credential-guard-v5). The SFTPGo translator keeps the hook's own DNS name instead of asking for an IP address."
+  ],
+  "first_failures": [
+    "Found while looking for the next gap: SFTP and FTPS destinations, the most common ones, had to be 127.0.0.1 or ::1, so no partner could be reached. Every other kind took any numeric address, a private or link-local one too, and no name.",
+    "In the console the approval of a delivery to a named server failed: its check of the address wanted digits only. The shared list found it, and a second difference: PostgreSQL and Go wrote ::1.2.3.4 differently, a form all three refuse now.",
+    "The first version named the reason for deliveries only. FTPS collections, notifications, mail and scans said that the other side had not answered.",
+    "The list of allowed openers called the model endpoint the operator's. A tenant's administrator registers it, so it asks the rules now.",
+    "Row security was missing from the new table at first; the workflow suite's own check refused the schema.",
+    "WebDAV and Graph sources connect for each read, not when they are opened, and those reads had no rules: such a collection would have failed every time. TestDAVCalendarWaitsForDueReadyManifestThenCollects found it. Each read asks for the rules now."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work; Go 1.27.5; private native PostgreSQL 16.16, databases at schema 207; Docker 29.10.2 with stock OpenSSH 10.3p1 on Alpine and SFTPGo 2.7.6, stock nginx and Python smtpd relays. No inference.",
+    "journey": "TestDeliveriesReachServersByNameWithinTheOperatorsRules: the Linux program works deliveries in a container network where OpenSSH is known only as sftp.partner.example. By the standard rules network_not_allowed and no contact; once allowed, the exact bytes; where the name leads to another machine outside the rules, no contact; where that network is allowed too, receiver_host_key_changed and no file. SFTPGo as ftps.partner.example shows FTPS with its data port, and a data port outside the rules is not used.",
+    "tests": "The suites of store, delivery, notify, as4recv, pesitrecv, oftprecv, smtpd, migration, radius, assistance, checks, custody, workflow, api and the command line pass, except: two lftp tests, two command line tests that need GitHub's Linux, one whose AEAD image is not on this Mac and one restore test that needs the stopped Docker database, as before; the other backup test passes when it is pointed at this PostgreSQL. The first run also found that WebDAV collections read without the rules, and it hit time limits in three tests while other projects loaded the machine up to 257; after the fix everything that collects, and those three, pass with their own limits. Four hundred and sixty-six console tests and 52 of 52 API contracts pass.",
+    "breaks": "Twenty-seven protections removed one at a time: a test notices each. Three were missed at first, and the tests now ask for them directly: the third server of a Graph drive, the server's rights to the rules table, and a source that connects only when it is read.",
+    "logs": {
+      "named_servers": {
+        "sha256": "27f72e7a9916ee8e3974645f9c01b27d92cae9f5e629c8c3ac309ceea9a44602",
+        "bytes": 495
+      },
+      "suites": {
+        "sha256": "74fa3bd98daca0477fec07180b7fd6d6bbc874f0b26c27f6786f1542a3e88ece",
+        "bytes": 5717
+      },
+      "after": {
+        "sha256": "1fc075b431f14764740d556615b1ea99f282062ac68406176c5ca9d5d82f070d",
+        "bytes": 101557
+      },
+      "mail": {
+        "sha256": "180ab558749de9b69f1da93dcb66ba9707d518a39bc02a57395a2bf7ee2b9b24",
+        "bytes": 1545
+      },
+      "web": {
+        "sha256": "0657fe659632cd96b16d7aaa005c36209e6d3d07a46b38d14c0399b576cf1dac",
+        "bytes": 47201
+      },
+      "breaks": {
+        "sha256": "b03236d353d86040aef8906c1fd3a0cead163def44b36019d5b11500d3ec87fd",
+        "bytes": 4358
+      },
+      "restore": {
+        "sha256": "09b2b1d5494d8a5894a819ba0f5a4a598bb36413551414e2d55401e8bb8a3571",
+        "bytes": 2476
+      }
+    }
+  },
+  "native": "Not run on GitHub yet. 0be3b02c is complete there: D246, D247 and D248 are confirmed on both architectures, the new slow-line download passes on both. The slow-line upload failed on arm64 by its narrowest limit: a competing transfer kept 1.6 of 2.0 Mbit/s where at least 0.8 is asked, on a line whose speed chance losses decide; on x86_64 it kept 1.9 of 1.7.",
+  "limits": "An installation upgraded from an earlier schema loses private networks until its operator allows them (docs/upgrades.md). A delivery gives up after eight attempts, which takes about three minutes; this is older than this change and the next thing to work on. Addresses are tried one after another, not at the same time. The listeners themselves still accept loopback addresses only and are reached through the gateway edge."
+}

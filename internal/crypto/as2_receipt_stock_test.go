@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 func TestStockAS2ReceiptRouteUsesExactPinnedPath(t *testing.T) {
@@ -55,7 +57,7 @@ func TestStockAS2ReceiptRouteUsesExactPinnedPath(t *testing.T) {
 		MessageID: "<11111111-1111-4111-8111-111111111111@freightctl.invalid>",
 		Date:      time.Now().UTC().Format(http.TimeFormat), ContentType: "multipart/signed; boundary=fixture",
 		SHA256: Digest(body), Size: int64(len(body))}
-	if err := post.Post(context.Background(), req, body, func() error { return nil }); err != nil {
+	if err := post.Post(egresstest.Here(context.Background()), req, body, func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-seen; got != stockPath {

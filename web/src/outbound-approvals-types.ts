@@ -9,6 +9,7 @@ import {
   type TestDefinition,
   type TestEffect,
 } from "./onboarding-tests-types";
+import { asServerAddress } from "./server-address";
 export type DispatchPolicy = ApprovalPolicy;
 export interface PolicyBinding {
   revision: number;
@@ -641,7 +642,7 @@ function ftpsEffect(
     bad();
   return {
     protocol: "ftps",
-    address: text(o, "address", 128),
+    address: asServerAddress(o.address),
     user: text(o, "user", 256),
     directory,
     filename,
@@ -671,29 +672,6 @@ function ftpsEffect(
       },
     },
   };
-}
-function validatePinnedHTTPSAddress(address: string): void {
-  const endpoint = /^(\[[0-9a-f:]+\]|[0-9.]+):([0-9]+)$/.exec(address);
-  if (
-    !endpoint ||
-    String(Number(endpoint[2])) !== endpoint[2] ||
-    Number(endpoint[2]) < 1 ||
-    Number(endpoint[2]) > 65535
-  )
-    bad();
-  try {
-    if (new URL(`https://${address}`).hostname !== endpoint[1]) bad();
-  } catch {
-    bad();
-  }
-  if (
-    endpoint[1] === "0.0.0.0" ||
-    endpoint[1] === "[::]" ||
-    /^\[ff/.test(endpoint[1]) ||
-    (Number(endpoint[1].split(".")[0]) >= 224 &&
-      Number(endpoint[1].split(".")[0]) <= 239)
-  )
-    bad();
 }
 
 // One message per delivery: the subject is the reviewed prefix plus the
@@ -738,7 +716,7 @@ function jetstreamEffect(
     serverName = text(j, "server_name", 253),
     stream = text(j, "stream", 64),
     user = text(o, "user", 256),
-    address = text(o, "address", 128),
+    address = asServerAddress(o.address),
     suffix = "." + deliveryID,
     prefix = subject.endsWith(suffix) ? subject.slice(0, -suffix.length) : "";
   if (
@@ -761,7 +739,6 @@ function jetstreamEffect(
     c.receipt !== "stream-last-by-subject"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "nats-jetstream",
     address,
@@ -838,7 +815,7 @@ function as1Effect(
     to = text(a, "to", 254),
     from = text(a, "from", 254),
     serverName = text(a, "server_name", 253),
-    address = text(o, "address", 128),
+    address = asServerAddress(o.address),
     messageID = text(a, "message_id", 300),
     envelope = text(a, "envelope_profile", 64),
     receipts = text(a, "receipt_directory", 512),
@@ -865,7 +842,6 @@ function as1Effect(
     c.receipt !== "signed-mdn-sha256"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "as1-smtps",
     address,
@@ -950,7 +926,7 @@ function as3Effect(
   exact(c, ["schema_version", "document_sha256", "acceptance", "receipt"]);
   const directory = ftpsPath(o, "directory", 512),
     filename = text(o, "filename", 128),
-    address = text(o, "address", 128),
+    address = asServerAddress(o.address),
     user = text(o, "user", 256),
     serverName = text(a, "server_name", 253),
     from = text(a, "from", 128),
@@ -966,9 +942,6 @@ function as3Effect(
     a.profile !== "freightctl-as3-ftps-signed-mdn-pull-v1" ||
     (a.mode !== "explicit" && a.mode !== "implicit") ||
     /[\/\\ ]/.test(serverName) ||
-    !/^(127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|\[::1\]):[0-9]{1,5}$/.test(
-      address,
-    ) ||
     /[\u0000-\u001f\u007f]/.test(user) ||
     !as3Name.test(from) ||
     !as3Name.test(to) ||
@@ -987,7 +960,6 @@ function as3Effect(
     c.receipt !== "signed-mdn-sha256-pull"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "as3-ftps",
     address,
@@ -1075,7 +1047,7 @@ function davEffect(
     stage = ftpsPath(f, "staging_path"),
     stageDirectory = stage.slice(0, stage.lastIndexOf("/")) || "/",
     serverName = text(f, "server_name", 253),
-    address = text(o, "address", 128);
+    address = asServerAddress(o.address);
   const user =
     mode === "basic" ? text(o, "user", 256) : o.user === "" ? "" : bad();
   if (!/^[a-z0-9:.\-]+$/.test(serverName)) bad();
@@ -1104,7 +1076,6 @@ function davEffect(
     c.receipt !== "exact-readback"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "webdav",
     address,
@@ -1175,7 +1146,7 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
   ];
   exact(o, ["protocol", "address", "final_path", "as2", ...empty]);
   if (empty.some((field) => o[field] !== "")) bad();
-  const address = text(o, "address", 128),
+  const address = asServerAddress(o.address),
     final = text(o, "final_path", 256),
     a = object(o.as2),
     m = object(a.message),
@@ -1268,7 +1239,6 @@ function as2Effect(o: Record<string, unknown>): DispatchEffect {
     size > 8536064
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "as2",
     address,
@@ -1429,7 +1399,7 @@ function azureBlobEffect(
     container = text(a, "container", 63),
     prefix = text(a, "prefix", 512),
     user = text(o, "user", 24),
-    address = text(o, "address", 128);
+    address = asServerAddress(o.address);
   if (
     a.profile !== "freightctl-azure-blob-block-v1" ||
     !/^[a-z0-9]{3,24}$/.test(account) ||
@@ -1454,7 +1424,6 @@ function azureBlobEffect(
     c.receipt !== "metadata-and-full-readback"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "azure-blob",
     address,
@@ -1531,7 +1500,7 @@ function s3Effect(
     bucket = text(s, "bucket", 63),
     prefix = text(s, "prefix", 512),
     user = text(o, "user", 128),
-    address = text(o, "address", 128);
+    address = asServerAddress(o.address);
   if (
     s.profile !== "freightctl-s3-multipart-v1" ||
     !/^[a-z0-9:.\-]+$/.test(serverName) ||
@@ -1556,7 +1525,6 @@ function s3Effect(
     c.receipt !== "metadata-and-full-readback"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "s3",
     address,
@@ -1635,7 +1603,7 @@ function gcsEffect(
     bucket = text(g, "bucket", 63),
     prefix = text(g, "prefix", 512),
     user = text(o, "user", 128),
-    address = text(o, "address", 128);
+    address = asServerAddress(o.address);
   if (
     g.profile !== "freightctl-gcs-resumable-v1" ||
     !/^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$/.test(
@@ -1665,7 +1633,6 @@ function gcsEffect(
     c.receipt !== "generation-and-full-readback"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "gcs",
     address,
@@ -1767,7 +1734,7 @@ function smbEffect(
     serverName = text(m, "server_name", 253),
     share = text(m, "share", 80),
     user = text(o, "user", 104),
-    address = text(o, "address", 128),
+    address = asServerAddress(o.address),
     domain = m.domain,
     folder = m.folder;
   if (
@@ -1797,7 +1764,6 @@ function smbEffect(
     c.receipt !== "full-readback"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "smb",
     address,
@@ -1899,7 +1865,7 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
     serverName = pulled ? empty(m, "server_name") : text(m, "server_name", 253),
     path = pulled ? empty(m, "path") : text(m, "path", 256),
     mime = text(m, "payload_mime_type", 127),
-    address = pulled ? empty(o, "address") : text(o, "address", 128),
+    address = pulled ? empty(o, "address") : asServerAddress(o.address),
     from = as4Token(m, "from_party_id"),
     to = as4Token(m, "to_party_id"),
     signer = hash(m, "signer_certificate_sha256"),
@@ -1949,7 +1915,6 @@ function as4Effect(o: Record<string, unknown>): DispatchEffect {
       }
     : {};
   if (pulled && pull.puller_certificate_sha256 === signer) bad();
-  if (!pulled) validatePinnedHTTPSAddress(address);
   return {
     protocol: "as4",
     address,
@@ -2123,7 +2088,7 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
   )
     bad();
   const filename = text(o, "filename", 128),
-    address = text(o, "address", 128),
+    address = asServerAddress(o.address),
     serverName = text(m, "server_name", 253),
     station = oftpCode(m, "station_code", 25),
     partner = oftpCode(m, "partner_code", 25),
@@ -2168,7 +2133,6 @@ function oftp2Effect(o: Record<string, unknown>): DispatchEffect {
     day.toISOString().slice(0, 10).replaceAll("-", "") !== date
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "oftp2",
     address,
@@ -2281,7 +2245,7 @@ function pesitEffect(o: Record<string, unknown>): DispatchEffect {
     "payload",
   ]);
   const filename = text(o, "filename", 128),
-    address = text(o, "address", 128),
+    address = asServerAddress(o.address),
     serverName = text(m, "server_name", 253),
     requester = pesitID(m, "requester_id"),
     server = pesitID(m, "server_id"),
@@ -2313,7 +2277,6 @@ function pesitEffect(o: Record<string, unknown>): DispatchEffect {
     c.payload !== "binary-exact-octets"
   )
     bad();
-  validatePinnedHTTPSAddress(address);
   return {
     protocol: "pesit",
     address,
@@ -2406,9 +2369,9 @@ function graphDriveEffect(
   const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     filename = text(o, "filename", 128),
     name = text(o, "final_path", 1024),
-    address = text(o, "address", 128),
-    tokenAddress = text(g, "token_address", 128),
-    contentAddress = text(g, "content_address", 128),
+    address = asServerAddress(o.address),
+    tokenAddress = asServerAddress(g.token_address),
+    contentAddress = asServerAddress(g.content_address),
     tenant = text(g, "tenant_id", 36),
     client = text(g, "client_id", 36),
     drive = text(g, "drive_id", 128),
@@ -2435,8 +2398,6 @@ function graphDriveEffect(
     c.receipt !== "quickxor-and-full-readback"
   )
     bad();
-  for (const a of [address, tokenAddress, contentAddress])
-    validatePinnedHTTPSAddress(a);
   return {
     protocol: "msgraph-drive",
     address,

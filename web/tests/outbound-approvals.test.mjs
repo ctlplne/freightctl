@@ -385,7 +385,7 @@ test("S3 review decodes one exact key in the granted prefix and refuses weaker c
     d.schema_version = 8;
     const e = d.effect;
     e.protocol = "s3";
-    e.address = "127.0.0.1:9000";
+    e.address = "s3.eu-west-1.amazonaws.com:443";
     e.user = "freightctl-acme";
     e.directory = "";
     e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
@@ -447,7 +447,7 @@ test("S3 review decodes one exact key in the granted prefix and refuses weaker c
     (d) => (d.effect.s3.secret_key = "inline secret"),
     (d) => (d.effect.s3.profile = "freightctl-s3-put-v1"),
     (d) => (d.effect.user = "a"),
-    (d) => (d.effect.address = "s3.amazonaws.com:443"),
+    (d) => (d.effect.address = "localhost:443"),
     (d) => (d.effect.address = "0.0.0.0:9000"),
     (d) => (d.effect.jetstream = {}),
     (d) => (d.effect.host_fingerprint = "SHA256:abc"),
@@ -468,7 +468,7 @@ test("Azure Blob review decodes one exact blob in the agreed prefix and refuses 
     d.schema_version = 9;
     const e = d.effect;
     e.protocol = "azure-blob";
-    e.address = "127.0.0.1:10000";
+    e.address = "freightctlrecv.blob.core.windows.net:443";
     e.user = "freightctlrecv";
     e.directory = "";
     e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
@@ -536,7 +536,7 @@ test("Azure Blob review decodes one exact blob in the agreed prefix and refuses 
     (d) => (d.effect.azure_blob.receiver_contract.visibility = "put-blob"),
     (d) => (d.effect.azure_blob.sas = "sv=x&sig=inline"),
     (d) => (d.effect.azure_blob.profile = "freightctl-azure-blob-put-v1"),
-    (d) => (d.effect.address = "freightctlrecv.blob.core.windows.net:443"),
+    (d) => (d.effect.address = "localhost:443"),
     (d) => (d.effect.address = "0.0.0.0:10000"),
     (d) => (d.effect.s3 = {}),
     (d) => (d.effect.host_fingerprint = "SHA256:abc"),
@@ -557,7 +557,7 @@ test("Cloud Storage review decodes one exact object in the agreed prefix and ref
     d.schema_version = 10;
     const e = d.effect;
     e.protocol = "gcs";
-    e.address = "127.0.0.1:4443";
+    e.address = "storage.googleapis.com:443";
     e.user = "freightctl-sender@partner-project.iam.gserviceaccount.com";
     e.directory = "";
     e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
@@ -628,7 +628,7 @@ test("Cloud Storage review decodes one exact object in the agreed prefix and ref
     (d) => (d.effect.gcs.receiver_contract.visibility = "simple-upload"),
     (d) => (d.effect.gcs.private_key = "-----BEGIN PRIVATE KEY-----"),
     (d) => (d.effect.gcs.profile = "freightctl-gcs-simple-v1"),
-    (d) => (d.effect.address = "storage.googleapis.com:443"),
+    (d) => (d.effect.address = "localhost:443"),
     (d) => (d.effect.address = "0.0.0.0:4443"),
     (d) => (d.effect.azure_blob = {}),
     (d) => (d.effect.host_fingerprint = "SHA256:abc"),
@@ -649,7 +649,7 @@ test("SMB review decodes one exact file in the agreed folder and refuses weaker 
     d.schema_version = 11;
     const e = d.effect;
     e.protocol = "smb";
-    e.address = "192.0.2.10:445";
+    e.address = "files.partner.test:445";
     e.user = "freightctl-acme";
     e.directory = "";
     e.final_path = `acme/invoices/${d.delivery_id}-${e.filename}`;
@@ -732,7 +732,7 @@ test("SMB review decodes one exact file in the agreed folder and refuses weaker 
     (d) => (d.effect.smb.receiver_contract.visibility = "direct-write"),
     (d) => (d.effect.smb.password = "secret"),
     (d) => (d.effect.smb.profile = "freightctl-smb2-v1"),
-    (d) => (d.effect.address = "files.partner.test:445"),
+    (d) => (d.effect.address = "localhost:443"),
     (d) => (d.effect.address = "0.0.0.0:445"),
     (d) => (d.effect.gcs = {}),
     (d) => (d.effect.host_fingerprint = "SHA256:abc"),
@@ -900,7 +900,7 @@ test("AS4 review decodes one exact signed message and refuses weaker receipts", 
         "zstd-decompressed-exact-bytes"),
     (d) => (d.effect.as4.signer_key = "-----BEGIN PRIVATE KEY"),
     (d) => (d.effect.as4.profile = "freightctl-as4-pull-v1"),
-    (d) => (d.effect.address = "as4.partner.test:8443"),
+    (d) => (d.effect.address = "localhost:8443"),
     (d) => (d.effect.address = "0.0.0.0:8443"),
     (d) => (d.effect.smb = {}),
     (d) => (d.effect.host_fingerprint = "SHA256:abc"),
@@ -924,7 +924,7 @@ test("OFTP2 review decodes one exact virtual file and refuses weaker responses",
     d.schema_version = 13;
     const e = d.effect;
     e.protocol = "oftp2";
-    e.address = "192.0.2.10:6619";
+    e.address = "oftp.partner.test:6619";
     e.user = "";
     e.directory = "";
     e.final_path = "ORDERS.CSV|20261204|1530450042";
@@ -1088,7 +1088,7 @@ test("OFTP2 review decodes one exact virtual file and refuses weaker responses",
     (d) => (d.effect.oftp2.receiver_contract.duplicates = "none"),
     (d) => (d.effect.oftp2.receiver_contract.payload = "text"),
     (d) => (d.effect.oftp2.profile = "freightctl-oftp2-receive-v1"),
-    (d) => (d.effect.address = "oftp.partner.test:6619"),
+    (d) => (d.effect.address = "localhost:443"),
     (d) => (d.effect.address = "0.0.0.0:6619"),
     (d) => (d.effect.as4 = {}),
     (d) => (d.effect.host_fingerprint = "SHA256:abc"),
@@ -1191,7 +1191,7 @@ test("AS3 review decodes one exact upload and receipt folder and refuses weaker 
     d.schema_version = 7;
     const e = d.effect;
     e.protocol = "as3-ftps";
-    e.address = "127.0.0.1:2121";
+    e.address = "ftp.partner.test:21";
     e.user = "freightctl-edi";
     e.directory = "/inbox";
     e.final_path = `/inbox/${d.delivery_id}.as3`;
@@ -1251,7 +1251,7 @@ test("AS3 review decodes one exact upload and receipt folder and refuses weaker 
   const refused = [
     (d) => (d.schema_version = 6),
     (d) => (d.effect.final_path = "/inbox/other.as3"),
-    (d) => (d.effect.address = "192.0.2.10:21"),
+    (d) => (d.effect.address = "localhost:21"),
     (d) => (d.effect.address = "0.0.0.0:21"),
     (d) => (d.effect.as3.mode = "plain"),
     (d) => (d.effect.as3.to = "ACME AS3"),
@@ -1330,7 +1330,7 @@ test("DAV review preserves fixed Go hashes and refuses mixed,private or weaker c
         (d.effect.dav.staging_path = `${d.effect.directory}/.freightctl-${d.delivery_id}.partial`),
       (d) => (d.effect.dav.password_reference = "/private/value"),
       (d) => (d.effect.dav.token_sha256 = "f".repeat(64)),
-      (d) => (d.effect.address = "peer.invalid:9443"),
+      (d) => (d.effect.address = "peer:9443"),
       (d) => (d.effect.final_path += "-other"),
       (d) =>
         (d.effect.dav[
@@ -1666,7 +1666,7 @@ test("PeSIT review decodes one exact transfer and refuses weaker contracts", () 
     d.schema_version = 14;
     const e = d.effect;
     e.protocol = "pesit";
-    e.address = "192.0.2.20:6330";
+    e.address = "waarp.test:6330";
     e.user = "";
     e.directory = "";
     e.final_path = "in/ledger.bin|4711|261217140410";
@@ -1725,7 +1725,7 @@ test("PeSIT review decodes one exact transfer and refuses weaker contracts", () 
     (d) => (d.effect.pesit.server_id = "FREIGHTC"),
     (d) => (d.effect.pesit.password = "secret"),
     (d) => (d.effect.final_path = "in/other.bin|4711|261217140410"),
-    (d) => (d.effect.address = "waarp.test:6330"),
+    (d) => (d.effect.address = "localhost:443"),
     (d) => (d.effect.oftp2 = {}),
     (d) => (d.effect.host_fingerprint = "SHA256:abc"),
   ];
@@ -1745,7 +1745,7 @@ test("Microsoft Graph drive review decodes one exact item and refuses weaker con
     d.schema_version = 15;
     const e = d.effect;
     e.protocol = "msgraph-drive";
-    e.address = "192.0.2.30:443";
+    e.address = "graph.microsoft.com:443";
     e.user = "66666666-7777-8888-9999-aaaaaaaaaaaa";
     e.directory = "";
     e.final_path = `Shared-Documents/inbound/${d.delivery_id}-${e.filename}`;
@@ -1758,9 +1758,9 @@ test("Microsoft Graph drive review decodes one exact item and refuses weaker con
     e.graph_drive = {
       profile: "freightctl-msgraph-drive-upload-v1",
       server_name: "graph.microsoft.com",
-      token_address: "192.0.2.31:443",
+      token_address: "login.microsoftonline.com:443",
       token_server_name: "login.microsoftonline.com",
-      content_address: "192.0.2.32:443",
+      content_address: "contoso.sharepoint.com:443",
       content_server_name: "partner.sharepoint.com",
       ca_sha256: "a".repeat(64),
       ca_reference_sha256: "b".repeat(64),
@@ -1801,8 +1801,7 @@ test("Microsoft Graph drive review decodes one exact item and refuses weaker con
     (d) => (d.effect.graph_drive.drive_id = "../drive"),
     (d) => (d.effect.graph_drive.folder = "../outside"),
     (d) => (d.effect.graph_drive.content_server_name = "192.0.2.32"),
-    (d) =>
-      (d.effect.graph_drive.token_address = "login.microsoftonline.com:443"),
+    (d) => (d.effect.graph_drive.token_address = "login:443"),
     (d) => (d.effect.graph_drive.client_secret = "secret"),
     (d) => (d.effect.user = "someone"),
     (d) => (d.effect.final_path = "Shared-Documents/inbound/other.csv"),

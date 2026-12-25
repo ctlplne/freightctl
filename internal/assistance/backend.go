@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
@@ -68,6 +70,33 @@ func outputSchema(kind string) json.RawMessage {
 	}
 	return json.RawMessage(`{"type":"object","properties":{"code":{"type":"string"},"evidence":{"type":"array","items":{"type":"string"},"maxItems":32},"next_check":{"type":"string"}},"required":["code","evidence","next_check"],"additionalProperties":false}`)
 }
+
+// ask sends the approved context to the profile's model server. A tenant's
+// administrator named that server, so the operator's network rules decide
+// whether it may be reached (internal/egress).
+func (s *Service) ask(ctx context.Context, tenant string, p Profile, contextData json.RawMessage, contextHash string) (*backendResponse, error) {
+	ctx, err := s.DB.Connecting(ctx, tenant)
+	if err == nil {
+		err = egress.Check(ctx, p.server())
+	}
+	if err != nil {
+		return nil, err
+	}
+	return generate(ctx, p, contextData, contextHash)
+}
+
+// backendFailure names why there is no answer. Two reasons are ours: the
+// network rules do not allow the server's address, or its name has none.
+func backendFailure(err error) string {
+	switch {
+	case errors.Is(err, egress.ErrNotAllowed):
+		return "network_not_allowed"
+	case errors.Is(err, egress.ErrName):
+		return "endpoint_name_unknown"
+	}
+	return "backend_failed"
+}
+
 func generate(ctx context.Context, p Profile, contextData json.RawMessage, contextHash string) (*backendResponse, error) {
 	// No subprocess, runtime discovery, pull, warmup or model-management endpoint.
 	// Runtime enablement and disclosure approval are checked by the caller first.
@@ -79,7 +108,10 @@ func generate(ctx context.Context, p Profile, contextData json.RawMessage, conte
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(p.TimeoutSeconds)*time.Second)
 	defer cancel()
-	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext, TLSClientConfig: secure.TLSConfig(), DisableCompression: true, MaxConnsPerHost: 1, MaxIdleConns: 1, ResponseHeaderTimeout: time.Duration(p.TimeoutSeconds) * time.Second}
+	dial := func(ctx context.Context, _, address string) (net.Conn, error) {
+		return egress.Dial(ctx, address, 3*time.Second)
+	}
+	transport := &http.Transport{Proxy: nil, DialContext: dial, TLSClientConfig: secure.TLSConfig(), DisableCompression: true, MaxConnsPerHost: 1, MaxIdleConns: 1, ResponseHeaderTimeout: time.Duration(p.TimeoutSeconds) * time.Second}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: time.Duration(p.TimeoutSeconds) * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var tags struct {

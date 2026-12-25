@@ -19,6 +19,7 @@ import (
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
 	"github.com/ctlplne/freightctl/internal/delivery"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/otlp"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/tracecontext"
@@ -76,7 +77,7 @@ func TestOutboundCollectionReadContinuesTheTraceIntoTheReceiver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := peer.ReadManifest(t.Context(), "batch.ready.json", check)
+	got, err := peer.ReadManifest(egresstest.Here(t.Context()), "batch.ready.json", check)
 	if err != nil || !bytes.Equal(got, manifest) {
 		t.Fatalf("manifest over DAV: %v", err)
 	}

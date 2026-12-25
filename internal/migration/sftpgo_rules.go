@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"path"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -305,11 +307,17 @@ func TranslateSFTPGoNotifications(data []byte, users []string, targetRoot string
 			if port == "" {
 				port = map[string]string{"https": "443", "http": "80"}[u.Scheme]
 			}
-			address := ""
-			if ip := net.ParseIP(host); ip != nil {
-				address = net.JoinHostPort(ip.String(), port)
-			} else {
-				needs = append(needs, "endpoint.address: the IP address and port you trust for "+host+" (freightctl never follows DNS at send time)")
+			host = strings.ToLower(host)
+			ip, ipErr := netip.ParseAddr(host)
+			if ipErr == nil {
+				host = ip.String()
+			}
+			address := net.JoinHostPort(host, port)
+			if !egress.ValidAddress(address) {
+				address = ""
+				needs = append(needs, "endpoint.address: "+host+" is no full DNS name; give one, or an IP address, with the port")
+			} else if ipErr == nil && egress.Class(ip) != egress.Public {
+				needs = append(needs, "a network rule from whoever runs freightctl: "+address+" is "+egress.Class(ip)+" (freightctl networks)")
 			}
 			if u.Scheme == "http" {
 				needs = append(needs, "the receiver must accept HTTPS: freightctl does not send notifications in clear text")

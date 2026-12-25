@@ -177,6 +177,10 @@ const messages: Record<string, string> = {
     "This upload expired before it was finished, so the server removed its pieces. Choose the file again to send it from the start.",
   scanner_unavailable:
     "The scanner is unavailable or unverified. The file remains held.",
+  network_not_allowed:
+    "This installation may not connect to that address, so nothing was opened. Whoever runs the installation can allow it with freightctl networks.",
+  scanner_name_unknown:
+    "The scanner’s name has no address right now, so the file was not scanned and remains held.",
   scanner_detected: "The scanner reported a detection. The file remains held.",
   scanner_blocked:
     "The scanner could not clear this file. Review its limits or encrypted-content policy.",

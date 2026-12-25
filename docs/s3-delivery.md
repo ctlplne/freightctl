@@ -24,7 +24,7 @@ contains the secret key itself.
   "filename": "invoices.csv",
   "s3": {
     "destination": {
-      "address": "10.0.0.7:9000",
+      "address": "s3.partner.example:9000",
       "server_name": "s3.partner.example",
       "ca_reference": "/etc/freightctl/partner-s3-ca.pem",
       "ca_sha256": "<sha256 of that CA file>",
@@ -54,8 +54,8 @@ The object key is `<prefix>/<delivery id>-<filename>`, for example
 key of its own. The definition is checked twice, in Go and again in
 PostgreSQL. Both refuse:
 
-- a host name instead of an IP address (`server_name` is what the certificate
-  must name);
+- an address that is no IP address or DNS name with a port (`server_name` is
+  what the certificate must name);
 - bucket names that are not plain lower-case DNS labels, or look like an IP
   address;
 - prefixes with empty, `.` or `..` segments, a leading `/`, or characters
@@ -67,8 +67,9 @@ PostgreSQL. Both refuse:
 
 ## How freightctl talks to the service
 
-- **Requests.** Path-style requests (`/<bucket>/<key>`) to the IP address,
-  with `server_name` sent as SNI.
+- **Requests.** Path-style requests (`/<bucket>/<key>`) to `address`, for
+  example `s3.eu-west-1.amazonaws.com:443`, with `server_name` sent as SNI. The
+  operator's [network rules](networks.md) decide whether it may be reached.
 - **TLS.** TLS 1.3 only, trusting only the CA file whose SHA-256 is pinned,
   never the system roots.
 - **Connections.** HTTP/1.1 with one request per connection, so a broken
@@ -214,8 +215,7 @@ the checksum echo, the receipt and the definition refusals.
   an inbound collector from S3.
 - Access key and secret key only: no session tokens, IAM roles or web
   identity.
-- Path-style requests to an IP address: no virtual-hosted buckets or DNS
-  endpoints, and no proxy.
+- Path-style requests only: no virtual-hosted buckets, and no proxy.
 - No server-side encryption settings (SSE-S3, SSE-KMS, SSE-C), object lock,
   tags or storage classes. A version id is recorded when the service returns
   one, but versioned buckets are not exercised.

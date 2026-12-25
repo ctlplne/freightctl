@@ -576,7 +576,7 @@ jobs:
           # the test pins the image digest and removes what it starts.
           sh scripts/go.sh test -tags=integration,failoverpeer -count=1 -p 1 -race -v \
             -run '^TestPostgreSQLFailoverKeepsAcknowledgedFilesAndFencesTheOldPrimary$' ./internal/api
-      - name: Sealed scripts, a full database disk, a stock SFTPGo estate, the container deployment and a restore drill in stock Docker
+      - name: Sealed scripts, a full database disk, a stock SFTPGo estate, the container deployment, a restore drill and servers known by name in stock Docker
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
           FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
@@ -598,6 +598,10 @@ jobs:
             -run '^TestFullDatabaseVolumeRefusesByNameAndRecoversWithoutRestart$' ./internal/api || failed=1
           sh scripts/go.sh test -tags=integration,sftpgopeer,containerpeer,restoredrill -count=1 -v -timeout 20m \
             -run '^Test(MigrationCopiesAndComparesAStockSFTPGoEstate|ContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot|RetentionRestoreDrillReappliesTheLedger)$' ./cmd/freightctl || failed=1
+          # The worker runs in container networks where stock OpenSSH and
+          # SFTPGo are known by DNS name only, with PostgreSQL as a neighbour.
+          FREIGHTCTL_TEST_POSTGRES_CONTAINER=freightctl-postgres-v1 sh scripts/go.sh test -tags=integration,networkpeer -count=1 -v -timeout 15m \
+            -run '^TestDeliveriesReachServersByNameWithinTheOperatorsRules$' ./cmd/freightctl || failed=1
           exit "$failed"
       - name: SAML sign-in against stock Keycloak with pinned signing certificate and cross-SP refusal
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}

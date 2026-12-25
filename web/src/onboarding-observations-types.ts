@@ -1,5 +1,6 @@
 import { ApiError, object, uuid } from "./types";
 import { digestBytes } from "./crypto";
+import { asServerAddress } from "./server-address";
 import { asDispatchDefinition, handoffHash } from "./onboarding-handoffs-types";
 import type { ProductionDefinition } from "./onboarding-releases-types";
 import type { ProbeReference } from "./onboarding-probes-types";
@@ -242,7 +243,7 @@ export function asObservationDefinition(
     authority_revision: num(obs, "authority_revision"),
   };
   const effect = {
-    address: text(fx, "address", 512),
+    address: asServerAddress(fx.address),
     user: text(fx, "user", 128),
     directory: text(fx, "directory", 4096),
     path: text(fx, "path", 4352),

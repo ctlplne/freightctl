@@ -10,6 +10,8 @@ import (
 	"errors"
 	"net"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress"
 )
 
 // RADIUS (RFC 2865) predates modern cryptography: it hides the password
@@ -91,6 +93,5 @@ func DialRadSec(ctx context.Context, address, serverName string, caPEM, certPEM 
 		return nil, errors.New("RadSec client certificate and key do not match")
 	}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: pool, ServerName: serverName, Certificates: []tls.Certificate{pair}}
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second}, Config: cfg}
-	return d.DialContext(ctx, "tcp", address)
+	return dialTLS(egress.Configured(ctx), address, 5*time.Second, cfg)
 }

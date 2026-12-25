@@ -607,7 +607,7 @@ func (s *Service) run(ctx context.Context, scope store.Scope, id, key string, re
 		current.State = "failed"
 		current.Code = "source_or_parser_unavailable"
 		if scanFailed {
-			current.Code = "scanner_unavailable"
+			current.Code = scanFailure(parseErr)
 		}
 		// Retain completed earlier stages as historical evidence, even when a
 		// later stage cannot finish. The failure code and empty report hash

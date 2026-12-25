@@ -38,7 +38,7 @@ most 64 active subscriptions.
   "recursive": false,
   "filename_regex": "\\.csv$",
   "endpoint": {
-    "address": "10.0.0.7:8443",
+    "address": "hooks.partner.example:8443",
     "server_name": "hooks.partner.example",
     "path": "/hooks/files",
     "ca_reference": "/etc/freightctl/hooks-ca.pem",
@@ -54,9 +54,12 @@ freightctl notification-subscribe --tenant "$tenant" --partner "$partner" \
   --token-file .private/operator.token --request-file .private/subscription.json
 ```
 
-- `address` is a numeric IP and port: freightctl never looks names up at
-  send time. `server_name` must match the receiver's certificate, which must
-  chain to the pinned CA. Redirects are not followed.
+- `address` is an IP address or a DNS name with a port. The operator's
+  [network rules](networks.md) must allow it; if they do not, or the name has
+  no address, nobody is asked and the notification says
+  `network_not_allowed` or `receiver_name_unknown`. `server_name` must match
+  the receiver's certificate, which must chain to the pinned CA. Redirects are
+  not followed.
 - The secret file (at least 32 bytes, private permissions) is shared with
   the receiver. freightctl reads it per request into a protected buffer and
   uses it only to sign.
@@ -86,15 +89,16 @@ files on the server. `GET …/notification-subscriptions` is the list call.
 ## Notify by mail
 
 Instead of `endpoint`, a subscription may name `mail`: one recipient
-through the operator's relay. The relay's address is numeric, its
-certificate must carry `server_name` and chain to the pinned CA; `starttls`
+through the operator's relay. The relay usually stands in your own network, so
+the [network rules](networks.md) must allow its address. Its certificate must
+carry `server_name` and chain to the pinned CA; `starttls`
 selects submission with STARTTLS instead of implicit TLS; `user`,
 `password_reference` and `password_sha256` sign in with AUTH PLAIN after
 TLS (all three empty for no sign-in).
 
 ```json
 "mail": {
-  "address": "10.0.0.25:465", "server_name": "relay.corp.example",
+  "address": "relay.corp.example:465", "server_name": "relay.corp.example",
   "ca_reference": "/etc/freightctl/relay-ca.pem", "ca_sha256": "<sha256>",
   "starttls": false, "user": "", "password_reference": "", "password_sha256": "",
   "from": "freightctl@corp.example", "to": "ops@partner.example"

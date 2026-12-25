@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"net/netip"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 )
 
 // ICAPService pins one ICAP (RFC 3507) antivirus service. Think of it as the
@@ -41,8 +41,7 @@ func validateICAP(d Definition, now time.Time) error {
 		return ErrInput
 	}
 	s := d.ICAP
-	address, err := netip.ParseAddrPort(s.Address)
-	if err != nil || address.Port() == 0 || address.Addr().Zone() != "" || address.String() != s.Address || address.Addr().IsUnspecified() || address.Addr().IsMulticast() {
+	if !egress.ValidAddress(s.Address) {
 		return ErrInput
 	}
 	if len(s.ServerName) > 253 || !icapNamePattern.MatchString(s.ServerName) || !icapServicePattern.MatchString(s.Service) {

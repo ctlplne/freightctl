@@ -1,5 +1,6 @@
 import { ApiError, object, uuid } from "./types";
 import { digestBytes } from "./crypto";
+import { asServerAddress } from "./server-address";
 import { asSSHUsername } from "./ssh-metadata";
 import {
   asFTPSConnectionProof,
@@ -440,16 +441,6 @@ function graphDNSName(o: Record<string, unknown>, k: string): string {
     bad();
   return v;
 }
-function graphAddress(o: Record<string, unknown>, k: string): string {
-  const v = str(o, k, 60);
-  const m = /^(\[[0-9a-f:]+\]|[0-9]{1,3}(\.[0-9]{1,3}){3}):([0-9]{1,5})$/.exec(
-    v,
-  );
-  const port = m?.[3] ?? "";
-  if (!m || Number(port) < 1 || Number(port) > 65535 || port.startsWith("0"))
-    bad();
-  return v;
-}
 function asGraphCollectionProof(v: unknown): GraphCollectionProof {
   const o = object(v);
   keys(o, [
@@ -482,9 +473,9 @@ function asGraphCollectionProof(v: unknown): GraphCollectionProof {
   return {
     profile: "freightctl-msgraph-drive-collection-source-v1",
     server_name: graphDNSName(o, "server_name"),
-    token_address: graphAddress(o, "token_address"),
+    token_address: asServerAddress(o.token_address),
     token_server_name: graphDNSName(o, "token_server_name"),
-    content_address: graphAddress(o, "content_address"),
+    content_address: asServerAddress(o.content_address),
     content_server_name: graphDNSName(o, "content_server_name"),
     ca_sha256: hash(o, "ca_sha256"),
     ca_reference_sha256: hash(o, "ca_reference_sha256"),
@@ -644,7 +635,7 @@ export function asCollectionConnection(v: unknown): CollectionConnection {
     definition_hash: hash(o, "definition_hash"),
     state: o.state as CollectionConnection["state"],
     revision: num(o, "revision"),
-    address: o.protocol === "local" ? "" : str(o, "address", 300),
+    address: o.protocol === "local" ? "" : asServerAddress(o.address),
     user: graph
       ? graph.client_id
       : o.protocol === "webdav"

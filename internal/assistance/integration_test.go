@@ -106,7 +106,7 @@ func TestAssistancePriorOperatorTextApprovalCannotContactEndpoint(t *testing.T) 
 
 	for _, previous := range []struct{ name, policy string }{
 		{"unversioned", ""},
-		{"prior_redaction_policy", "credential-guard-v3"},
+		{"prior_redaction_policy", "credential-guard-v4"},
 	} {
 		t.Run(previous.name, func(t *testing.T) {
 			// Seed the actor's prior-format approval through the real journal and
@@ -446,6 +446,76 @@ func TestAssistanceDiagnosisCitesActualAuthorizedEvents(t *testing.T) {
 		if err = tx.Tx.QueryRow(f.ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 {
 			t.Fatal("AI row policy leaked", table, n, err)
 		}
+	}
+}
+
+// A delivery that was never attempted because of the operator's network rules,
+// or because the server's name has no address, is not a connection that may
+// have failed for any of four reasons. The diagnosis says which it was, and
+// the model learns neither the address nor the name.
+func TestAssistanceNamesWhyNoConnectionWasTried(t *testing.T) {
+	f := setup(t)
+	s, profile := register(t, f, peer(t, `{}`), false)
+	for address, want := range map[string]Finding{
+		"10.255.255.1:22":   {Code: "address_not_allowed", NextCheck: "check_network_rules"},
+		"nobody.invalid:22": {Code: "name_not_found", NextCheck: "check_receiver_name"},
+	} {
+		t.Run(want.Code, func(t *testing.T) {
+			request := f.request
+			request.Address = address
+			registered, err := f.wf.RegisterConnection(f.ctx, f.scope, "register-"+want.Code, request)
+			var connection workflow.ConnectionView
+			if err != nil || json.Unmarshal(registered.Resource, &connection) != nil {
+				t.Fatal("connection", err)
+			}
+			created, err := f.wf.Draft(f.ctx, f.scope, "draft-"+want.Code, workflow.DraftRequest{Definition: workflow.Definition{Schema: 1, Name: "unreachable partner",
+				Steps: []workflow.Step{{ID: "send", Kind: "sftp.deliver", Connection: workflow.Reference{ID: connection.ID, Version: 1, Hash: connection.Hash}, Filename: "ledger.csv"}}}})
+			var cfg store.Configuration
+			if err != nil || json.Unmarshal(created.Resource, &cfg) != nil {
+				t.Fatal("draft", err)
+			}
+			if _, err = f.wf.Decide(f.ctx, f.scope, cfg.ID, 1, "approve-"+want.Code, "approve", workflow.Decision{Hash: cfg.Hash, Revision: 1}); err != nil {
+				t.Fatal(err)
+			}
+			started, err := f.wf.Run(f.ctx, f.scope, "run-"+want.Code, workflow.RunRequest{Workflow: workflow.Reference{ID: cfg.ID, Version: 1, Hash: cfg.Hash}, FileID: f.file.ID})
+			var run store.WorkflowRun
+			if err != nil || json.Unmarshal(started.Resource, &run) != nil {
+				t.Fatal("run", err)
+			}
+			if _, err = f.wf.Work(f.ctx, f.scope, run.ID, "work-"+want.Code); err != nil {
+				t.Fatal(err)
+			}
+			j := prepared(t, f, s, profile, "diagnose", run.ID)
+			var c Context
+			if err = json.Unmarshal(j.Context, &c); err != nil || len(c.Supported) != 1 || c.Supported[0].Code != want.Code || c.Supported[0].NextCheck != want.NextCheck || explanations[want.Code] == "" {
+				t.Fatalf("the diagnosis has %+v, want %s (%v)", c.Supported, want.Code, err)
+			}
+			if host := strings.TrimSuffix(address, ":22"); strings.Contains(string(j.Context), host) {
+				t.Fatal("the model would learn where the partner's server is")
+			}
+		})
+	}
+}
+
+// A tenant's administrator names the model server. Where the operator's rules
+// do not lead, or where the name has no address, no context goes there, and
+// the job says which of the two it was.
+func TestAssistanceAsksNoServerOutsideTheNetworkRules(t *testing.T) {
+	f := setup(t)
+	s := &Service{DB: f.wf.Custody.DB, Enabled: true}
+	for endpoint, reason := range map[string]string{"https://10.255.255.1:8443": "network_not_allowed", "https://nobody.invalid": "endpoint_name_unknown"} {
+		t.Run(reason, func(t *testing.T) {
+			registered, err := s.Register(f.ctx, f.scope, "profile-"+reason, ProfileRequest{Definition: Profile{Schema: 1, Endpoint: endpoint, Model: "contract-peer", ModelDigest: strings.Repeat("a", 64), TokenizerDigest: strings.Repeat("b", 64), AllowOperatorText: true, AllowRemote: true}})
+			var profile store.Configuration
+			if err != nil || json.Unmarshal(registered.Resource, &profile) != nil {
+				t.Fatal("profile", err)
+			}
+			j := approve(t, f, s, prepared(t, f, s, &profile, "propose", ""))
+			result, err := s.Generate(f.ctx, f.scope, j.ID, "generate-"+reason)
+			if err != nil || result.Job.State != "failed" || result.Job.Code != reason || result.Job.Attempts != 1 {
+				t.Fatalf("want %s: %+v %v", reason, result, err)
+			}
+		})
 	}
 }
 

@@ -125,7 +125,7 @@ func (s *Service) ProbeScheduleArrival(ctx context.Context, scope store.Scope, i
 		}
 		return s.checkArrivalProbe(readCtx, scope, id, owner, fence)
 	}
-	peer, err := openCollectionSourcePeer(readCtx, connection, d.Collection.Source.Kind, check)
+	peer, err := s.openSource(readCtx, scope.Tenant, connection, d.Collection.Source.Kind, check)
 	reason := sourceOpenReason(err, "source_connection_unavailable")
 	state := "attention"
 	var manifest *CollectionManifest

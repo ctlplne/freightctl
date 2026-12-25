@@ -26,7 +26,7 @@ func TestGCSDefinitionRefusesLoosePrefixesWeakerContractsAndUnpinnedTrust(t *tes
 		"parent segment":     func(g *GCSDefinition) { g.Prefix = "acme/../other" },
 		"wildcard":           func(g *GCSDefinition) { g.Prefix = "acme/*" },
 		"long prefix":        func(g *GCSDefinition) { g.Prefix = strings.Repeat("a/", 256) + "a" },
-		"host name address":  func(g *GCSDefinition) { g.Destination.Address = "storage.googleapis.com:443" },
+		"name of one label":  func(g *GCSDefinition) { g.Destination.Address = "storage:443" },
 		"user account":       func(g *GCSDefinition) { g.Destination.ServiceAccount = "someone@example.com" },
 		"unpinned key":       func(g *GCSDefinition) { g.Destination.KeySHA256 = "" },
 		"relative key":       func(g *GCSDefinition) { g.Destination.KeyFile = "gcs-key.json" },

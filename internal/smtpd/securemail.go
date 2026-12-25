@@ -13,6 +13,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/mailsend"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -254,7 +255,7 @@ func (ss *session) relay(ctx context.Context, recipient string, notice, receipt 
 		defer password.Close()
 		dest.User, dest.Password = cfg.Relay.User, bytes.TrimRight(password.Bytes, "\r\n")
 	}
-	conn, err := mailsend.Dial(rctx, dest)
+	conn, err := mailsend.Dial(egress.Configured(rctx), dest)
 	var signIn *mailsend.ReplyError
 	switch {
 	case errors.As(err, &signIn) && signIn.Stage == "AUTH" || errors.Is(err, mailsend.ErrNoAuthPlain) || errors.Is(err, mailsend.ErrNoStartTLS):

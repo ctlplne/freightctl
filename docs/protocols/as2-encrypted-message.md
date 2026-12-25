@@ -75,7 +75,8 @@ access and supply these fields.
   CRLF headers and keeps the file bytes in binary transfer encoding. The
   complete signed entity, including the headers, has an 8 MiB limit.
 - `target` contains `address`, `server_name`, `path` and `ca_sha256`. Give
-  the exact numeric address and port, independent TLS name, canonical
+  the IP address or DNS name with its port (the operator's
+  [network rules](../networks.md) must allow it), independent TLS name, canonical
   absolute path and lowercase SHA-256 hex digest for the destination trust
   material. The command binds these values for effect review.
 - `signer_certificate_sha256` and `recipient_certificate_sha256` pin the
@@ -180,7 +181,7 @@ Use the same tenant, partner, token and custody options as preparation.
    running the worker. A PostgreSQL commit records the lease and POST intent
    before peer contact.
 
-The profile uses TLS 1.3, a numeric socket and the configured TLS name,
+The profile uses TLS 1.3, the reviewed address and the configured TLS name,
 the reviewed POST path, and the original Message-ID, Date and encrypted
 bytes. For a synchronous SHA-256 signed MDN, an HTTP 200 begins receipt
 validation. The signed response must match the peer's
@@ -558,7 +559,7 @@ re-labelled ciphertext conflicts with the recorded outcome. [RFC 4130 section 7.
 Add an `async_receipt` object to the receiving route's protected JSON file.
 Use the receiving account's `write` and `deliver` permissions at root.
 The same account runs the callback job. The configured URL fixes what value
-the peer may supply as `Receipt-Delivery-Option`. The numeric socket and
+the peer may supply as `Receipt-Delivery-Option`. The configured address and
 pinned TLS identity fix where the worker may connect. These inputs describe
 one approved receipt destination for this sender. For example, a local
 trading partner could use this configuration.
@@ -575,14 +576,14 @@ trading partner could use this configuration.
 }
 ```
 
-Use the SHA-256 digest of the exact PEM trust bundle. The numeric port must
+Use the SHA-256 digest of the exact PEM trust bundle. The port must
 match the URL, and `server_name` must match its hostname. A request with a
 different callback URL is rejected before custody. A request with the header
 omitted uses the synchronous role.
 
 The callback path is exactly `/as2/mdn` or the stock Mendelson receiver path
 `/as2/HttpReceiver`. Put the chosen full URL in `url`; the worker posts to
-that same path through the configured numeric socket and pinned TLS identity.
+that same path through the configured address and pinned TLS identity.
 No other path, redirect, hostname change or cleartext downgrade is accepted.
 
 Freightctl commits the verified inbound file and callback intent before

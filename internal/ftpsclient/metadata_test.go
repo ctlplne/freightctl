@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 func TestMetadataBoundsRefuseBeforeAnyConnectionAccess(t *testing.T) {
@@ -62,7 +64,7 @@ func TestMetadataReadsExposeOnlyCompleteBoundedControlBoundBytes(t *testing.T) {
 				}
 				f.files["/batch.ready.json"] = body
 				f.start()
-				client, err := New(context.Background(), f.d, func() error {
+				client, err := New(egresstest.Here(context.Background()), f.d, func() error {
 					if revoked.Load() {
 						return ErrAuthority
 					}

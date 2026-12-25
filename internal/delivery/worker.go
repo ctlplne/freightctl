@@ -157,6 +157,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	defer func() {
 		finish(err != nil || d != nil && (d.State == "blocked" || d.State == "retry" || d.State == "ambiguous"))
 	}()
+	if ctx, err = s.Custody.DB.Connecting(ctx, scope.Tenant); err != nil {
+		return nil, err
+	}
 	admission, _, planned, err := s.begin(ctx, scope, id, false)
 	if err != nil {
 		return nil, err
@@ -227,6 +230,9 @@ func (s *Service) Work(ctx context.Context, scope store.Scope, id string) (d *st
 	}
 	if spec.Source.Size > s.Custody.MaxFile {
 		return s.transition(ctx, scope, id, owner, fence, "blocked", observation("file_budget_exceeded"))
+	}
+	if code := unreachable(ctx, spec); code != "" {
+		return stageFailure(code)
 	}
 	if spec.AS2 != nil {
 		return s.workAS2(ctx, scope, d, spec.AS2, owner, fence, check)
@@ -415,6 +421,10 @@ func (s *Service) Reconcile(ctx context.Context, scope store.Scope, id string) (
 }
 
 func (s *Service) reconcile(ctx context.Context, t *store.Transaction, d *store.Delivery, spec *Definition, management bool) error {
+	ctx, err := t.Connecting(ctx)
+	if err != nil {
+		return err
+	}
 	check := func() error {
 		if err := t.Reauthorize(ctx); err != nil {
 			return err

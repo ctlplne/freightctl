@@ -12,6 +12,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -364,8 +365,13 @@ func (s *Service) completeCollectionWork(ctx context.Context, scope store.Scope,
 // delivery is, in case the partner puts the old key back; the handshake
 // stops before any credential is offered.
 func sourceOpenReason(e error, otherwise string) string {
-	if errors.Is(e, secure.ErrPeerHostKeyChanged) {
+	switch {
+	case errors.Is(e, secure.ErrPeerHostKeyChanged):
 		return "source_host_key_changed"
+	case errors.Is(e, egress.ErrNotAllowed):
+		return "network_not_allowed"
+	case errors.Is(e, egress.ErrName):
+		return "source_name_unknown"
 	}
 	return otherwise
 }
@@ -514,7 +520,7 @@ func (s *Service) WorkCollection(ctx context.Context, scope store.Scope, id, key
 			return nil
 		}
 		var e error
-		peer, e = openCollectionSourcePeer(ctx, connection, d.Source.Kind, check)
+		peer, e = s.openSource(ctx, scope.Tenant, connection, d.Source.Kind, check)
 		return e
 	}
 	if j.Manifest == nil {

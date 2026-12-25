@@ -37,7 +37,7 @@ func TestFTPSDefinitionFreezesDistinctReceiverContractAndRefusesMixedAuthority(t
 		"exclusive rename promise":    func(d *Definition) { d.FTPS.ReceiverContract.Rename = "no-replace" },
 		"no duplicate contract":       func(d *Definition) { d.FTPS.ReceiverContract.Duplicates = "none" },
 		"no contract identity":        func(d *Definition) { d.FTPS.ReceiverContract.DocumentSHA256 = "" },
-		"external destination":        func(d *Definition) { d.FTPS.Destination.Address = "192.0.2.1:990" },
+		"destination of no machine":   func(d *Definition) { d.FTPS.Destination.Address = "0.0.0.0:990" },
 		"plaintext mode":              func(d *Definition) { d.FTPS.Destination.Mode = "ftp" },
 		"missing credential identity": func(d *Definition) { d.FTPS.Destination.PasswordSHA256 = "" },
 	} {

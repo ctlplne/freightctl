@@ -9,6 +9,8 @@ import (
 	"errors"
 	"net"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress"
 )
 
 // DialICAPS opens an ICAP connection inside TLS 1.3. Only the certificates
@@ -21,8 +23,25 @@ func DialICAPS(ctx context.Context, address, serverName string, caPEM []byte) (n
 		return nil, errors.New("ICAP trust anchor and server name required")
 	}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: pool, ServerName: serverName}
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second}, Config: cfg}
-	return d.DialContext(ctx, "tcp", address)
+	return dialTLS(ctx, address, 5*time.Second, cfg)
+}
+
+// dialTLS connects to a server a tenant named, through the installation's
+// network rules (internal/egress), and completes the handshake; timeout covers
+// both.
+func dialTLS(ctx context.Context, address string, timeout time.Duration, config *tls.Config) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	raw, err := egress.Dial(ctx, address, timeout)
+	if err != nil {
+		return nil, err
+	}
+	conn := tls.Client(raw, config)
+	if err = conn.HandshakeContext(ctx); err != nil {
+		raw.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // CertificatesOnlyPEM reports whether data is one or more PEM certificates

@@ -18,6 +18,8 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
@@ -281,7 +283,7 @@ func TestClientRefusesTCPClosedDataWithoutTLSShutdown(t *testing.T) {
 			payload := []byte("exact bytes but no TLS close notification")
 			f.files["/stage"] = payload
 			f.start()
-			c, err := New(context.Background(), f.d, func() error { return nil })
+			c, err := New(egresstest.Here(context.Background()), f.d, func() error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -303,7 +305,7 @@ func TestClientTransferModesAndExactReadback(t *testing.T) {
 		t.Run(map[bool]string{false: "explicit", true: "implicit"}[implicit], func(t *testing.T) {
 			f := newFixture(t, implicit)
 			f.start()
-			c, err := New(context.Background(), f.d, func() error { return nil })
+			c, err := New(egresstest.Here(context.Background()), f.d, func() error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -343,7 +345,7 @@ func TestClientPASVIgnoresAdvertisedForeignAddressAndResumes(t *testing.T) {
 	payload := bytes.Repeat([]byte("resume"), 20000)
 	f.files["/stage.bin"] = append([]byte{}, payload[:65536]...)
 	f.start()
-	c, err := New(context.Background(), f.d, func() error { return nil })
+	c, err := New(egresstest.Here(context.Background()), f.d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +363,7 @@ func TestClientDoesNotInventLostCompletionOrAutomaticRetry(t *testing.T) {
 	f := newFixture(t, false)
 	f.drop = true
 	f.start()
-	c, err := New(context.Background(), f.d, func() error { return nil })
+	c, err := New(egresstest.Here(context.Background()), f.d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +407,7 @@ func TestClientRequiresResumedDataAndTrustedControlBeforeCredentials(t *testing.
 				f.fresh = true
 			}
 			f.start()
-			c, err := New(context.Background(), d, func() error { return nil })
+			c, err := New(egresstest.Here(context.Background()), d, func() error { return nil })
 			if mode == "fresh-data" {
 				if err != nil {
 					t.Fatal(err)
@@ -438,7 +440,7 @@ func TestClientSourceIntegrityAndLiveGuardCannotPublish(t *testing.T) {
 			f := newFixture(t, false)
 			f.start()
 			var revoke atomic.Bool
-			c, err := New(context.Background(), f.d, func() error {
+			c, err := New(egresstest.Here(context.Background()), f.d, func() error {
 				if revoke.Load() {
 					return errors.New("private policy details")
 				}
@@ -489,7 +491,7 @@ func TestClientReplyAndPassivePortBounds(t *testing.T) {
 	f := newFixture(t, false)
 	f.banner = "220 " + strings.Repeat("x", 4096)
 	f.start()
-	if c, err := New(context.Background(), f.d, func() error { return nil }); err == nil {
+	if c, err := New(egresstest.Here(context.Background()), f.d, func() error { return nil }); err == nil {
 		c.Close()
 		t.Fatal("oversized banner accepted")
 	}
@@ -498,7 +500,7 @@ func TestClientReplyAndPassivePortBounds(t *testing.T) {
 func TestClientCanceledOrRevokedOperationClosesOwnedSockets(t *testing.T) {
 	f := newFixture(t, false)
 	f.start()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(egresstest.Here(context.Background()))
 	c, err := New(ctx, f.d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -516,16 +518,31 @@ func TestClientCanceledOrRevokedOperationClosesOwnedSockets(t *testing.T) {
 	}
 }
 
+// The operator's rules and a name without an address are reasons of their own,
+// and nobody is contacted for either. Any other failure stays one word.
+func TestNetworkReasonsReachTheCaller(t *testing.T) {
+	f := newFixture(t, true)
+	f.start()
+	for address, want := range map[string]error{"10.255.255.1:990": egress.ErrNotAllowed, "nobody.invalid:990": egress.ErrName, "127.0.0.1:1": nil} {
+		d := f.d
+		d.Address = address
+		_, err := New(egresstest.Here(t.Context()), d, func() error { return nil })
+		if err == nil || want != nil && !errors.Is(err, want) || want == nil && (errors.Is(err, egress.ErrUnreachable) || !errors.Is(err, secure.ErrFTPSClient)) {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+}
+
 func TestClientPathGrammarAndMandatoryGuardBeforeNetwork(t *testing.T) {
 	for _, path := range []string{"relative", "/../escape", "/a\r\nDELE /other", "/a//b", "/.freightctl/uploads/id", "/CON", "/trailing."} {
 		if validPath(path) {
 			t.Fatal("unsafe path", path)
 		}
 	}
-	if _, err := New(context.Background(), secure.FTPSDestination{}, nil); !errors.Is(err, ErrInput) {
+	if _, err := New(egresstest.Here(context.Background()), secure.FTPSDestination{}, nil); !errors.Is(err, ErrInput) {
 		t.Fatal("missing live guard accepted", err)
 	}
-	if _, err := New(context.Background(), secure.FTPSDestination{}, func() error { return errors.New("private details") }); !errors.Is(err, ErrAuthority) {
+	if _, err := New(egresstest.Here(context.Background()), secure.FTPSDestination{}, func() error { return errors.New("private details") }); !errors.Is(err, ErrAuthority) {
 		t.Fatal("denied guard reached dial", err)
 	}
 }

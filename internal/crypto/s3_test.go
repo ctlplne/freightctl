@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 // AWS Signature Version 4 examples for S3 (AWS documentation, "Signature
@@ -54,7 +56,7 @@ func TestS3KeysAndDestinationsArePlainAndPinned(t *testing.T) {
 		t.Fatal("refused a pinned destination")
 	}
 	for name, change := range map[string]func(*S3Destination){
-		"dns address":   func(d *S3Destination) { d.Address = "s3.example.com:443" },
+		"capital name":  func(d *S3Destination) { d.Address = "S3.example.com:443" },
 		"ip bucket":     func(d *S3Destination) { d.Bucket = "192.168.1.1" },
 		"upper bucket":  func(d *S3Destination) { d.Bucket = "Partner" },
 		"dotted bucket": func(d *S3Destination) { d.Bucket = "a..b" },
@@ -90,19 +92,19 @@ func TestS3PartNeedsTheServiceToEchoTheExactChecksum(t *testing.T) {
 	d := S3Destination{Address: read.Address, ServerName: read.ServerName, CAFile: read.CAFile, CASHA256: read.CASHA256, Region: "us-east-1",
 		Bucket: "partner-inbound", AccessKeyID: "freightctl-acme", SecretFile: read.TokenFile, SecretSHA256: read.TokenSHA256}
 	data := []byte("invoice 1001\n")
-	client, err := NewS3DeliveryClient(t.Context(), d, "acme/invoices/x-invoices.csv", "x", int64(len(data)), Digest(data), func() error { return nil })
+	client, err := NewS3DeliveryClient(egresstest.Here(t.Context()), d, "acme/invoices/x-invoices.csv", "x", int64(len(data)), Digest(data), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
 	for name, reply := range map[string]string{"no echo": "", "other echo": s3Base64SHA256([]byte("other")), "hex echo": Digest(data)} {
 		echo.Store(reply)
-		if _, err := client.uploadPart(t.Context(), "upload", 1, data); !errors.Is(err, ErrS3) {
+		if _, err := client.uploadPart(egresstest.Here(t.Context()), "upload", 1, data); !errors.Is(err, ErrS3) {
 			t.Errorf("%s: the part counted without the service checking it: %v", name, err)
 		}
 	}
 	echo.Store(s3Base64SHA256(data))
-	if part, err := client.uploadPart(t.Context(), "upload", 1, data); err != nil || part.ChecksumSHA256 != s3Base64SHA256(data) {
+	if part, err := client.uploadPart(egresstest.Here(t.Context()), "upload", 1, data); err != nil || part.ChecksumSHA256 != s3Base64SHA256(data) {
 		t.Fatal("the exact echo was refused:", part, err)
 	}
 }

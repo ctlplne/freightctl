@@ -30,6 +30,8 @@ For reviewed calendars, bounded published-file selection and restartable ordered
 
 For a protected SFTPGo Community export, see the [offline migration planner](docs/sftpgo-migration.md). Review its rule/action links and calendar fragments before drafting destination workflows. Before a cut-over or rollback, [pause and drain](docs/partner-automation.md) stops a partner's schedules from starting new work and counts what is still under way; freeze windows stop cut-overs during busy periods.
 
+Tenants name the servers their files go to and come from, by address or DNS name. Whoever runs the installation decides once which networks those servers may be in: see [where freightctl may connect](docs/networks.md).
+
 To try freightctl without real files, [seed safe sample data](docs/demo.md) into a folder of its own.
 
 For a checksummed export of selected authorized revisions, see the [portable file bundle](docs/file-bundle.md).

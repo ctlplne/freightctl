@@ -470,7 +470,7 @@ func (s *Service) Generate(ctx context.Context, scope store.Scope, id, key strin
 			}
 		}
 	}()
-	response, backendErr := generate(ctx, *p, j.Context, j.ContextHash)
+	response, backendErr := s.ask(ctx, scope.Tenant, *p, j.Context, j.ContextHash)
 	close(stop)
 	<-done
 	// Use a fresh bounded recording context after a timeout/cancellation. Lost
@@ -505,7 +505,7 @@ func (s *Service) Generate(ctx context.Context, scope store.Scope, id, key strin
 		currentJob.Code = "context_changed"
 	} else if backendErr != nil {
 		currentJob.State = "failed"
-		currentJob.Code = "backend_failed"
+		currentJob.Code = backendFailure(backendErr)
 	} else {
 		currentJob.OutputHash = secure.Digest([]byte(response.Output))
 		validated, validationErr := validateOutput(currentJob, response.Output)

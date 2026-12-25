@@ -62,7 +62,7 @@ ICAP (RFC 3507) is how proxies and file gateways hand content to a separate anti
 | Field | Meaning |
 | --- | --- |
 | `kind` | `icap-respmod-v1` |
-| `icap.address` | IP literal and port, such as `127.0.0.1:1344` or `[::1]:1344`. A host name is refused, so a resolver cannot redirect scans. |
+| `icap.address` | IP address or DNS name and port, such as `icap.corp.example:11344` or `127.0.0.1:1344`. A scanner usually stands inside your own network, which the operator's [network rules](networks.md) must allow; until then the check fails with `network_not_allowed` and the file stays held. A name that leads elsewhere reaches nobody who could answer: the service must hold a certificate for `icap.server_name` from the pinned CA. |
 | `icap.server_name` | The DNS name the service certificate must carry. |
 | `icap.service` | Service path and arguments, at most 512 bytes, such as `/virus_scan?allow204=on&force=on&sizelimit=off&mode=simple`. |
 | `socket_reference` | Empty. |

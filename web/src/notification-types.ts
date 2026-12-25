@@ -1,5 +1,6 @@
 import { ApiError, object, uuid } from "./types";
 import { instant } from "./audit-history-types";
+import { asServerAddress } from "./server-address";
 
 // File-published notifications (docs/notifications.md). A subscription is a
 // doorbell on one folder: when a complete file lands there, freightctl posts
@@ -140,7 +141,7 @@ function asEndpoint(value: unknown): NotificationEndpoint {
     "secret_sha256",
   ]);
   const e: NotificationEndpoint = {
-    address: text(o.address, 64),
+    address: asServerAddress(o.address),
     server_name: text(o.server_name, 253),
     path: text(o.path, 512),
     ca_reference: text(o.ca_reference, 1024),
@@ -148,11 +149,7 @@ function asEndpoint(value: unknown): NotificationEndpoint {
     secret_reference: text(o.secret_reference, 1024),
     secret_sha256: digest(o.secret_sha256),
   };
-  if (
-    !e.path.startsWith("/") ||
-    !/^[^:]+:[0-9]{1,5}$|^\[[0-9a-fA-F:.]+\]:[0-9]{1,5}$/.test(e.address)
-  )
-    bad();
+  if (!e.path.startsWith("/")) bad();
   return e;
 }
 
@@ -176,7 +173,7 @@ function asMail(value: unknown): NotificationMail {
     return m;
   };
   const m: NotificationMail = {
-    address: text(o.address, 64),
+    address: asServerAddress(o.address),
     server_name: text(o.server_name, 253),
     ca_reference: text(o.ca_reference, 1024),
     ca_sha256: digest(o.ca_sha256),

@@ -12,6 +12,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/pesit"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
@@ -108,7 +109,7 @@ func (p *Puller) PullOnce(ctx context.Context) (*PullResult, error) {
 	if len(value) < 1 || len(value) > 8 {
 		return nil, ErrConfiguration
 	}
-	conn, err := secure.DialPeSIT(ctx, p.cfg.Destination)
+	conn, err := secure.DialPeSIT(egress.Configured(ctx), p.cfg.Destination)
 	if err != nil {
 		return nil, err
 	}

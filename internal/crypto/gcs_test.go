@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
@@ -125,7 +126,7 @@ func gcsSource(t *testing.T, data []byte) *os.File {
 func gcsTestClient(t *testing.T, d GCSDestination, data []byte) (*GCSDeliveryClient, *os.File) {
 	t.Helper()
 	source := gcsSource(t, data)
-	client, err := NewGCSDeliveryClient(t.Context(), d, gcsTestName, "x", int64(len(data)), Digest(data), source, func() error { return nil })
+	client, err := NewGCSDeliveryClient(egresstest.Here(t.Context()), d, gcsTestName, "x", int64(len(data)), Digest(data), source, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +172,7 @@ func TestGCSDestinationsPinTrustAndNameTheAccount(t *testing.T) {
 		t.Fatal("refused a pinned destination")
 	}
 	for name, change := range map[string]func(*GCSDestination){
-		"dns address":       func(d *GCSDestination) { d.Address = "storage.googleapis.com:443" },
+		"name of one label": func(d *GCSDestination) { d.Address = "storage:443" },
 		"ip server name":    func(d *GCSDestination) { d.ServerName = "127.0.0.1" },
 		"upper bucket":      func(d *GCSDestination) { d.Bucket = "Partner" },
 		"short bucket":      func(d *GCSDestination) { d.Bucket = "pa" },
@@ -293,13 +294,13 @@ func TestGCSStatusesMapToTheirMeaning(t *testing.T) {
 		{500, ErrGCSBusy}, {408, ErrGCSBusy}, {400, ErrGCS},
 	} {
 		reply.Store(int64(c.status))
-		if err := client.RequireAbsent(t.Context()); c.want == nil && err != nil || c.want != nil && !errors.Is(err, c.want) {
+		if err := client.RequireAbsent(egresstest.Here(t.Context())); c.want == nil && err != nil || c.want != nil && !errors.Is(err, c.want) {
 			t.Errorf("%d: %v", c.status, err)
 		}
 	}
 	for status, want := range map[int]error{404: ErrGCSNotFound, 412: ErrGCSOccupied, 403: ErrGCSDenied, 401: ErrGCSCredential, 503: ErrGCSBusy} {
 		reply.Store(int64(status))
-		if _, err := client.open(t.Context()); !errors.Is(err, want) {
+		if _, err := client.open(egresstest.Here(t.Context())); !errors.Is(err, want) {
 			t.Errorf("open %d: %v", status, err)
 		}
 	}
@@ -404,14 +405,14 @@ func TestGCSResumableUploadFinalizesAndReadsBack(t *testing.T) {
 	}
 	s, d := gcsServiceFixture(t)
 	client, source := gcsTestClient(t, d, data)
-	if err := client.RequireAbsent(t.Context()); err != nil {
+	if err := client.RequireAbsent(egresstest.Here(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	upload, err := client.Upload(t.Context(), source)
+	upload, err := client.Upload(egresstest.Here(t.Context()), source)
 	if err != nil || upload.Chunks != 3 || s.object != nil {
 		t.Fatal("upload:", upload, err, s.object != nil)
 	}
-	object, err := client.Finalize(t.Context(), upload, source)
+	object, err := client.Finalize(egresstest.Here(t.Context()), upload, source)
 	if err != nil {
 		t.Fatal("finalize:", err)
 	}
@@ -419,15 +420,15 @@ func TestGCSResumableUploadFinalizesAndReadsBack(t *testing.T) {
 	if meta["freightctl_delivery"] != "x" || meta["freightctl_sha256"] != Digest(data) || meta["freightctl_size"] != strconv.Itoa(len(data)) {
 		t.Fatal("declared metadata:", meta)
 	}
-	if read, err := client.VerifyFinal(t.Context(), object.Generation); err != nil || read.Generation != object.Generation {
+	if read, err := client.VerifyFinal(egresstest.Here(t.Context()), object.Generation); err != nil || read.Generation != object.Generation {
 		t.Fatal("read-back:", read, err)
 	}
-	if _, err := client.VerifyFinal(t.Context(), "1700000000000002"); err == nil {
+	if _, err := client.VerifyFinal(egresstest.Here(t.Context()), "1700000000000002"); err == nil {
 		t.Fatal("read-back accepted another generation")
 	}
 	s.media = append([]byte(nil), data...)
 	s.media[5] ^= 1
-	if _, err := client.VerifyFinal(t.Context(), object.Generation); !errors.Is(err, ErrGCS) {
+	if _, err := client.VerifyFinal(egresstest.Here(t.Context()), object.Generation); !errors.Is(err, ErrGCS) {
 		t.Fatal("read-back accepted other bytes:", err)
 	}
 }
@@ -435,11 +436,11 @@ func TestGCSResumableUploadFinalizesAndReadsBack(t *testing.T) {
 func TestGCSEmptyFileFinalizesInOneRequest(t *testing.T) {
 	s, d := gcsServiceFixture(t)
 	client, source := gcsTestClient(t, d, nil)
-	upload, err := client.Upload(t.Context(), source)
+	upload, err := client.Upload(egresstest.Here(t.Context()), source)
 	if err != nil || upload.Chunks != 1 {
 		t.Fatal(upload, err)
 	}
-	if _, err = client.Finalize(t.Context(), upload, source); err != nil || s.object["size"] != "0" {
+	if _, err = client.Finalize(egresstest.Here(t.Context()), upload, source); err != nil || s.object["size"] != "0" {
 		t.Fatal(err, s.object)
 	}
 }
@@ -457,7 +458,7 @@ func TestGCSAcknowledgementsMustDescribeExactlyThisUpload(t *testing.T) {
 		s, d := gcsServiceFixture(t)
 		s.rangeReply = reply
 		client, source := gcsTestClient(t, d, data)
-		if _, err := client.Upload(t.Context(), source); !errors.Is(err, ErrGCS) {
+		if _, err := client.Upload(egresstest.Here(t.Context()), source); !errors.Is(err, ErrGCS) {
 			t.Errorf("%s: chunk counted: %v", name, err)
 		}
 	}
@@ -481,11 +482,11 @@ func TestGCSAcknowledgementsMustDescribeExactlyThisUpload(t *testing.T) {
 			return copy
 		}
 		client, source := gcsTestClient(t, d, data)
-		upload, err := client.Upload(t.Context(), source)
+		upload, err := client.Upload(egresstest.Here(t.Context()), source)
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		if _, err = client.Finalize(t.Context(), upload, source); !errors.Is(err, ErrGCS) {
+		if _, err = client.Finalize(egresstest.Here(t.Context()), upload, source); !errors.Is(err, ErrGCS) {
 			t.Errorf("%s: finalization counted: %v", name, err)
 		}
 	}
@@ -498,11 +499,11 @@ func TestGCSSessionCapabilityNeverReachesAnError(t *testing.T) {
 	s, d := gcsServiceFixture(t)
 	s.cut = true
 	client, source := gcsTestClient(t, d, []byte("invoice 1001\n"))
-	upload, err := client.Upload(t.Context(), source)
+	upload, err := client.Upload(egresstest.Here(t.Context()), source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Finalize(t.Context(), upload, source)
+	_, err = client.Finalize(egresstest.Here(t.Context()), upload, source)
 	if err == nil || strings.Contains(err.Error(), gcsTestSession) || strings.Contains(err.Error(), "upload_id") || strings.Contains(err.Error(), "Bearer") {
 		t.Fatalf("a transport error carried the session or credential: %v", err)
 	}

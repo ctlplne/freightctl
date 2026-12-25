@@ -314,7 +314,7 @@ Each round:
 
 1. **Ask.** freightctl signs an ebMS `PullRequest` for the channel with the
    agreement's receipt key (the same key that signs receipts) and posts it
-   over TLS 1.3 to the numeric address, trusting only the pinned CA for
+   over TLS 1.3 to that address, trusting only the pinned CA for
    `server_name`. The partner's MSH authorises the pull by that signature:
    only the holder of freightctl's key can empty freightctl's channel.
 2. **Take.** If something waits, the answer is the signed user message.

@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 // oftpTLSPeer listens with a self-signed certificate for name and echoes
@@ -63,7 +65,7 @@ func oftpTLSPeer(t *testing.T, name string, version uint16) OFTPDestination {
 
 func TestDialOFTPTrustsOnlyThePinnedCAOverTLS13(t *testing.T) {
 	d := oftpTLSPeer(t, "oftp.partner.test", tls.VersionTLS13)
-	conn, err := DialOFTP(context.Background(), d)
+	conn, err := DialOFTP(egresstest.Here(context.Background()), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +91,11 @@ func TestDialOFTPTrustsOnlyThePinnedCAOverTLS13(t *testing.T) {
 	for name, bad := range map[string]OFTPDestination{
 		"other server name": other, "certificate from another CA": stranger, "CA file changed": changed, "host name address": named,
 	} {
-		if _, err := DialOFTP(context.Background(), bad); !errors.Is(err, ErrOFTPTrust) {
+		if _, err := DialOFTP(egresstest.Here(context.Background()), bad); !errors.Is(err, ErrOFTPTrust) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if conn, err := DialOFTP(context.Background(), old); err == nil {
+	if conn, err := DialOFTP(egresstest.Here(context.Background()), old); err == nil {
 		conn.Close()
 		t.Error("TLS 1.2 partner accepted")
 	}

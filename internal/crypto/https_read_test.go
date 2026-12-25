@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
@@ -63,18 +64,18 @@ func TestHTTPSReadRefusesBroadenedCredentialAndMutableTrustBeforeContact(t *test
 			t.Fatal("fixture must have actual owner-only access before protocol proof")
 		}
 	}
-	client, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil })
+	client, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
 	broadenPrivateFileForTest(t, d.TokenFile)
-	if _, err = client.Get(t.Context(), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 0 {
+	if _, err = client.Get(egresstest.Here(t.Context()), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 0 {
 		t.Fatal("broadened credential was accepted or contacted the source")
 	}
 	setReferenceAccessForTest(t, d.TokenFile, 0600)
 	setReferenceAccessForTest(t, d.CAFile, 0666)
-	if mutable, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil }); err == nil {
+	if mutable, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, func() error { return nil }); err == nil {
 		mutable.Close()
 		t.Fatal("another principal could modify pinned trust material")
 	} else if !errors.Is(err, ErrHTTPSRead) || hits.Load() != 0 {
@@ -85,10 +86,10 @@ func TestHTTPSReadRefusesBroadenedCredentialAndMutableTrustBeforeContact(t *test
 func TestHTTPSReadPinsNativeEndpointAndHasNoAmbientAuthority(t *testing.T) {
 	d := HTTPSReadDestination{Address: "127.0.0.1:443", ServerName: "localhost", CAFile: filepath.Join(t.TempDir(), "ca"), CASHA256: strings.Repeat("a", 64), TokenFile: filepath.Join(t.TempDir(), "token"), TokenSHA256: strings.Repeat("b", 64)}
 	if ValidateHTTPSReadDestination(d) != nil {
-		t.Fatal("exact numeric endpoint/reference shape refused")
+		t.Fatal("exact endpoint/reference shape refused")
 	}
 	for _, change := range []func(*HTTPSReadDestination){
-		func(d *HTTPSReadDestination) { d.Address = "source.invalid:443" },
+		func(d *HTTPSReadDestination) { d.Address = "source:443" },
 		func(d *HTTPSReadDestination) { d.Address = "0.0.0.0:443" },
 		func(d *HTTPSReadDestination) { d.Address = "224.0.0.1:443" },
 		func(d *HTTPSReadDestination) { d.Address = "[ff00::1]:443" },
@@ -125,12 +126,12 @@ func TestHTTPSReadVerifiedTLSExactBytesAndCurrentAuthority(t *testing.T) {
 		}
 		return nil
 	}
-	client, err := NewHTTPSReadClient(t.Context(), d, check)
+	client, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, check)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	response, err := client.Get(t.Context(), "/remote/source.dat")
+	response, err := client.Get(egresstest.Here(t.Context()), "/remote/source.dat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestHTTPSReadVerifiedTLSExactBytesAndCurrentAuthority(t *testing.T) {
 	if err != nil || !bytes.Equal(received, data) || response.StatusCode != 200 || malformed.Load() != 0 || hits.Load() != 1 {
 		t.Fatal("verified read changed bytes,request shape or TLS policy")
 	}
-	response, err = client.Get(t.Context(), "/remote/source.dat")
+	response, err = client.Get(egresstest.Here(t.Context()), "/remote/source.dat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestHTTPSReadVerifiedTLSExactBytesAndCurrentAuthority(t *testing.T) {
 	if n, err := response.Body.Read(first[:]); n != 0 || !errors.Is(err, denied) {
 		t.Fatal("withdrawn authority retained an active byte stream")
 	}
-	if _, err = client.Get(t.Context(), "/remote/source.dat"); !errors.Is(err, denied) || hits.Load() != 2 {
+	if _, err = client.Get(egresstest.Here(t.Context()), "/remote/source.dat"); !errors.Is(err, denied) || hits.Load() != 2 {
 		t.Fatal("withdrawn authority contacted the peer again")
 	}
 }
@@ -166,11 +167,11 @@ func TestHTTPSReadNeverFollowsRedirectOrAcceptsWrongTLSIdentity(t *testing.T) {
 		w.WriteHeader(302)
 	}))
 	check := func() error { return nil }
-	client, err := NewHTTPSReadClient(t.Context(), d, check)
+	client, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, check)
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := client.Get(t.Context(), "/redirect")
+	response, err := client.Get(egresstest.Here(t.Context()), "/redirect")
 	if err != nil || response.StatusCode != 302 {
 		t.Fatal("original redirect was not preserved for protocol refusal")
 	}
@@ -180,12 +181,12 @@ func TestHTTPSReadNeverFollowsRedirectOrAcceptsWrongTLSIdentity(t *testing.T) {
 		t.Fatal("source redirect changed recipient or leaked credentials")
 	}
 	d.ServerName = "wrong.invalid"
-	wrong, err := NewHTTPSReadClient(t.Context(), d, check)
+	wrong, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, check)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer wrong.Close()
-	if _, err = wrong.Get(t.Context(), "/redirect"); !errors.Is(err, ErrHTTPSRead) || !errors.Is(err, ErrPeerCertificateNameMismatch) || outsideHits.Load() != 0 {
+	if _, err = wrong.Get(egresstest.Here(t.Context()), "/redirect"); !errors.Is(err, ErrHTTPSRead) || !errors.Is(err, ErrPeerCertificateNameMismatch) || outsideHits.Load() != 0 {
 		t.Fatal("wrong TLS identity was accepted or not named", err)
 	}
 }
@@ -224,12 +225,12 @@ func TestHTTPSReadNamesAnExpiredPartnerCertificate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	client, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil })
+	client, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	if _, err = client.Get(t.Context(), "/file"); !errors.Is(err, ErrHTTPSRead) || !errors.Is(err, ErrPeerCertificateExpired) || hits.Load() != 0 {
+	if _, err = client.Get(egresstest.Here(t.Context()), "/file"); !errors.Is(err, ErrHTTPSRead) || !errors.Is(err, ErrPeerCertificateExpired) || hits.Load() != 0 {
 		t.Fatal("an expired partner certificate was accepted or not named", err)
 	}
 }
@@ -241,7 +242,7 @@ func TestHTTPSReadCloseInterruptsAnActiveResponse(t *testing.T) {
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
 	}))
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(egresstest.Here(t.Context()), 5*time.Second)
 	defer cancel()
 	client, err := NewHTTPSReadClient(ctx, d, func() error { return nil })
 	if err != nil {
@@ -279,15 +280,15 @@ func TestHTTPSReadReopensApprovedCredentialAndRejectsChangedTrustBeforeContact(t
 	check := func() error { return nil }
 	wrong := d
 	wrong.CASHA256 = strings.Repeat("a", 64)
-	if _, err := NewHTTPSReadClient(t.Context(), wrong, check); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 0 {
+	if _, err := NewHTTPSReadClient(egresstest.Here(t.Context()), wrong, check); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 0 {
 		t.Fatal("changed pinned CA was accepted or contacted the source")
 	}
-	client, err := NewHTTPSReadClient(t.Context(), d, check)
+	client, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, check)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	response, err := client.Get(t.Context(), "/source")
+	response, err := client.Get(egresstest.Here(t.Context()), "/source")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +300,7 @@ func TestHTTPSReadReopensApprovedCredentialAndRejectsChangedTrustBeforeContact(t
 	if err = os.WriteFile(d.TokenFile, []byte("changed-protected-fixture-token"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = client.Get(t.Context(), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 1 {
+	if _, err = client.Get(egresstest.Here(t.Context()), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 1 {
 		t.Fatal("changed credential bytes reused the old approval or contacted the source")
 	}
 }
@@ -344,12 +345,12 @@ func TestHTTPSReadBasicUsesExactTLSCredentialWithoutBearerFallback(t *testing.T)
 			t.Fatal("Basic credentials were inferred,aliased or mixed with bearer authority")
 		}
 	}
-	client, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil })
+	client, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	response, err := client.Get(t.Context(), "/source")
+	response, err := client.Get(egresstest.Here(t.Context()), "/source")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +362,7 @@ func TestHTTPSReadBasicUsesExactTLSCredentialWithoutBearerFallback(t *testing.T)
 	if err = os.WriteFile(d.PasswordFile, []byte("changed-protected-password"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = client.Get(t.Context(), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 1 {
+	if _, err = client.Get(egresstest.Here(t.Context()), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 1 {
 		t.Fatal("changed password reused an old approval or contacted the source")
 	}
 	control := []byte("invalid\npassword")
@@ -369,12 +370,12 @@ func TestHTTPSReadBasicUsesExactTLSCredentialWithoutBearerFallback(t *testing.T)
 		t.Fatal(err)
 	}
 	d.PasswordSHA256 = Digest(control)
-	invalid, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil })
+	invalid, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer invalid.Close()
-	if _, err = invalid.Get(t.Context(), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 1 {
+	if _, err = invalid.Get(egresstest.Here(t.Context()), "/source"); !errors.Is(err, ErrHTTPSRead) || hits.Load() != 1 {
 		t.Fatal("control bytes entered a Basic credential or reached the source")
 	}
 }

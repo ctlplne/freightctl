@@ -14,6 +14,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 	"github.com/pkg/sftp"
@@ -127,7 +128,7 @@ func (s *sftpPackets) Read(p []byte) (int, error) {
 // open starts one read-only SFTP session. Sessions are short (the pinned
 // transport bounds each connection), so the copy opens one per file.
 func (src SFTPSource) open(ctx context.Context) (*sftp.Client, io.Closer, error) {
-	stream, err := secure.DialSFTP(ctx, src.Destination)
+	stream, err := secure.DialSFTP(egress.Configured(ctx), src.Destination)
 	if err != nil {
 		return nil, nil, err
 	}

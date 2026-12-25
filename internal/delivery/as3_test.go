@@ -41,8 +41,8 @@ func TestAS3DefinitionRefusesLooseServersNamesReferencesAndContracts(t *testing.
 		t.Fatal("a partner account confined to its route folder was refused")
 	}
 	for name, change := range map[string]func(*AS3Definition){
-		"remote address":           func(a *AS3Definition) { a.Destination.Address = "192.0.2.10:21" },
-		"host name address":        func(a *AS3Definition) { a.Destination.Address = "ftp.partner.example:21" },
+		"address of no machine":    func(a *AS3Definition) { a.Destination.Address = "0.0.0.0:21" },
+		"name of one label":        func(a *AS3Definition) { a.Destination.Address = "ftphost:21" },
 		"plain FTP mode":           func(a *AS3Definition) { a.Destination.Mode = "plain" },
 		"unpinned CA":              func(a *AS3Definition) { a.Destination.CASHA256 = "" },
 		"unpinned password":        func(a *AS3Definition) { a.Destination.PasswordSHA256 = "" },

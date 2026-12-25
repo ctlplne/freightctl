@@ -15,7 +15,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"net/netip"
 	"os"
 	"regexp"
 	"strings"
@@ -25,6 +24,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/delegation"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -81,9 +81,8 @@ func ParseConfig(r io.Reader) (*Config, error) {
 	if c.AccountLifetime == 0 {
 		c.AccountLifetime = 900
 	}
-	address, err := netip.ParseAddrPort(c.Address)
-	if c.Schema != 1 || !store.ValidID(c.Tenant) || !store.ValidID(c.Partner) || err != nil || address.Port() == 0 || address.Addr().Zone() != "" ||
-		address.String() != c.Address || address.Addr().IsUnspecified() || len(c.ServerName) > 253 || !namePattern.MatchString(c.ServerName) ||
+	if c.Schema != 1 || !store.ValidID(c.Tenant) || !store.ValidID(c.Partner) || !egress.ValidAddress(c.Address) ||
+		len(c.ServerName) > 253 || !namePattern.MatchString(c.ServerName) ||
 		c.CAFile == "" || c.ClientCertFile == "" || c.ClientKeyRef == "" || c.ManagerTokenRef == "" || !nasPattern.MatchString(c.NASIdentifier) ||
 		c.AccountLifetime < 10 || c.AccountLifetime > 86400 || delegation.ValidateRoles(c.Roles) != nil {
 		return nil, ErrConfiguration

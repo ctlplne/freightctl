@@ -157,8 +157,8 @@ func verifyOFTPResponse(content []byte, max int, signature []byte, suite int, ce
 // TLS identity could not be established; nothing was sent.
 var ErrOFTPTrust = errors.New("OFTP partner trust reference changed or TLS identity unverified")
 
-// OFTPDestination is one partner OFTP2 station over TLS: a numeric address,
-// the name its TLS certificate must carry, and the one CA (a PEM file,
+// OFTPDestination is one partner OFTP2 station over TLS: its address, the
+// name its TLS certificate must carry, and the one CA (a PEM file,
 // pinned by SHA-256) that must issue it.
 type OFTPDestination struct {
 	Address    string `json:"address"`
@@ -171,9 +171,9 @@ func (d OFTPDestination) Valid() bool {
 	return ValidHTTPSPeer(d.Address, d.ServerName) && ValidAS2CertificateReference(d.CAFile) && httpsReadDigest(d.CASHA256)
 }
 
-// DialOFTP opens a TLS 1.3 connection to the pinned address, trusting only
-// the pinned CA for the configured server name. No name resolution decides
-// where the bytes go, and no session ticket is kept.
+// DialOFTP opens a TLS 1.3 connection to the configured address, trusting only
+// the pinned CA for the configured server name. The certificate, and not the
+// address, decides who gets the bytes, and no session ticket is kept.
 func DialOFTP(ctx context.Context, d OFTPDestination) (net.Conn, error) {
 	if !d.Valid() {
 		return nil, ErrOFTPTrust
@@ -183,8 +183,7 @@ func DialOFTP(ctx context.Context, d OFTPDestination) (net.Conn, error) {
 		return nil, ErrOFTPTrust
 	}
 	trust.MinVersion, trust.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
-	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 15 * time.Second}, Config: trust}
-	conn, err := dialer.DialContext(ctx, "tcp", d.Address)
+	conn, err := dialTLS(ctx, d.Address, 10*time.Second, trust)
 	if err != nil {
 		var unknown x509.UnknownAuthorityError
 		var invalid x509.CertificateInvalidError
@@ -292,7 +291,7 @@ func boundedCMSBER(wire []byte, depth int, remaining *int) (int, bool) {
 	return header + length, true
 }
 
-// PeSITDestination is a partner's PeSIT-TLS server: its numeric address,
+// PeSITDestination is a partner's PeSIT-TLS server: its address,
 // the name its certificate must carry and the pinned CA, exactly as for
 // OFTP2.
 type PeSITDestination = OFTPDestination

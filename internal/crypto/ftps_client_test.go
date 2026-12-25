@@ -40,7 +40,7 @@ func TestFTPSClientReferencesAndSessionCacheAreBounded(t *testing.T) {
 	if _, err := ftpsTrust(d); err != nil {
 		t.Fatal("public read-only CA refused", err)
 	}
-	for _, change := range []func(*FTPSDestination){func(v *FTPSDestination) { v.Address = "198.51.100.1:21000" }, func(v *FTPSDestination) { v.Address = "localhost:21000" }, func(v *FTPSDestination) { v.Address = "127.0.0.1:+21000" }, func(v *FTPSDestination) { v.User = "injected\r\nPASS" }, func(v *FTPSDestination) { v.Mode = "plain" }, func(v *FTPSDestination) { v.CASHA256 = strings.Repeat("0", 64) }, func(v *FTPSDestination) { v.PasswordFile = "relative" }} {
+	for _, change := range []func(*FTPSDestination){func(v *FTPSDestination) { v.Address = "0.0.0.0:21000" }, func(v *FTPSDestination) { v.Address = "localhost:21000" }, func(v *FTPSDestination) { v.Address = "127.0.0.1:+21000" }, func(v *FTPSDestination) { v.User = "injected\r\nPASS" }, func(v *FTPSDestination) { v.Mode = "plain" }, func(v *FTPSDestination) { v.CASHA256 = strings.Repeat("0", 64) }, func(v *FTPSDestination) { v.PasswordFile = "relative" }} {
 		v := d
 		change(&v)
 		if _, err := ftpsTrust(v); err == nil {

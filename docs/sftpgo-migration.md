@@ -454,15 +454,17 @@ The command only reads the dump and writes a new private file. A draft's
 - file-name regex from the glob in the last segment of the rule's path
   pattern (`/invoices/*.csv` becomes folder `/accounts/acme/invoices` and
   regex `^.*\.csv$`);
-- the hook's host name and path.
+- the hook's host name, port and path.
 
 No path pattern means the user's whole folder, recursively.
 
 `needs_input` lists what only you can supply:
 
-- the receiver's IP address (freightctl never resolves names at send time),
-- its CA,
-- a new signing secret shared with the receiver.
+- the CA of the receiver's certificate,
+- a new signing secret shared with the receiver,
+- the receiver's full DNS name, if the old hook used a short one that only its
+  own network understands,
+- a [network rule](networks.md), if the hook's address is in a private network.
 
 Fill them in, then run `notification-subscribe` with the request.
 

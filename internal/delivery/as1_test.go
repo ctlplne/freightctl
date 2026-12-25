@@ -32,7 +32,7 @@ func TestAS1DefinitionRefusesLooseAddressesReferencesAndContracts(t *testing.T) 
 		t.Fatal("the exact stored profile was refused or accepted as a request")
 	}
 	for name, change := range map[string]func(*AS1Definition){
-		"host name address":        func(a *AS1Definition) { a.Destination.Address = "mx.partner.example:465" },
+		"name of one label":        func(a *AS1Definition) { a.Destination.Address = "mailhost:465" },
 		"unpinned CA":              func(a *AS1Definition) { a.Destination.CASHA256 = "" },
 		"relative CA":              func(a *AS1Definition) { a.Destination.CAFile = "partner-ca.pem" },
 		"dotted key":               func(a *AS1Definition) { a.SignerKey = "/private/../our-signer.pkcs8" },

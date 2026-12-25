@@ -25,7 +25,7 @@ func TestJetStreamDefinitionRefusesWildcardsWeakerContractsAndLooseReferences(t 
 		"empty token":          func(j *JetStreamDefinition) { j.Subject = "files..acme" },
 		"long subject":         func(j *JetStreamDefinition) { j.Subject = strings.Repeat("a", 201) },
 		"stream wildcard":      func(j *JetStreamDefinition) { j.Stream = "FILES.>" },
-		"host name address":    func(j *JetStreamDefinition) { j.Destination.Address = "nats.example:4222" },
+		"name of one label":    func(j *JetStreamDefinition) { j.Destination.Address = "natshost:4222" },
 		"unspecified address":  func(j *JetStreamDefinition) { j.Destination.Address = "0.0.0.0:4222" },
 		"relative CA":          func(j *JetStreamDefinition) { j.Destination.CAFile = "receiver-ca.pem" },
 		"dotted password":      func(j *JetStreamDefinition) { j.Destination.PasswordFile = "/private/../receiver.password" },

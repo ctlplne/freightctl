@@ -38,7 +38,7 @@ func TestPeSITRequestIsExactAndCannotCarryAnotherProtocolsAuthority(t *testing.T
 		func(r *PeSITRequest) { r.PasswordReference = r.Destination.CAFile },
 		func(r *PeSITRequest) { r.ReceiverContract.Confirmation = "ack-trans-end" },
 		func(r *PeSITRequest) { r.ReceiverContract.Duplicates = "receiver-deduplicates" },
-		func(r *PeSITRequest) { r.Destination.Address = "waarp.test:6330" },
+		func(r *PeSITRequest) { r.Destination.Address = "waarp:6330" },
 	}
 	for i, change := range refused {
 		r := pesitRequest()

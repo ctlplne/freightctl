@@ -16,7 +16,9 @@ func ProbeSFTP(ctx context.Context, destination secure.SSHDestination, directory
 	o := store.OnboardingProbeObservation{Code: "connection_failed"}
 	client, stream, err := connect(ctx, &Definition{Destination: destination})
 	if err != nil {
-		if ctx.Err() != nil {
+		if code := reachReason(err); code != "" {
+			o.Code = code
+		} else if ctx.Err() != nil {
 			o.Code = "probe_deadline_exceeded"
 		}
 		return o

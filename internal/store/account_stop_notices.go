@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
@@ -57,9 +58,14 @@ type AccountStopNoticeJob struct {
 	Superseded bool
 }
 
+// StopNoticeErrors are the reasons why a notice was not mailed: the relay
+// refused it or did not answer, or it was not asked, because the operator's
+// network rules do not allow its address or its name has none.
+var StopNoticeErrors = []string{"relay_refused", "relay_unanswered", "network_not_allowed", "relay_name_unknown"}
+
 // AccountStopNoticeOutcome is what one claim ended in: sent, queued (retry
-// at RetryAt), failed or superseded. Error is a closed code, relay_refused
-// or relay_unanswered, never the relay's own words.
+// at RetryAt), failed or superseded. Error is one of StopNoticeErrors, never
+// the relay's own words.
 type AccountStopNoticeOutcome struct {
 	State   string
 	Status  *int
@@ -334,7 +340,7 @@ func (s *Store) FinishAccountStopNotice(ctx context.Context, scope Scope, j *Acc
 	default:
 		return ErrNoticeInput
 	}
-	if o.Error != nil && *o.Error != "relay_refused" && *o.Error != "relay_unanswered" || (o.State == "queued") != (o.RetryAt != nil) {
+	if o.Error != nil && !slices.Contains(StopNoticeErrors, *o.Error) || (o.State == "queued") != (o.RetryAt != nil) {
 		return ErrNoticeInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -361,9 +367,9 @@ func (s *Store) FinishAccountStopNotice(ctx context.Context, scope Scope, j *Acc
 }
 
 // AccountStopNotice is one stop notice as account managers see it: whose,
-// for which stop date, and how mailing it went. LastError is a closed code
-// (relay_refused, relay_unanswered), never the relay's own words, and the
-// address itself is not shown here.
+// for which stop date, and how mailing it went. LastError is one of
+// StopNoticeErrors, never the relay's own words, and the address itself is
+// not shown here.
 type AccountStopNotice struct {
 	NoticeID      string     `json:"notice_id"`
 	AccountID     string     `json:"account_id"`

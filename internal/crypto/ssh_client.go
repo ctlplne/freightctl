@@ -4,14 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"regexp"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/egress"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -43,12 +44,10 @@ func ValidateSSHDestination(d SSHDestination) error {
 // ValidateSSHDestinationPublic checks the endpoint and public pin without
 // opening the private identity. It permits inspecting archived metadata.
 func ValidateSSHDestinationPublic(d SSHDestination) error {
-	host, port, err := net.SplitHostPort(d.Address)
-	portNumber, portErr := strconv.Atoi(port)
-	if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() || portErr != nil || portNumber < 1 || portNumber > 65535 || strconv.Itoa(portNumber) != port || (!sshUserPattern.MatchString(d.User) && !sshParticipantPattern.MatchString(d.User)) {
-		return errors.New("development destination requires a numeric loopback address and a bounded SSH username")
+	if !egress.ValidAddress(d.Address) || (!sshUserPattern.MatchString(d.User) && !sshParticipantPattern.MatchString(d.User)) {
+		return errors.New("an SFTP destination needs host:port, with an IP address or a DNS name in lower case, and a bounded SSH username")
 	}
-	_, err = ValidateSSHPublic(d.Host)
+	_, err := ValidateSSHPublic(d.Host)
 	return err
 }
 func clientSigner(d SSHDestination) (ssh.Signer, error) {
@@ -103,8 +102,9 @@ func pinnedHostAlgorithms(host SSHPublic) ([]string, error) {
 // ssh-keyscan does: one bounded connection to the pinned address that
 // sends nothing but the key exchange. It answers "" when no key is read.
 func scanHostKey(ctx context.Context, address string, deadline time.Time) string {
-	dialer := net.Dialer{Timeout: 5 * time.Second, Deadline: deadline}
-	raw, err := dialer.DialContext(ctx, "tcp", address)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	raw, err := egress.Dial(ctx, address, 5*time.Second)
 	if err != nil {
 		return ""
 	}
@@ -132,7 +132,8 @@ func scanHostKey(ctx context.Context, address string, deadline time.Time) string
 }
 
 // DialSFTP uses only the explicit key and pinned host wire. No SSH config, agent,
-// password, DNS, command execution or forwarding is consulted.
+// password, command execution or forwarding is consulted. A DNS name says only
+// where to knock; who opens is decided by the pinned host key.
 func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error) {
 	if err := ValidateSSHDestination(d); err != nil {
 		return nil, err
@@ -141,10 +142,9 @@ func DialSFTP(ctx context.Context, d SSHDestination) (io.ReadWriteCloser, error)
 	if err != nil {
 		return nil, err
 	}
-	dialer := net.Dialer{Timeout: 5 * time.Second}
-	raw, err := dialer.DialContext(ctx, "tcp", d.Address)
+	raw, err := egress.Dial(ctx, d.Address, 5*time.Second)
 	if err != nil {
-		return nil, errors.New("SFTP receiver unavailable")
+		return nil, fmt.Errorf("SFTP receiver unavailable: %w", err)
 	}
 	success := false
 	defer func() {

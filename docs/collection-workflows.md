@@ -12,16 +12,16 @@ An administrator registers a source through local `connection-register` with a
 protected request file. Set `directory` to the exact remote DAV directory and
 `dav` to `{ "schema_version": 1, "destination": { ... } }`. The destination
 contains `address`,`server_name`,`ca_reference`,`ca_sha256`,`token_reference`
-and `token_sha256`. Use a canonical numeric IP:port as the address and the exact
-TLS certificate name separately. The CA and bearer token live in operator-owned
+and `token_sha256`. The address is an IP address or a DNS name with a port;the
+exact TLS certificate name is given separately. The CA and bearer token live in operator-owned
 files;their approved SHA256 values stay in that private request. SSH,FTPS and
 local-source fields must be absent. Registration records an immutable schema4
 connection and makes no source contact. Browser/API workflows use its exact
 ID,version and definition hash;they cannot introduce a host credential reference.
 
-The reader uses TLS1.3 with only that pinned CA,name and numeric endpoint.
-Ambient proxies,system roots,DNS lookups,redirect following,cookies and source
-mutation methods are absent. A redirect fails the collection;it cannot select
+The reader uses TLS1.3 with only that pinned CA,name and address,which the
+operator's [network rules](networks.md) must allow. Ambient proxies,system
+roots,redirect following,cookies and source mutation methods are absent. A redirect fails the collection;it cannot select
 another recipient for the credential. The source account should independently
 permit only the reviewed directory. The transport reopens the protected bearer
 reference for each request and checks its approved fingerprint. Current workflow,

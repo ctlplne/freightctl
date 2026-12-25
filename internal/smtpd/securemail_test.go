@@ -62,7 +62,7 @@ func TestSecureMailConfigurationIsExact(t *testing.T) {
 		"from not an address":     set("notify_from", "files.example.net"),
 		"root folder":             set("folder", "/"),
 		"relative folder":         set("folder", "outbound"),
-		"relay by name":           relay("address", "relay.example.net:465"),
+		"relay of one label":      relay("address", "relayhost:465"),
 		"relay port zero":         relay("address", "192.0.2.25:0"),
 		"relative CA":             relay("ca_reference", "relay-ca.pem"),
 		"CA digest short":         relay("ca_sha256", "abc"),

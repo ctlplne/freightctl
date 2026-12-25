@@ -118,8 +118,10 @@ export interface StopNotice {
   attempts: number;
   next_attempt_at?: string;
   last_status?: number;
-  last_error?: "relay_refused" | "relay_unanswered";
+  last_error?: (typeof noticeErrors)[number];
 }
+// internal/store StopNoticeErrors
+const noticeErrors = ["relay_refused", "relay_unanswered", "network_not_allowed", "relay_name_unknown"] as const;
 const instant = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v) && !Number.isNaN(Date.parse(v));
 function asStopNotice(v: unknown): StopNotice {
   const o = exact(v, ["notice_id", "account_id", "label", "stops_at", "queued_at", "state", "attempts"], ["next_attempt_at", "last_status", "last_error"]);
@@ -136,7 +138,7 @@ function asStopNotice(v: unknown): StopNotice {
     ("next_attempt_at" in o) !== (o.state === "queued") ||
     ("next_attempt_at" in o && !instant(o.next_attempt_at)) ||
     ("last_status" in o && (!Number.isSafeInteger(o.last_status) || (o.last_status as number) < 100 || (o.last_status as number) > 599)) ||
-    ("last_error" in o && o.last_error !== "relay_refused" && o.last_error !== "relay_unanswered")
+    ("last_error" in o && !(noticeErrors as readonly unknown[]).includes(o.last_error))
   )
     bad();
   return o as unknown as StopNotice;
@@ -150,6 +152,13 @@ export function asStopNoticePage(v: unknown): { notices: StopNotice[]; next?: st
 // To the minute in UTC, whatever offset the answer used.
 const minute = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
+const unanswered = (n: StopNotice) =>
+  n.last_error === "network_not_allowed"
+    ? "this installation may not connect to the relay's address"
+    : n.last_error === "relay_name_unknown"
+      ? "the relay's name has no address"
+      : "the relay did not answer";
+
 // What happened to one notice, in words a manager can act on.
 export function stopNoticeWords(n: StopNotice): string {
   switch (n.state) {
@@ -158,12 +167,12 @@ export function stopNoticeWords(n: StopNotice): string {
     case "failed":
       return n.last_error === "relay_refused"
         ? `Not delivered: the relay refused it${n.last_status ? ` (${n.last_status})` : ""}. Check the account's notice address.`
-        : "Not delivered: the relay did not answer after 8 tries. Check the relay with your operator.";
+        : `Not delivered: ${unanswered(n)} after 8 tries. Check the relay with your operator.`;
     case "superseded":
       return "Not sent: the account was used since, its address changed, or it can no longer sign in.";
     default:
       return n.attempts === 0
         ? "Waiting to be mailed."
-        : `Trying again at ${minute(n.next_attempt_at ?? "")}: the relay did not answer (attempt ${n.attempts} of 8).`;
+        : `Trying again at ${minute(n.next_attempt_at ?? "")}: ${unanswered(n)} (attempt ${n.attempts} of 8).`;
   }
 }

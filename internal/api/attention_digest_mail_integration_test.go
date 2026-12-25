@@ -158,6 +158,26 @@ func TestAttentionDigestsByMailThroughAStockRelay(t *testing.T) {
 		age(`UPDATE attention_digests SET next_due_at=clock_timestamp()-interval '1 minute' WHERE state='active'`)
 	}
 
+	// Where the operator's rules do not lead, and where a name has no address,
+	// no relay is asked, and the digest says which of the two it was.
+	for reason, address := range map[string]string{"network_not_allowed": "10.255.255.1:465", "relay_name_unknown": "nobody.invalid:465"} {
+		d, err := service.DB.CreateAttentionDigest(ctx, scope, store.AttentionDigestInput{ID: secure.NewID(), Mail: mailTo("ops@partner.example", address, false), HorizonSeconds: 86400, EverySeconds: 3600})
+		if err != nil {
+			t.Fatal(reason, err)
+		}
+		r, err := w.Once(ctx)
+		if err != nil || r.Queued != 1 || r.Retried != 1 || r.Sent != 0 || r.Failed != 0 {
+			t.Fatalf("%s: %+v %v", reason, r, err)
+		}
+		var said string
+		if err = admin.QueryRow(ctx, `SELECT last_error FROM attention_digest_runs WHERE digest_id=$1 AND state='queued' AND last_status IS NULL`, d.ID).Scan(&said); err != nil || said != reason {
+			t.Fatalf("the digest says %q, want %q (%v)", said, reason, err)
+		}
+		if err = service.DB.RevokeAttentionDigest(ctx, scope, d.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// The same window again sends nothing.
 	if r, err = w.Once(ctx); err != nil || r.Queued != 0 || r.Sent != 0 || len(relay.messages(t)) != 2 {
 		t.Fatalf("second pass in the same window: %+v %v", r, err)

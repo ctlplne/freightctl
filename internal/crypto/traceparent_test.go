@@ -12,13 +12,15 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 const fixtureTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
 func TestTraceparentOnlyExactVersionZeroShapeIsSent(t *testing.T) {
 	for _, h := range []string{fixtureTraceparent, "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00"} {
-		if !validTraceparent(h) || TraceparentFrom(WithTraceparent(context.Background(), h)) != h {
+		if !validTraceparent(h) || TraceparentFrom(WithTraceparent(egresstest.Here(context.Background()), h)) != h {
 			t.Fatalf("valid %q refused", h)
 		}
 	}
@@ -33,7 +35,7 @@ func TestTraceparentOnlyExactVersionZeroShapeIsSent(t *testing.T) {
 		"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7\r\nX", // header injection
 		"00_4bf92f3577b34da6a3ce929d0e0e4736_00f067aa0ba902b7_01",
 	} {
-		if validTraceparent(h) || TraceparentFrom(WithTraceparent(context.Background(), h)) != "" {
+		if validTraceparent(h) || TraceparentFrom(WithTraceparent(egresstest.Here(context.Background()), h)) != "" {
 			t.Fatalf("invalid %q accepted", h)
 		}
 	}
@@ -59,19 +61,19 @@ func TestOutboundHTTPCarriesTraceparentToRealTLSReceivers(t *testing.T) {
 		seen = nil
 		return out
 	}
-	traced := WithTraceparent(t.Context(), fixtureTraceparent)
+	traced := WithTraceparent(egresstest.Here(t.Context()), fixtureTraceparent)
 
 	// HTTPS source reads (WebDAV collection).
 	d, _ := httpsReadFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		record(r)
 		w.Write([]byte("x"))
 	}))
-	client, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil })
+	client, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	for _, ctx := range []context.Context{traced, t.Context(), context.WithValue(t.Context(), traceparentKey{}, "00-bad\r\nInjected: 1")} {
+	for _, ctx := range []context.Context{traced, egresstest.Here(t.Context()), context.WithValue(egresstest.Here(t.Context()), traceparentKey{}, "00-bad\r\nInjected: 1")} {
 		response, err := client.Get(ctx, "/remote/source.dat")
 		if err != nil {
 			t.Fatal(err)
@@ -107,7 +109,7 @@ func TestOutboundHTTPCarriesTraceparentToRealTLSReceivers(t *testing.T) {
 			w.WriteHeader(405)
 		}
 	}))
-	writer, err := NewDAVDeliveryClient(t.Context(), dd, "/stage/in.partial", "/inbox/in.dat", int64(len(data)), Digest(data), func() error { return nil })
+	writer, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), dd, "/stage/in.partial", "/inbox/in.dat", int64(len(data)), Digest(data), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

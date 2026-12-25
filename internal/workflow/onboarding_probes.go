@@ -282,7 +282,11 @@ func (s *Service) WorkOnboardingProbe(ctx context.Context, scope store.Scope, id
 	}
 	// The intent and fence are durable before contact. A lost slot cancels the
 	// network stream, and the final write rechecks the same slot and database lease.
-	probeCtx, stop := context.WithCancel(ctx)
+	connecting, err := s.Custody.DB.Connecting(ctx, scope.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	probeCtx, stop := context.WithCancel(connecting)
 	done := make(chan struct{})
 	closed := make(chan struct{})
 	go func() {

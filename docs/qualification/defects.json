@@ -3935,7 +3935,7 @@
     {
       "id": "D246",
       "severity": "Major: a partner with less free room than --max-file-bytes could deliver nothing over OFTP2, PeSIT or AS4, and OFTP2 told it never to try again",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of 0be3b02c",
       "observed_on": "2026-12-25",
       "candidate": "a7f40f98",
       "journey": "TestOFTPReceiveTellsNoRoomFromTooLarge",
@@ -3950,7 +3950,7 @@
     {
       "id": "D247",
       "severity": "Minor: over SFTP and SCP a partner was not told that the storage, its quota or the file limit was the reason",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of 0be3b02c",
       "observed_on": "2026-12-25",
       "candidate": "a7f40f98",
       "journey": "TestStockClientsOnAFullDisk",
@@ -3965,7 +3965,7 @@
     {
       "id": "D248",
       "severity": "Minor: other users inside a container that mounts the edge's volume could list its file names; the key itself was mode 0600",
-      "state": "fixed locally",
+      "state": "fixed; confirmed by the native CI run of 0be3b02c",
       "observed_on": "2026-12-25",
       "candidate": "a7f40f98",
       "journey": "TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot",
@@ -3990,6 +3990,21 @@
       "resolution": "The guide names the setting and the symptom, the test's realm uses it and always crosses into a later second, and the log names what the provider confirmed.",
       "regression_evidence": [
         "docs/qualification/evidence/F1091-keycloak-reference-age.json"
+      ]
+    },
+    {
+      "id": "D250",
+      "severity": "Blocker for real use of SFTP and FTPS sending; moderate for security: a tenant's connection of any other kind could be pointed at any numeric address inside the operator's network or at the cloud's credential address, where a pinned certificate still kept content back",
+      "state": "fixed locally",
+      "observed_on": "2026-12-25",
+      "candidate": "e0c50716",
+      "journey": "TestDeliveriesReachServersByNameWithinTheOperatorsRules",
+      "title": "SFTP and FTPS could reach only this machine, everything else any address, and nothing a name",
+      "first_failure": "internal/crypto/ssh_client.go and ftps_client.go refused every destination but 127.0.0.1 and ::1; https_read.go accepted 169.254.169.254:443",
+      "cause": "The first profiles were kept on the development machine on purpose, and the later ones took numeric addresses to keep name resolution out. No one place decided where a tenant may send freightctl.",
+      "resolution": "One package opens every such connection, by address or name, and asks the operator's network rules about the address it leads to.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1092-network-rules.json"
       ]
     }
   ]

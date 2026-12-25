@@ -181,6 +181,7 @@ func (w *DigestWorker) Once(ctx context.Context) (*DigestResult, error) {
 	if send == nil {
 		send = SendMessage
 	}
+	send = underRules(w.DB, w.Scope.Tenant, send)
 	attention := w.Attention
 	if attention == nil {
 		attention = w.DB.Attention
@@ -221,7 +222,7 @@ func (w *DigestWorker) Once(ctx context.Context) (*DigestResult, error) {
 				refused := "relay_refused"
 				o = store.AttentionDigestOutcome{State: "failed", Status: &status, Error: &refused}
 			default:
-				o = w.retry(j, "relay_unanswered")
+				o = w.retry(j, unreached(err, "relay_name_unknown", "relay_unanswered"))
 				if err == nil {
 					o.Status = &status
 				}

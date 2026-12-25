@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"unicode/utf16"
 
 	smb2 "github.com/cloudsoda/go-smb2"
+	"github.com/ctlplne/freightctl/internal/egress"
 )
 
 // SMB delivery writes one file into one folder of one SMB share on a
@@ -123,8 +125,7 @@ func ValidSMBFolder(folder string) bool {
 }
 
 func ValidateSMBDestination(d SMBDestination) error {
-	host, _, err := net.SplitHostPort(d.Address)
-	if err != nil || !ValidHTTPSPeer(d.Address, "freightctl.invalid") || net.ParseIP(host) == nil {
+	if !egress.ValidAddress(d.Address) {
 		return ErrSMB
 	}
 	server := strings.ToLower(d.ServerName)
@@ -283,10 +284,9 @@ func NewSMBDeliveryClient(ctx context.Context, d SMBDestination, folder, name, d
 	if !EqualString(Digest(secret.Bytes), d.PasswordSHA256) || len(secret.Bytes) == 0 {
 		return nil, ErrSMBTrust
 	}
-	dialer := &net.Dialer{Timeout: 15 * time.Second}
-	raw, err := dialer.DialContext(ctx, "tcp", d.Address)
+	raw, err := egress.Dial(ctx, d.Address, 15*time.Second)
 	if err != nil {
-		return nil, ErrSMB
+		return nil, fmt.Errorf("%w: %w", ErrSMB, err)
 	}
 	guard := &smbGuard{Conn: raw}
 	setup, cancel := context.WithTimeout(ctx, 30*time.Second)

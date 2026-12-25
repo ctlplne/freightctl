@@ -125,5 +125,40 @@ func TestFileNotificationsByMailThroughAStockRelay(t *testing.T) {
 			t.Fatalf("%s subject %q %v", to, subject, err)
 		}
 	}
-	t.Logf("relay kept 2 notifications (implicit TLS and STARTTLS with AUTH PLAIN, %d sign-ins); nobody@ refused with 550 and recorded failed", relay.signIns.Load())
+
+	// Where the operator's rules do not lead, and where a name has no address,
+	// nobody is asked, and the notification says which of the two it was.
+	refused := map[string]string{}
+	for reason, address := range map[string]string{"network_not_allowed": "10.255.255.1:443", "receiver_name_unknown": "nobody.invalid:443"} {
+		for _, in := range []store.NotificationSubscription{
+			{Mail: mailTo("ops@partner.example", address, false)},
+			{Endpoint: &secure.NotificationEndpoint{Address: address, ServerName: "hooks.partner.example", Path: "/files", CAReference: caRef, CASHA256: secure.Digest(relay.caPEM),
+				SecretReference: passwordRef, SecretSHA256: secure.Digest([]byte(relay.password))}},
+		} {
+			in.ID, in.Folder, in.FilenameRegex = secure.NewID(), "/inbox", `\.txt$`
+			sub, err := service.DB.CreateNotificationSubscription(ctx, subscriber, in)
+			if err != nil {
+				t.Fatal(reason, err)
+			}
+			refused[sub.ID] = reason
+		}
+	}
+	if f, _, err = service.Accept(ctx, scope, "mail-notify-refused", int64(len(data)), secure.Digest(data), bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.PathCommand(ctx, scope, "mail-notify-refused", store.PathCommand{Operation: "publish", Path: "/inbox/again.txt", FileID: f.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for range refused {
+		if r, err := worker.Once(ctx); err != nil || r.State != "queued" || r.Status != 0 {
+			t.Fatalf("a receiver that is not to be asked: %+v %v", r, err)
+		}
+	}
+	for id, reason := range refused {
+		st, err := service.DB.NotificationSubscriptionStatus(ctx, subscriber, id)
+		if err != nil || len(st.Latest) != 1 || st.Latest[0].State != "queued" || st.Latest[0].LastError == nil || *st.Latest[0].LastError != reason || st.Latest[0].LastStatus != nil {
+			t.Fatalf("want %s: %+v %v", reason, st.Latest, err)
+		}
+	}
+	t.Logf("relay kept 2 notifications (implicit TLS and STARTTLS with AUTH PLAIN, %d sign-ins); nobody@ refused with 550 and recorded failed; four to servers outside the rules or without an address named the reason and waited", relay.signIns.Load())
 }

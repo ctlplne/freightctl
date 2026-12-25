@@ -27,6 +27,7 @@ import (
 	"github.com/ctlplne/freightctl/internal/admission"
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -500,7 +501,7 @@ var CallbackDelay = time.Second
 
 func (h *Handler) callback(o outcome) {
 	defer secure.Clear(o.receipt)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(egress.Configured(context.Background()), time.Minute)
 	defer cancel()
 	if err := secure.PostAS4Signal(ctx, *h.cfg.ReceiptCallback, o.receipt); err != nil {
 		log.Printf("AS4 receive: callback receipt %s for %s not confirmed: %v", o.receiptID, o.messageID, err)

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	smb2 "github.com/cloudsoda/go-smb2"
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 func TestSMBNamesAreStoredUnchangedByWindowsServers(t *testing.T) {
@@ -52,7 +53,7 @@ func TestSMBDestinationIsExact(t *testing.T) {
 		t.Fatal("workgroup-less destination refused")
 	}
 	edits := map[string]func(*SMBDestination){
-		"host name address":   func(d *SMBDestination) { d.Address = "files.example.test:445" },
+		"name of one label":   func(d *SMBDestination) { d.Address = "fileserver:445" },
 		"no port":             func(d *SMBDestination) { d.Address = "192.0.2.10" },
 		"unspecified address": func(d *SMBDestination) { d.Address = "0.0.0.0:445" },
 		"leading zero port":   func(d *SMBDestination) { d.Address = "192.0.2.10:0445" },
@@ -197,31 +198,31 @@ func TestSMBClientRefusesBadInputsAndChangedPasswordBeforeConnecting(t *testing.
 	id := "11111111-1111-4111-8111-111111111111"
 	for name, call := range map[string]func() error{
 		"bad name": func() error {
-			_, err := NewSMBDeliveryClient(context.Background(), d, "in", "CON", id, 1, digest, ok)
+			_, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), d, "in", "CON", id, 1, digest, ok)
 			return err
 		},
 		"bad folder": func() error {
-			_, err := NewSMBDeliveryClient(context.Background(), d, "../in", "a.csv", id, 1, digest, ok)
+			_, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), d, "../in", "a.csv", id, 1, digest, ok)
 			return err
 		},
 		"bad delivery": func() error {
-			_, err := NewSMBDeliveryClient(context.Background(), d, "in", "a.csv", "a/b", 1, digest, ok)
+			_, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), d, "in", "a.csv", "a/b", 1, digest, ok)
 			return err
 		},
 		"negative size": func() error {
-			_, err := NewSMBDeliveryClient(context.Background(), d, "in", "a.csv", id, -1, digest, ok)
+			_, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), d, "in", "a.csv", id, -1, digest, ok)
 			return err
 		},
 		"bad digest": func() error {
-			_, err := NewSMBDeliveryClient(context.Background(), d, "in", "a.csv", id, 1, "x", ok)
+			_, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), d, "in", "a.csv", id, 1, "x", ok)
 			return err
 		},
 		"no authority": func() error {
-			_, err := NewSMBDeliveryClient(context.Background(), d, "in", "a.csv", id, 1, digest, nil)
+			_, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), d, "in", "a.csv", id, 1, digest, nil)
 			return err
 		},
 		"authority fails": func() error {
-			_, err := NewSMBDeliveryClient(context.Background(), d, "in", "a.csv", id, 1, digest, func() error { return context.Canceled })
+			_, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), d, "in", "a.csv", id, 1, digest, func() error { return context.Canceled })
 			return err
 		},
 	} {
@@ -231,12 +232,12 @@ func TestSMBClientRefusesBadInputsAndChangedPasswordBeforeConnecting(t *testing.
 	}
 	changed := d
 	changed.PasswordSHA256 = Digest([]byte("other"))
-	if _, err := NewSMBDeliveryClient(context.Background(), changed, "in", "a.csv", id, 1, digest, ok); !errors.Is(err, ErrSMBTrust) {
+	if _, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), changed, "in", "a.csv", id, 1, digest, ok); !errors.Is(err, ErrSMBTrust) {
 		t.Fatalf("changed password reference: %v", err)
 	}
 	missing := d
 	missing.PasswordFile = filepath.Join(dir, "absent")
-	if _, err := NewSMBDeliveryClient(context.Background(), missing, "in", "a.csv", id, 1, digest, ok); !errors.Is(err, ErrSMBTrust) {
+	if _, err := NewSMBDeliveryClient(egresstest.Here(context.Background()), missing, "in", "a.csv", id, 1, digest, ok); !errors.Is(err, ErrSMBTrust) {
 		t.Fatalf("missing password reference: %v", err)
 	}
 }

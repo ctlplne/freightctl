@@ -15,18 +15,20 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 func TestDAVDeliveryRequiresDistinctPinnedWriteCapability(t *testing.T) {
 	d, _ := httpsReadFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("constructing approved delivery capability must not contact the peer")
 	}))
-	client, err := NewDAVDeliveryClient(t.Context(), d, "/private-stage/input.partial", "/inbox/input.dat", 1, strings.Repeat("a", 64), func() error { return nil })
+	client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/private-stage/input.partial", "/inbox/input.dat", 1, strings.Repeat("a", 64), func() error { return nil })
 	if err != nil || client == nil {
 		t.Fatal("approved DAV delivery profile is unavailable before any external effect")
 	}
 	defer client.Close()
-	read, err := NewHTTPSReadClient(t.Context(), d, func() error { return nil })
+	read, err := NewHTTPSReadClient(egresstest.Here(t.Context()), d, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +39,7 @@ func TestDAVDeliveryRequiresDistinctPinnedWriteCapability(t *testing.T) {
 		t.Fatal("read-only source acquired upload capability")
 	}
 	for _, pair := range [][2]string{{"/", "/inbox/file"}, {"/stage/file", "/stage/file"}, {"/stage", "/stage/file"}, {"/stage/file", "/stage"}, {"/stage/../file", "/inbox/file"}, {"/.freightctl/token", "/inbox/file"}} {
-		if wrong, err := NewDAVDeliveryClient(t.Context(), d, pair[0], pair[1], 1, strings.Repeat("a", 64), func() error { return nil }); err == nil {
+		if wrong, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, pair[0], pair[1], 1, strings.Repeat("a", 64), func() error { return nil }); err == nil {
 			wrong.Close()
 			t.Fatal("unbound or ambiguous stage/final paths admitted")
 		}
@@ -72,12 +74,12 @@ func TestDAVDeliveryVacancyRequiresExactUnconditionalMissingStage(t *testing.T) 
 				}
 				w.WriteHeader(tc.status)
 			}))
-			client, err := NewDAVDeliveryClient(t.Context(), d, "/stage/input.partial", "/inbox/input", 1, strings.Repeat("a", 64), func() error { return nil })
+			client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/stage/input.partial", "/inbox/input", 1, strings.Repeat("a", 64), func() error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer client.Close()
-			if err = client.RequireVacantStage(t.Context()); !errors.Is(err, tc.want) || calls.Load() != 1 {
+			if err = client.RequireVacantStage(egresstest.Here(t.Context())); !errors.Is(err, tc.want) || calls.Load() != 1 {
 				t.Fatal("stage check did not enforce its exact response contract", err)
 			}
 		})
@@ -180,31 +182,31 @@ func TestDAVDeliveryExactExclusiveStageReadbackAndConditionalPublication(t *test
 				d.Authentication, d.User = mode, "writer"
 				d.PasswordFile, d.PasswordSHA256, d.TokenFile, d.TokenSHA256 = d.TokenFile, d.TokenSHA256, "", ""
 			}
-			client, err := NewDAVDeliveryClient(t.Context(), d, stage, final, int64(len(data)), Digest(data), func() error { return nil })
+			client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, stage, final, int64(len(data)), Digest(data), func() error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer client.Close()
-			if client.Publish(t.Context()) == nil {
+			if client.Publish(egresstest.Here(t.Context())) == nil {
 				t.Fatal("unverified stage could be published")
 			}
 			file := davDeliveryFile(t, data)
 			if _, err = file.Seek(9, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}
-			if err = client.PutStage(t.Context(), file); err != nil {
+			if err = client.PutStage(egresstest.Here(t.Context()), file); err != nil {
 				t.Fatal(err)
 			}
-			if err = client.VerifyStage(t.Context()); err != nil {
+			if err = client.VerifyStage(egresstest.Here(t.Context())); err != nil {
 				t.Fatal(err)
 			}
-			if err = client.Publish(t.Context()); err != nil {
+			if err = client.Publish(egresstest.Here(t.Context())); err != nil {
 				t.Fatal(err)
 			}
-			if err = client.VerifyFinal(t.Context()); err != nil {
+			if err = client.VerifyFinal(egresstest.Here(t.Context())); err != nil {
 				t.Fatal(err)
 			}
-			if client.PutStage(t.Context(), file) == nil || client.Publish(t.Context()) == nil || client.VerifyStage(t.Context()) == nil {
+			if client.PutStage(egresstest.Here(t.Context()), file) == nil || client.Publish(egresstest.Here(t.Context())) == nil || client.VerifyStage(egresstest.Here(t.Context())) == nil {
 				t.Fatal("same capability repeated effects after publication")
 			}
 			mu.Lock()
@@ -248,21 +250,21 @@ func TestDAVDeliveryKeyDoesNotRetryLostMoveReply(t *testing.T) {
 			t.Error("unexpected DAV effect")
 		}
 	}))
-	client, err := NewDAVDeliveryClient(t.Context(), d, "/stage/file", "/inbox/file", int64(len(data)), Digest(data), func() error { return nil })
+	client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/stage/file", "/inbox/file", int64(len(data)), Digest(data), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	if err = client.PutStage(t.Context(), davDeliveryFile(t, data)); err != nil {
+	if err = client.PutStage(egresstest.Here(t.Context()), davDeliveryFile(t, data)); err != nil {
 		t.Fatal(err)
 	}
-	if err = client.VerifyStage(t.Context()); err != nil {
+	if err = client.VerifyStage(egresstest.Here(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	if err = client.Publish(t.Context()); !errors.Is(err, ErrDAVDelivery) {
+	if err = client.Publish(egresstest.Here(t.Context())); !errors.Is(err, ErrDAVDelivery) {
 		t.Fatal("lost acknowledgement claimed success", err)
 	}
-	if err = client.Publish(t.Context()); !errors.Is(err, ErrDAVDelivery) || moves.Load() != 1 {
+	if err = client.Publish(egresstest.Here(t.Context())); !errors.Is(err, ErrDAVDelivery) || moves.Load() != 1 {
 		t.Fatal("receiver operation key enabled a repeat MOVE", err)
 	}
 }
@@ -300,7 +302,7 @@ func TestDAVDeliveryCannotPromoteAStageWithoutItsOwnCreateAcknowledgement(t *tes
 					w.WriteHeader(http.StatusBadRequest)
 				}
 			}))
-			client, err := NewDAVDeliveryClient(t.Context(), d, stage, final, int64(len(data)), Digest(data), func() error { return nil })
+			client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, stage, final, int64(len(data)), Digest(data), func() error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -309,19 +311,19 @@ func TestDAVDeliveryCannotPromoteAStageWithoutItsOwnCreateAcknowledgement(t *tes
 			if scenario != "no-put" {
 				expectedPuts = 1
 				file := davDeliveryFile(t, data)
-				if err := client.PutStage(t.Context(), file); !errors.Is(err, ErrDAVDelivery) {
+				if err := client.PutStage(egresstest.Here(t.Context()), file); !errors.Is(err, ErrDAVDelivery) {
 					t.Fatal("uncertain exclusive create acknowledged", err)
 				}
-				if err := client.PutStage(t.Context(), file); !errors.Is(err, ErrDAVDelivery) {
+				if err := client.PutStage(egresstest.Here(t.Context()), file); !errors.Is(err, ErrDAVDelivery) {
 					t.Fatal("uncertain exclusive create repeated", err)
 				}
 			}
-			stageErr := client.VerifyStage(t.Context())
-			moveErr := client.Publish(t.Context())
+			stageErr := client.VerifyStage(egresstest.Here(t.Context()))
+			moveErr := client.Publish(egresstest.Here(t.Context()))
 			if !errors.Is(stageErr, ErrDAVDelivery) || !errors.Is(moveErr, ErrDAVDelivery) || puts.Load() != expectedPuts || stageReads.Load() != 0 || moves.Load() != 0 {
 				t.Fatalf("unacknowledged stage gained access: verify=%v publish=%v PUT=%d stage GET=%d MOVE=%d", stageErr, moveErr, puts.Load(), stageReads.Load(), moves.Load())
 			}
-			if err := client.VerifyFinal(t.Context()); err != nil || finalReads.Load() != 1 {
+			if err := client.VerifyFinal(egresstest.Here(t.Context())); err != nil || finalReads.Load() != 1 {
 				t.Fatal("final-path read-only reconciliation was blocked", err)
 			}
 		})
@@ -372,15 +374,15 @@ func TestDAVDeliveryNeverPromotesPartialUnboundOrEncodedStage(t *testing.T) {
 				}
 				w.Write(body)
 			}))
-			client, err := NewDAVDeliveryClient(t.Context(), d, "/stage/file", "/final/file", int64(len(data)), Digest(data), func() error { return nil })
+			client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/stage/file", "/final/file", int64(len(data)), Digest(data), func() error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer client.Close()
-			if err := client.PutStage(t.Context(), davDeliveryFile(t, data)); err != nil {
+			if err := client.PutStage(egresstest.Here(t.Context()), davDeliveryFile(t, data)); err != nil {
 				t.Fatal("fixture stage create failed", err)
 			}
-			if client.VerifyStage(t.Context()) == nil || client.Publish(t.Context()) == nil || puts.Load() != 1 || reads.Load() != 1 || moves.Load() != 0 {
+			if client.VerifyStage(egresstest.Here(t.Context())) == nil || client.Publish(egresstest.Here(t.Context())) == nil || puts.Load() != 1 || reads.Load() != 1 || moves.Load() != 0 {
 				t.Fatal("bad stage acquired publication authority or bypassed readback")
 			}
 		})
@@ -414,26 +416,26 @@ func TestDAVDeliveryRefusesReplacementMultistatusRedirectAndOversizedAcknowledge
 						w.Write(bytes.Repeat([]byte("x"), (32<<10)+1))
 					}
 				}))
-				client, err := NewDAVDeliveryClient(t.Context(), d, "/stage/file", "/final/file", int64(len(data)), Digest(data), func() error { return nil })
+				client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/stage/file", "/final/file", int64(len(data)), Digest(data), func() error { return nil })
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer client.Close()
 				if operation == "PUT" {
 					file := davDeliveryFile(t, data)
-					err = client.PutStage(t.Context(), file)
-					if client.PutStage(t.Context(), file) == nil {
+					err = client.PutStage(egresstest.Here(t.Context()), file)
+					if client.PutStage(egresstest.Here(t.Context()), file) == nil {
 						t.Fatal("failed stage write automatically repeated")
 					}
 				} else {
-					if err = client.PutStage(t.Context(), davDeliveryFile(t, data)); err != nil {
+					if err = client.PutStage(egresstest.Here(t.Context()), davDeliveryFile(t, data)); err != nil {
 						t.Fatal("fixture stage create failed", err)
 					}
-					if err = client.VerifyStage(t.Context()); err != nil {
+					if err = client.VerifyStage(egresstest.Here(t.Context())); err != nil {
 						t.Fatal(err)
 					}
-					err = client.Publish(t.Context())
-					if client.Publish(t.Context()) == nil {
+					err = client.Publish(egresstest.Here(t.Context()))
+					if client.Publish(egresstest.Here(t.Context())) == nil {
 						t.Fatal("failed publication automatically repeated")
 					}
 				}
@@ -466,32 +468,32 @@ func TestDAVDeliveryRechecksAuthorityCredentialAndSourceBeforeEffects(t *testing
 		}
 		return nil
 	}
-	client, err := NewDAVDeliveryClient(t.Context(), d, "/stage/file", "/final/file", int64(len(data)), Digest(data), check)
+	client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/stage/file", "/final/file", int64(len(data)), Digest(data), check)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	if client.PutStage(t.Context(), davDeliveryFile(t, []byte("wrong size"))) == nil || hits.Load() != 0 {
+	if client.PutStage(egresstest.Here(t.Context()), davDeliveryFile(t, []byte("wrong size"))) == nil || hits.Load() != 0 {
 		t.Fatal("wrong source descriptor contacted peer")
 	}
-	if err = client.PutStage(t.Context(), davDeliveryFile(t, data)); err != nil {
+	if err = client.PutStage(egresstest.Here(t.Context()), davDeliveryFile(t, data)); err != nil {
 		t.Fatal("fixture stage create failed", err)
 	}
-	if err = client.VerifyStage(t.Context()); err != nil {
+	if err = client.VerifyStage(egresstest.Here(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 	revoked.Store(true)
-	if err = client.Publish(t.Context()); !errors.Is(err, denied) || hits.Load() != 2 {
+	if err = client.Publish(egresstest.Here(t.Context())); !errors.Is(err, denied) || hits.Load() != 2 {
 		t.Fatal("withdrawn authority retained a publication capability")
 	}
 	revoked.Store(false)
 	if err = os.WriteFile(d.TokenFile, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if client.VerifyFinal(t.Context()) == nil || hits.Load() != 2 {
+	if client.VerifyFinal(egresstest.Here(t.Context())) == nil || hits.Load() != 2 {
 		t.Fatal("changed credential contacted peer under old approval")
 	}
-	guarded := &guardedDeliverySource{ctx: t.Context(), check: check, source: io.NewSectionReader(davDeliveryFile(t, data), 0, int64(len(data)))}
+	guarded := &guardedDeliverySource{ctx: egresstest.Here(t.Context()), check: check, source: io.NewSectionReader(davDeliveryFile(t, data), 0, int64(len(data)))}
 	var one [1]byte
 	if n, err := guarded.Read(one[:]); n != 1 || err != nil {
 		t.Fatal("approved custody stream unavailable")
@@ -501,7 +503,7 @@ func TestDAVDeliveryRechecksAuthorityCredentialAndSourceBeforeEffects(t *testing
 		t.Fatal("withdrawn authority kept streaming source bytes")
 	}
 	var checks atomic.Int64
-	duringRead := &guardedDeliverySource{ctx: t.Context(), check: func() error {
+	duringRead := &guardedDeliverySource{ctx: egresstest.Here(t.Context()), check: func() error {
 		if checks.Add(1) == 2 {
 			return denied
 		}
@@ -523,12 +525,12 @@ func TestDAVDeliveryCloseInterruptsBlockedAcknowledgement(t *testing.T) {
 		close(entered)
 		<-r.Context().Done()
 	}))
-	client, err := NewDAVDeliveryClient(t.Context(), d, "/stage/file", "/final/file", 1, Digest([]byte("x")), func() error { return nil })
+	client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/stage/file", "/final/file", 1, Digest([]byte("x")), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(egresstest.Here(t.Context()), 5*time.Second)
 	defer cancel()
 	result := make(chan error, 1)
 	file := davDeliveryFile(t, []byte("x"))
@@ -569,15 +571,15 @@ func TestDAVDeliveryEmptyCustodyUsesExactZeroLengthAndReadback(t *testing.T) {
 			t.Error("empty proof performed an unrelated effect")
 		}
 	}))
-	client, err := NewDAVDeliveryClient(t.Context(), d, "/stage/empty", "/final/empty", 0, Digest(nil), func() error { return nil })
+	client, err := NewDAVDeliveryClient(egresstest.Here(t.Context()), d, "/stage/empty", "/final/empty", 0, Digest(nil), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	if err = client.PutStage(t.Context(), davDeliveryFile(t, nil)); err != nil {
+	if err = client.PutStage(egresstest.Here(t.Context()), davDeliveryFile(t, nil)); err != nil {
 		t.Fatal(err)
 	}
-	if err = client.VerifyStage(t.Context()); err != nil || puts.Load() != 1 || gets.Load() != 1 {
+	if err = client.VerifyStage(egresstest.Here(t.Context())); err != nil || puts.Load() != 1 || gets.Load() != 1 {
 		t.Fatal("empty custody did not retain its exact approved hash and size", err)
 	}
 }

@@ -136,7 +136,11 @@ func (s *Service) WorkOnboardingObservation(ctx context.Context, scope store.Sco
 	if err = t.Tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	network, stop := context.WithCancel(ctx)
+	connecting, err := s.Custody.DB.Connecting(ctx, scope.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	network, stop := context.WithCancel(connecting)
 	var mu sync.Mutex
 	check := func() error {
 		mu.Lock()

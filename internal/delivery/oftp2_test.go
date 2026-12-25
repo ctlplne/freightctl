@@ -45,7 +45,7 @@ func TestOFTP2RequestIsExactAndCannotCarryAnotherProtocolsAuthority(t *testing.T
 		"smb":                 func(r *Request) { r.SMB = smbContract() },
 		"as2":                 func(r *Request) { r.AS2 = &AS2Selection{} },
 		"filename":            func(r *Request) { r.Filename = "../x" },
-		"host address":        func(r *Request) { r.OFTP2.Destination.Address = "oftp.partner.test:6619" },
+		"name of one label":   func(r *Request) { r.OFTP2.Destination.Address = "oftphost:6619" },
 		"unpinned CA":         func(r *Request) { r.OFTP2.Destination.CASHA256 = "" },
 		"relative password":   func(r *Request) { r.OFTP2.StationPassword = "station.password" },
 		"password is CA":      func(r *Request) { r.OFTP2.StationPassword = r.OFTP2.Destination.CAFile },

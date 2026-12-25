@@ -7,6 +7,8 @@ import (
 	"net/textproto"
 	"strings"
 	"testing"
+
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 )
 
 func TestValidMessageRefusesBytesTheTransportWouldChange(t *testing.T) {
@@ -54,7 +56,7 @@ func server(t *testing.T, script func(*textproto.Conn)) (*Conn, func()) {
 }
 
 func TestRepliesAreClassifiedAndTheMessageIsDotStuffed(t *testing.T) {
-	ctx := context.Background()
+	ctx := egresstest.Here(context.Background())
 	var mail, rcpt, data string
 	var body []string
 	c, wait := server(t, func(p *textproto.Conn) {
@@ -153,7 +155,7 @@ func plainServer(t *testing.T, script func(*textproto.Conn) []string) (string, f
 }
 
 func TestStartTLSIsRequiredAndNothingElseIsSaidInPlainText(t *testing.T) {
-	ctx := context.Background()
+	ctx := egresstest.Here(context.Background())
 	dest := func(addr string) Destination {
 		return Destination{Address: addr, ServerName: "relay.example.net", CAPEM: []byte("pinned"), Hello: "files.example.net", StartTLS: true,
 			User: "alice", Password: []byte("secret")}

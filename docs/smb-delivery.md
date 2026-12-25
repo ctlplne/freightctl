@@ -28,7 +28,7 @@ the receiver's written promise. It never contains the password.
   "filename": "invoices.csv",
   "smb": {
     "destination": {
-      "address": "192.0.2.10:445",
+      "address": "files.partner.example:445",
       "server_name": "files.partner.example",
       "share": "inbound",
       "domain": "PARTNER",
@@ -51,8 +51,9 @@ the receiver's written promise. It never contains the password.
 
 Create it with `freightctl delivery-create --request-file <file>`.
 
-- `address` is the server's IP address and port (normally 445). No name
-  resolution decides where bytes go.
+- `address` is the server's IP address or DNS name, and its port (normally
+  445). The operator's [network rules](networks.md) decide whether it may be
+  reached.
 - `server_name` is the server's DNS name, lower case. NTLM sign-in names
   the service `cifs/<server_name>`, so a server that checks the name it is
   called by sees its own name.
@@ -72,8 +73,8 @@ a file of its own. While it is written, the bytes live at
 
 The definition is checked twice, in Go and again in PostgreSQL. Both refuse:
 
-- a host name instead of an IP address, a port of 0 or with a leading zero,
-  and an IP address as `server_name`;
+- a host name of one label such as `localhost`, a port of 0 or with a leading
+  zero, and an IP address as `server_name`;
 - the `IPC$` share, and share names outside `A-Z a-z 0-9 . _ $ -`;
 - a `user` with a domain in it, and a `domain` with spaces;
 - folder and file names that Windows would not store unchanged: empty, `.`
@@ -279,8 +280,7 @@ Unit tests cover:
   certificate sign-in. NTLM does not authenticate the server by itself;
   SMB 3.1.1 signing and encryption keyed from the password do, so anyone
   who holds the password could pose as the server.
-- Direct connections to an IP address only: no DFS referrals, no NetBIOS,
-  no QUIC transport.
+- Direct connections only: no DFS referrals, no NetBIOS, no QUIC transport.
 - No alternate data streams, ACLs, timestamps or attributes are set.
 - Direct deliveries only: no workflow step and no recipient encryption.
 - Proven against stock Samba only, not Windows Server or a NAS.

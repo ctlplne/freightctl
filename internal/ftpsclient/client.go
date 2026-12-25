@@ -15,6 +15,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
 
@@ -77,11 +78,12 @@ func (c *Client) check() error {
 func (c *Client) Close() error { return c.transport.Close() }
 
 // ftpsFailure keeps a named refusal of the partner's certificate (expired or
-// not yet valid, another authority, another name), so the delivery can say
-// why. Every other dial or handshake failure stays the generic
-// ErrFTPSClient, as before.
+// not yet valid, another authority, another name) and of its address (outside
+// the network rules, a name without an address), so the caller can say why.
+// Every other dial or handshake failure stays the generic ErrFTPSClient, as
+// before.
 func ftpsFailure(err error) error {
-	if secure.PeerRefusal(err) {
+	if secure.PeerRefusal(err) || errors.Is(err, egress.ErrNotAllowed) || errors.Is(err, egress.ErrName) {
 		return err
 	}
 	return secure.ErrFTPSClient

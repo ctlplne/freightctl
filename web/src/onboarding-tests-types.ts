@@ -1,5 +1,6 @@
 import { ApiError, object, uuid } from "./types";
 import { digestBytes } from "./crypto";
+import { asServerAddress } from "./server-address";
 import { asSSHUsername } from "./ssh-metadata";
 import {
   asProbeConnection,
@@ -146,7 +147,7 @@ export function asTestEffect(value: unknown): TestEffect {
     encryption = { key: ref(e.key), profile };
   } else if (recipient) bad();
   return {
-    address: text(o, "address", 128),
+    address: asServerAddress(o.address),
     user: asSSHUsername(o.user),
     directory: text(o, "directory", 1024),
     filename: text(o, "filename", 128),

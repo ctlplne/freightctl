@@ -18,6 +18,8 @@ name.
 | `receiver_certificate_untrusted` | The certificate is not issued by the authority the destination pins. | If the partner changed its CA, confirm the new CA with them out of band, then register a new destination version that pins it. |
 | `receiver_certificate_name_mismatch` | The certificate is valid but names a different server. | Check the destination's server name, or ask the partner which name the certificate carries. |
 | `receiver_host_key_changed` (SFTP) | The SFTP server presented a host key other than the pinned one, or no longer offers the pinned key's type at all (an RSA pin and a server rebuilt with Ed25519 only): the partner rebuilt its server, or something else answers at that address. The delivery's observation names the key it was shown as `presented_host_key`, for example `ssh-ed25519 SHA256:…`, as `ssh-keygen -l` prints it. | Read `presented_host_key` to the partner and compare it with the fingerprint they give you by another route (phone, signed mail). Only if they match, register a new destination version that pins the partner's key. |
+| `network_not_allowed` | This installation may not connect to the partner's address, so nothing was opened. | Whoever runs the installation can allow the network; see [where freightctl may connect](networks.md). |
+| `receiver_name_unknown` | The partner's DNS name has no address right now, so nothing was opened. | Check the name with the partner, and whether this host can look names up. |
 | `receiver_connection_failed` (FTPS, SFTP) or `dav_stage_absence_unconfirmed` (WebDAV) | Any other failure before the first byte, for example the network or the service. | Check reachability and the partner's service. |
 
 In each case the delivery waits in `retry`. A renewed certificate, a fixed

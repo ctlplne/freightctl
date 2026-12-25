@@ -193,7 +193,7 @@ reference and SHA-256 pin, and only the worker opens them, when it sends.
 ```sh
 cat > notices.json <<'JSON'
 {"lead_days": 7, "expected_revision": 0,
- "mail": {"address": "10.0.0.25:465", "server_name": "relay.corp.example",
+ "mail": {"address": "relay.corp.example:465", "server_name": "relay.corp.example",
   "ca_reference": "/etc/freightctl/relay-ca.pem", "ca_sha256": "<sha256>",
   "starttls": false, "user": "", "password_reference": "", "password_sha256": "",
   "from": "freightctl@corp.example", "to": ""}}
@@ -227,12 +227,14 @@ Like a post office's receipts for registered letters, account managers can
 read every notice, newest first: whose it was, the stop date, and what
 happened. **Sent** means the relay accepted it (250). **Not delivered**
 means the relay refused it, so check that account's address, or never
-answered in eight tries, so check the relay with your operator. **Trying
+answered in eight tries, so check the relay with your operator. A relay
+that the operator's [network rules](networks.md) do not allow, or whose name has
+no address, is not asked at all, and the list says so. **Trying
 again at …** names the next attempt. **Not sent** means it was no longer
 needed: the account was used, its address changed, or it can no longer
 sign in. **Waiting to be mailed** is the worker's next pass. The errors are
-closed codes (`relay_refused`, `relay_unanswered`), never the relay's own
-words, and the list never shows the address.
+closed codes (`relay_refused`, `relay_unanswered`, `network_not_allowed`,
+`relay_name_unknown`), never the relay's own words, and the list never shows the address.
 
 ```sh
 freightctl account-stop-notices --tenant "$tenant" --partner "$partner" --token-file manager.token --limit 25

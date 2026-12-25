@@ -55,7 +55,7 @@ func TestFTPSConnectionDefinitionRejectsMixedProtocolAndUnsafeContract(t *testin
 		"legacy schema":    func(d *ConnectionDefinition) { d.Schema = 1 },
 		"missing protocol": func(d *ConnectionDefinition) { d.FTPS = nil },
 		"mixed SSH":        func(d *ConnectionDefinition) { d.Destination.Address = "127.0.0.1:22" },
-		"external address": func(d *ConnectionDefinition) { d.FTPS.Destination.Address = "192.0.2.1:990" },
+		"no machine":       func(d *ConnectionDefinition) { d.FTPS.Destination.Address = "0.0.0.0:990" },
 		"stage exposed":    func(d *ConnectionDefinition) { d.FTPS.StagingDirectory = "/inbox/stage" },
 		"invented receipt": func(d *ConnectionDefinition) { d.FTPS.ReceiverContract.Receipt = "fsync" },
 	} {

@@ -31,7 +31,7 @@ func TestSMBDefinitionRefusesLooseFoldersWeakerContractsAndUnpinnedSecrets(t *te
 		"backslash":           func(s *SMBDefinition) { s.Folder = `acme\other` },
 		"device folder":       func(s *SMBDefinition) { s.Folder = "acme/aux" },
 		"deep folder":         func(s *SMBDefinition) { s.Folder = strings.Repeat("a/", 16) + "a" },
-		"host name address":   func(s *SMBDefinition) { s.Destination.Address = "files.partner.test:445" },
+		"name of one label":   func(s *SMBDefinition) { s.Destination.Address = "fileserver:445" },
 		"ipc share":           func(s *SMBDefinition) { s.Destination.Share = "IPC$" },
 		"unpinned password":   func(s *SMBDefinition) { s.Destination.PasswordSHA256 = "" },
 		"relative password":   func(s *SMBDefinition) { s.Destination.PasswordFile = "smb-password" },

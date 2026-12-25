@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
@@ -65,7 +66,7 @@ func azureFixture(t *testing.T, handler http.Handler) AzureBlobDestination {
 
 func azureTestClient(t *testing.T, d AzureBlobDestination, data []byte) *AzureBlobDeliveryClient {
 	t.Helper()
-	client, err := NewAzureBlobDeliveryClient(t.Context(), d, "acme/invoices/x-invoices.csv", "x", int64(len(data)), Digest(data), func() error { return nil })
+	client, err := NewAzureBlobDeliveryClient(egresstest.Here(t.Context()), d, "acme/invoices/x-invoices.csv", "x", int64(len(data)), Digest(data), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestAzureBlobDestinationsNameTheAccountAndPinTrust(t *testing.T) {
 		t.Fatal("refused a pinned destination")
 	}
 	for name, change := range map[string]func(*AzureBlobDestination){
-		"dns address":        func(d *AzureBlobDestination) { d.Address = "acct.blob.core.windows.net:443" },
+		"name of one label":  func(d *AzureBlobDestination) { d.Address = "blobstore:443" },
 		"other account name": func(d *AzureBlobDestination) { d.ServerName = "other.blob.core.windows.net" },
 		"not a blob host":    func(d *AzureBlobDestination) { d.ServerName = "acct.file.core.windows.net" },
 		"ip server name":     func(d *AzureBlobDestination) { d.ServerName = "127.0.0.1" },
@@ -131,12 +132,12 @@ func TestAzureBlockNeedsTheServiceToEchoTheExactMD5(t *testing.T) {
 	client := azureTestClient(t, d, data)
 	for name, reply := range map[string][]string{"no echo": nil, "other echo": {azureMD5([]byte("other"))}, "sha256 echo": {s3Base64SHA256(data)}, "two echoes": {azureMD5(data), azureMD5(data)}} {
 		echo.Store(reply)
-		if _, err := client.stageBlock(t.Context(), "AAAA", data); !errors.Is(err, ErrAzure) {
+		if _, err := client.stageBlock(egresstest.Here(t.Context()), "AAAA", data); !errors.Is(err, ErrAzure) {
 			t.Errorf("%s: the block counted without the service checking it: %v", name, err)
 		}
 	}
 	echo.Store([]string{azureMD5(data)})
-	if block, err := client.stageBlock(t.Context(), "AAAA", data); err != nil || block.MD5 != azureMD5(data) || block.Size != int64(len(data)) {
+	if block, err := client.stageBlock(egresstest.Here(t.Context()), "AAAA", data); err != nil || block.MD5 != azureMD5(data) || block.Size != int64(len(data)) {
 		t.Fatal("the exact echo was refused:", block, err)
 	}
 }
@@ -172,7 +173,7 @@ func TestAzureErrorCodesMapToTheirMeaning(t *testing.T) {
 		{"400", "InvalidBlockId", ErrAzure},
 	} {
 		reply.Store([2]string{c.status, c.code})
-		if err := client.RequireAbsent(t.Context()); c.want == nil && err != nil || c.want != nil && !errors.Is(err, c.want) {
+		if err := client.RequireAbsent(egresstest.Here(t.Context())); c.want == nil && err != nil || c.want != nil && !errors.Is(err, c.want) {
 			t.Errorf("%s %s: %v", c.status, c.code, err)
 		}
 	}
@@ -189,7 +190,7 @@ func TestAzureSASNeverReachesAnError(t *testing.T) {
 	d.Address = l.Addr().String()
 	l.Close()
 	client := azureTestClient(t, d, []byte("x"))
-	err = client.RequireAbsent(t.Context())
+	err = client.RequireAbsent(egresstest.Here(t.Context()))
 	if err == nil || strings.Contains(err.Error(), "sig=") || strings.Contains(err.Error(), "c2VjcmV0") || strings.Contains(err.Error(), "sv=") {
 		t.Fatalf("a transport error carried the SAS: %v", err)
 	}

@@ -37,7 +37,7 @@ func TestLinkMailConfigurationIsStrict(t *testing.T) {
 		"link base with slash": func(m *LinkMail) { m.LinkBase = "https://files.corp.example/" },
 		"relay names a To":     func(m *LinkMail) { m.Relay.To = "x@partner.example" },
 		"relay CA digest":      func(m *LinkMail) { m.Relay.CASHA256 = "nope" },
-		"relay hostname":       func(m *LinkMail) { m.Relay.Address = "smtp.corp.example:465" },
+		"relay of one label":   func(m *LinkMail) { m.Relay.Address = "smtphost:465" },
 		"no From":              func(m *LinkMail) { m.Relay.From = "" },
 		"no domains":           func(m *LinkMail) { m.RecipientDomains = nil },
 		"upper-case domain":    func(m *LinkMail) { m.RecipientDomains = []string{"Partner.example"} },

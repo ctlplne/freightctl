@@ -11,6 +11,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/mailsend"
 	"github.com/ctlplne/freightctl/internal/store"
 )
@@ -43,6 +44,23 @@ func mailMessage(m *store.NotificationMail, b Body, now time.Time) []byte {
 	out.WriteString("\r\n")
 	out.Write(bytes.ReplaceAll(bytes.ReplaceAll(body.Bytes(), []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n")))
 	return out.Bytes()
+}
+
+type sender = func(context.Context, *store.NotificationMail, func(time.Time) []byte) (int, error)
+
+// underRules sends through a relay that a tenant's account named, so only
+// where the installation's network rules allow it (internal/egress).
+func underRules(db *store.Store, tenant string, send sender) sender {
+	return func(ctx context.Context, m *store.NotificationMail, message func(time.Time) []byte) (int, error) {
+		ctx, err := db.Connecting(ctx, tenant)
+		if err == nil {
+			err = egress.Check(ctx, m.Address)
+		}
+		if err != nil {
+			return 0, err
+		}
+		return send(ctx, m, message)
+	}
 }
 
 // SendMail delivers one notification through the subscription's relay and

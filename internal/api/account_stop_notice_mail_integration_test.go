@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +117,41 @@ func TestAccountStopNoticesByMailThroughAStockRelay(t *testing.T) {
 	if r, err = w.Once(ctx); err != nil || r.Queued != 0 || r.Sent != 0 || len(relay.messages(t)) != 1 {
 		t.Fatalf("second pass: %+v %v", r, err)
 	}
-	t.Logf("one notice mailed to its account's address through stock nginx and smtpd (stops %s), one refused with 550 and recorded failed, nothing mailed twice", stops)
+
+	// Where the operator's rules do not lead, and where a name has no address,
+	// no relay is asked, and the notice says which of the two it was.
+	settings, err := service.DB.AccountNoticeSettingsStatus(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := settings.Revision
+	for reason, address := range map[string]string{"network_not_allowed": "10.255.255.1:465", "relay_name_unknown": "nobody.invalid:465"} {
+		id := secure.NewID()
+		if _, err = service.DB.ChangeAccount(ctx, scope, "notice-"+id, store.AccountCommand{Operation: "create", ID: id, CredentialHash: secure.Digest([]byte("unused " + id)),
+			Policy: &store.AccountPolicy{Label: reason, Root: "/", Permissions: []string{"read"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = service.DB.SetAccountNoticeAddress(ctx, scope, store.AccountNoticeCommand{AccountID: id, Address: "ops@partner.example"}); err != nil {
+			t.Fatal(err)
+		}
+		age(`UPDATE account_activity SET last_used_at=last_used_at-interval '25 days' WHERE actor_id=$1`, id)
+		set, err := service.DB.SetAccountNoticeSettings(ctx, scope, store.AccountNoticeSettingsCommand{ExpectedRevision: revision, LeadDays: &seven, Mail: &store.NotificationMail{Address: address,
+			ServerName: "relay.corp.example", CAReference: caRef, CASHA256: secure.Digest(relay.caPEM), From: "freightctl@corp.example"}})
+		if err != nil {
+			t.Fatal(reason, err)
+		}
+		revision = set.Settings.Revision
+		if r, err = w.Once(ctx); err != nil || r.Queued != 1 || r.Retried != 1 || r.Sent != 0 || r.Failed != 0 {
+			t.Fatalf("%s: %+v %v", reason, r, err)
+		}
+		page, err := service.DB.AccountStopNotices(ctx, scope, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := slices.IndexFunc(page.Notices, func(n store.AccountStopNotice) bool { return n.AccountID == id })
+		if at < 0 || page.Notices[at].State != "queued" || page.Notices[at].LastError == nil || *page.Notices[at].LastError != reason || page.Notices[at].LastStatus != nil {
+			t.Fatalf("want %s: %+v", reason, page.Notices)
+		}
+	}
+	t.Logf("one notice mailed to its account's address through stock nginx and smtpd (stops %s), one refused with 550 and recorded failed, nothing mailed twice; a relay outside the rules and one without an address are named", stops)
 }

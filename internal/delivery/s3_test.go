@@ -27,7 +27,7 @@ func TestS3DefinitionRefusesLoosePrefixesWeakerContractsAndUnpinnedTrust(t *test
 		"parent segment":     func(s *S3Definition) { s.Prefix = "acme/../other" },
 		"wildcard":           func(s *S3Definition) { s.Prefix = "acme/*" },
 		"long prefix":        func(s *S3Definition) { s.Prefix = strings.Repeat("a/", 256) + "a" },
-		"host name address":  func(s *S3Definition) { s.Destination.Address = "s3.example.com:443" },
+		"name of one label":  func(s *S3Definition) { s.Destination.Address = "minio:443" },
 		"unpinned CA":        func(s *S3Definition) { s.Destination.CASHA256 = "" },
 		"relative secret":    func(s *S3Definition) { s.Destination.SecretFile = "s3.secret" },
 		"bucket case":        func(s *S3Definition) { s.Destination.Bucket = "Partner" },

@@ -1,5 +1,6 @@
 import { ApiError, object, uuid } from "./types";
 import { digestBytes } from "./crypto";
+import { asServerAddress } from "./server-address";
 import { asSSHUsername } from "./ssh-metadata";
 
 export interface ProbeReference {
@@ -161,7 +162,7 @@ export function asProbeConnection(value: unknown): ProbeConnection {
     definition_hash: h,
     state,
     revision: integer(o, "revision"),
-    address: text(o, "address", 128),
+    address: asServerAddress(o.address),
     user: asSSHUsername(o.user),
     directory: text(o, "directory", 1024),
     host_fingerprint: text(o, "host_fingerprint", 128),
@@ -231,6 +232,8 @@ export function asProbe(
       "probing",
       "connectivity_verified",
       "connection_failed",
+      "network_not_allowed",
+      "receiver_name_unknown",
       "required_extensions_missing",
       "directory_unavailable",
       "binding_changed",
@@ -255,6 +258,8 @@ export function asProbe(
       "binding_changed",
       "lease_expired",
       "connection_failed",
+      "network_not_allowed",
+      "receiver_name_unknown",
     ].includes(checks.code) &&
       anyCheck)
   )

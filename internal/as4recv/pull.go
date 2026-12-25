@@ -6,6 +6,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 )
 
 // PullConfig names the partner's MSH and the message partition channel
@@ -80,6 +81,7 @@ func (h *Handler) PullOnce(ctx context.Context) (*PullResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx = egress.Configured(ctx)
 	limit := h.custody.MaxFile + secure.MaxAS4Inbound + 16<<10
 	answer, err := secure.PostAS4PullRequest(ctx, p.Destination, pullID, envelope, limit)
 	if err != nil {

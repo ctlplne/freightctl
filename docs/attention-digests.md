@@ -72,7 +72,8 @@ today's. Every outcome commits with its event in one transaction.
 Making a digest configures an outbound relay. As for
 [file notifications by mail](notifications.md#notify-by-mail), only an
 administrator or a connections manager may. The relay channel is the same
-shape as there: a numeric address, the certificate name and pinned CA,
+shape as there: an address the operator's [network rules](networks.md)
+allow, the certificate name and pinned CA,
 implicit TLS or STARTTLS, optional AUTH PLAIN with the password by
 reference and pinned by SHA-256, and one recipient. Each account may have
 up to four active digests.
@@ -80,7 +81,7 @@ up to four active digests.
 ```sh
 cat > digest.json <<'JSON'
 {"horizon_seconds": 86400, "every_seconds": 14400,
- "mail": {"address": "10.0.0.25:465", "server_name": "relay.corp.example",
+ "mail": {"address": "relay.corp.example:465", "server_name": "relay.corp.example",
   "ca_reference": "/etc/freightctl/relay-ca.pem", "ca_sha256": "<sha256>",
   "starttls": false, "user": "", "password_reference": "", "password_sha256": "",
   "from": "freightctl@corp.example", "to": "partner-admin@corp.example"}}

@@ -231,8 +231,9 @@ How the pieces fit together:
 - `destination` is the same pinned FTPS destination as an ordinary
   [FTPS delivery](ftps.md): TLS 1.3, only the pinned CA, a password read
   from an owner-only file whose SHA-256 is pinned. The password file must
-  hold the password alone, with no trailing newline. The address must be a
-  loopback IP, like every FTPS destination today.
+  hold the password alone, with no trailing newline. The address is an IP
+  address or a DNS name with a port, and the operator's
+  [network rules](networks.md) must allow it.
 - `directory` is the partner's AS3 folder, as the partner's account sees it.
   `/` is allowed: an account confined to a freightctl AS3 route folder sees
   that folder as `/`.
@@ -247,8 +248,8 @@ How the pieces fit together:
 - The file is at most 4 MiB: the file, its signed entity and the envelope
   are held in memory while one message is built.
 
-Go and PostgreSQL both check every field. Both refuse non-loopback or
-host-name addresses, relative or `..` references, unpinned material, names
+Go and PostgreSQL both check every field. Both refuse an address that is no
+IP address or DNS name with a port, relative or `..` references, unpinned material, names
 outside the AS3 alphabet, folders under `.freightctl`, a weaker envelope or
 contract, a pushed receipt, and any other protocol's fields mixed in.
 
@@ -343,8 +344,7 @@ The journey covers:
   receipt to the partner's `ftp://` address, and does not accept a partner
   pushing one to ours. A partner that only pushes receipts cannot complete
   a sent delivery.
-- Sending is to loopback FTPS destinations only, like every FTPS delivery
-  today, and at most 4 MiB per file.
+- At most 4 MiB per file.
 - One trading partner per route. One file per message, and the whole
   message (at most about 8 MiB) is held in memory while it is checked.
 - SHA-256 receipts only. Unsigned, SHA-1 and MD5 receipt requests are

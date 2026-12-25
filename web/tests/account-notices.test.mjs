@@ -46,6 +46,14 @@ test("stop notices are decoded exactly and said in words (internal/api TestStopN
   assert.equal(n.stopNoticeWords({ ...base, state: "queued", attempts: 0, next_attempt_at: "2026-12-19T05:12:33Z" }), "Waiting to be mailed.");
   assert.equal(n.stopNoticeWords({ ...base, state: "queued", attempts: 2, next_attempt_at: "2026-12-19T05:40:00.5Z", last_error: "relay_unanswered" }),
     "Trying again at 2026-12-19 05:40 UTC: the relay did not answer (attempt 2 of 8).");
+  // Nobody was asked: the operator's network rules, or a name without an address.
+  const wait = { ...base, state: "queued", attempts: 1, next_attempt_at: "2026-12-19T05:40:00Z" };
+  delete wait.last_status;
+  for (const [last_error, words] of [["network_not_allowed", "this installation may not connect to the relay's address"], ["relay_name_unknown", "the relay's name has no address"]]) {
+    assert.equal(n.stopNoticeWords(n.asStopNoticePage({ notices: [{ ...wait, last_error }] }).notices[0]), `Trying again at 2026-12-19 05:40 UTC: ${words} (attempt 1 of 8).`);
+    assert.equal(n.stopNoticeWords({ ...wait, state: "failed", attempts: 8, last_error }), `Not delivered: ${words} after 8 tries. Check the relay with your operator.`);
+  }
+  assert.throws(() => n.asStopNoticePage({ notices: [{ ...wait, last_error: "relay_bored" }] }));
   assert.deepEqual(n.asStopNoticePage({ notices: [] }), { notices: [] });
   const queued = { ...base, state: "queued", attempts: 0, next_attempt_at: "2026-12-19T05:12:33Z" };
   delete queued.last_status;

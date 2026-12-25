@@ -31,7 +31,7 @@ import (
 
 	"crypto/ecdsa"
 	"crypto/elliptic"
-
+	"github.com/ctlplne/freightctl/internal/egress/egresstest"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
@@ -363,7 +363,7 @@ func graphDeliverWaits(t *testing.T, d GraphDriveDestination, data []byte) (*Gra
 	source := gcsSource(t, data)
 	sum := sha256.Sum256(data)
 	waits := new([]time.Duration)
-	c, err := NewGraphDriveDeliveryClient(t.Context(), d, graphTestPath, "x", int64(len(data)), fmt.Sprintf("%x", sum), source, func() error { return nil })
+	c, err := NewGraphDriveDeliveryClient(egresstest.Here(t.Context()), d, graphTestPath, "x", int64(len(data)), fmt.Sprintf("%x", sum), source, func() error { return nil })
 	if err != nil {
 		return nil, nil, waits, err
 	}
@@ -378,18 +378,18 @@ func graphDeliverWaits(t *testing.T, d GraphDriveDestination, data []byte) (*Gra
 
 func graphUploadCommitVerify(t *testing.T, c *GraphDriveDeliveryClient, source *os.File) (*GraphItem, error) {
 	t.Helper()
-	if err := c.RequireAbsent(t.Context()); err != nil {
+	if err := c.RequireAbsent(egresstest.Here(t.Context())); err != nil {
 		return nil, err
 	}
-	upload, err := c.Upload(t.Context(), source)
+	upload, err := c.Upload(egresstest.Here(t.Context()), source)
 	if err != nil {
 		return nil, err
 	}
-	item, err := c.Commit(t.Context(), upload)
+	item, err := c.Commit(egresstest.Here(t.Context()), upload)
 	if err != nil {
 		return nil, err
 	}
-	final, err := c.VerifyFinal(t.Context())
+	final, err := c.VerifyFinal(egresstest.Here(t.Context()))
 	if err == nil && (final.ID != item.ID || final.QuickXor != c.QuickXor()) {
 		t.Fatalf("read-back %+v differs from commit %+v", final, item)
 	}
@@ -569,7 +569,7 @@ func TestGraphDriveCredentialAndDestinationChecks(t *testing.T) {
 	// A changed credential file no longer matches its pin.
 	changed := d
 	changed.CredentialSHA256 = strings.Repeat("0", 64)
-	if _, err = NewGraphDriveDeliveryClient(t.Context(), changed, graphTestPath, "x", 1, strings.Repeat("a", 64), nil, func() error { return nil }); !errors.Is(err, ErrGraphTrust) {
+	if _, err = NewGraphDriveDeliveryClient(egresstest.Here(t.Context()), changed, graphTestPath, "x", 1, strings.Repeat("a", 64), nil, func() error { return nil }); !errors.Is(err, ErrGraphTrust) {
 		t.Fatalf("changed credential: %v", err)
 	}
 	for name, mutate := range map[string]func(*GraphDriveDestination){
@@ -577,7 +577,7 @@ func TestGraphDriveCredentialAndDestinationChecks(t *testing.T) {
 		"drive":        func(d *GraphDriveDestination) { d.DriveID = "../x" },
 		"server ip":    func(d *GraphDriveDestination) { d.ServerName = "127.0.0.1" },
 		"relative ref": func(d *GraphDriveDestination) { d.CAFile = "ca.pem" },
-		"hostname":     func(d *GraphDriveDestination) { d.ContentAddress = "content.example.test:443" },
+		"one label":    func(d *GraphDriveDestination) { d.ContentAddress = "content:443" },
 	} {
 		bad := d
 		mutate(&bad)
@@ -591,12 +591,12 @@ func TestGraphDriveReadClientReadsNamedFilesOnly(t *testing.T) {
 	f, d := graphFixture(t)
 	data := graphData(700000)
 	f.items["inbound/acme/manifest.json"] = data
-	r, err := NewGraphDriveReadClient(t.Context(), d, "inbound/acme", func() error { return nil })
+	r, err := NewGraphDriveReadClient(egresstest.Here(t.Context()), d, "inbound/acme", func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	got, err := r.Get(t.Context(), "/inbound/acme/manifest.json")
+	got, err := r.Get(egresstest.Here(t.Context()), "/inbound/acme/manifest.json")
 	if err != nil || got.ContentLength != int64(len(data)) {
 		t.Fatal(got, err)
 	}
@@ -608,33 +608,33 @@ func TestGraphDriveReadClientReadsNamedFilesOnly(t *testing.T) {
 	// Graph answers 404 both for "no such file yet" and for "this
 	// application cannot see the folder". Only a visible folder makes a
 	// missing name mean "not there yet" (os.ErrNotExist, keep waiting).
-	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphNotFound) || errors.Is(err, os.ErrNotExist) {
+	if _, err = r.Get(egresstest.Here(t.Context()), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphNotFound) || errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("absent file in an invisible folder: %v", err)
 	}
 	f.mu.Lock()
 	f.folders = map[string]bool{"inbound/acme": true}
 	f.mu.Unlock()
-	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphFileAbsent) || !errors.Is(err, os.ErrNotExist) {
+	if _, err = r.Get(egresstest.Here(t.Context()), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraphFileAbsent) || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("absent file in a visible folder: %v", err)
 	}
 	f.mu.Lock()
 	f.folders = nil
 	f.items["inbound/acme"] = []byte("a file where the folder should be")
 	f.mu.Unlock()
-	if _, err = r.Get(t.Context(), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraph) || errors.Is(err, os.ErrNotExist) {
+	if _, err = r.Get(egresstest.Here(t.Context()), "/inbound/acme/absent.csv"); !errors.Is(err, ErrGraph) || errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("absent file under a file named like the folder: %v", err)
 	}
 	f.mu.Lock()
 	delete(f.items, "inbound/acme")
 	f.mu.Unlock()
 	for _, bad := range []string{"/inbound/other/manifest.json", "/inbound/acme/../acme/manifest.json", "/inbound/acme/sub/x.csv", "inbound/acme/manifest.json"} {
-		if _, err = r.Get(t.Context(), bad); !errors.Is(err, ErrGraph) {
+		if _, err = r.Get(egresstest.Here(t.Context()), bad); !errors.Is(err, ErrGraph) {
 			t.Fatalf("%s: %v", bad, err)
 		}
 	}
 	// Bytes that differ from the reported QuickXorHash fail at their end.
 	f.refuse = "tamper"
-	got, err = r.Get(t.Context(), "/inbound/acme/manifest.json")
+	got, err = r.Get(egresstest.Here(t.Context()), "/inbound/acme/manifest.json")
 	if err != nil {
 		t.Fatal(err)
 	}

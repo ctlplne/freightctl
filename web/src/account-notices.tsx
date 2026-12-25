@@ -14,6 +14,7 @@ import {
   type RelayForm,
   type StopNotice,
 } from "./account-notice-types";
+import { maxServerAddress } from "./server-address";
 import { ApiError } from "./types";
 
 const noticeRefusal = (e: unknown, what: string) => {
@@ -187,7 +188,7 @@ export function NoticeSettingsPanel({ api, onNotice }: { api: Api; onNotice: (m:
             </label>
             <fieldset>
               <legend>Mail relay (from your operator)</legend>
-              {field("address", "Relay address and port", { required: true, placeholder: "10.0.0.25:465", maxLength: 64 })}
+              {field("address", "Relay address and port", { required: true, placeholder: "mail.example.com:465", maxLength: maxServerAddress })}
               {field("serverName", "Name on the relay's certificate", { required: true, maxLength: 253 })}
               {field("caReference", "CA file on the freightctl server", { required: true, maxLength: 1024 })}
               {field("caSHA256", "SHA-256 of the CA file", { required: true, pattern: pin, maxLength: 64 })}

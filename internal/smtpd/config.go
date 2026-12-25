@@ -13,11 +13,11 @@ import (
 	"net"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/vpath"
 )
@@ -113,11 +113,6 @@ func mailAddress(v string) bool {
 		len(domain) <= 253 && domainName.MatchString(domain) && strings.Contains(domain, ".")
 }
 
-func validPort(p string) bool {
-	n, err := strconv.Atoi(p)
-	return err == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == p
-}
-
 func (m *SecureMail) valid(domain string) bool {
 	if m.ExpiresInSeconds == 0 {
 		m.ExpiresInSeconds = 7 * 24 * 3600
@@ -141,8 +136,7 @@ func (m *SecureMail) valid(domain string) bool {
 		return false
 	}
 	r := m.Relay
-	host, port, err := net.SplitHostPort(r.Address)
-	if err != nil || net.ParseIP(host) == nil || !validPort(port) || !domainName.MatchString(r.ServerName) || len(r.ServerName) > 253 ||
+	if !egress.ValidAddress(r.Address) || !domainName.MatchString(r.ServerName) || len(r.ServerName) > 253 ||
 		!secure.ValidAS2CertificateReference(r.CAFile) || !hexDigest.MatchString(r.CASHA256) {
 		return false
 	}

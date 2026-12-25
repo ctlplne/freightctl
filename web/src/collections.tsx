@@ -334,6 +334,10 @@ const reasons: Record<string, string> = {
     "The source connection, pinned identity or credentials could not be confirmed.",
   source_host_key_changed:
     "The partner’s server showed a host key other than the one pinned for it, so nothing was signed in or read. Confirm the new key with the partner, then pin it in a new reviewed connection version.",
+  network_not_allowed:
+    "This installation may not connect to the source’s address, so nothing was opened. Whoever runs the installation can allow it with freightctl networks.",
+  source_name_unknown:
+    "The source’s name has no address right now, so nothing was opened. Check the name with the partner.",
   source_manifest_unavailable:
     "The ready manifest was not readable. The original source rule and cutoff remain in place.",
   producer_manifest_invalid:

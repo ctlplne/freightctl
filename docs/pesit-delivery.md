@@ -42,8 +42,9 @@ signature makes the delivery `succeeded`.
 }
 ```
 
-- **Address** is a numeric socket: no name resolution decides where the
-  bytes go. TLS 1.3 only, trusting only the pinned CA for `server_name`.
+- **Address** is an IP address or DNS name with a port, which the operator's
+  [network rules](networks.md) must allow. TLS 1.3 only, trusting only the
+  pinned CA for `server_name`.
 - **Identities** are PI 3 (`requester_id`, what the partner knows freightctl
   as) and PI 4 (`server_id`, the partner's server).
 - **Password** (PI 5, 1 to 8 printable characters, a trailing newline is

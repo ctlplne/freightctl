@@ -3,11 +3,13 @@ package checks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/scanner"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
@@ -223,7 +225,16 @@ func (s *Service) scan(ctx context.Context, scope store.Scope, c *store.FileChec
 		return nil, err
 	}
 	defer source.Close()
-	result, err := scanner.Scan(ctx, *profile, now, scanSource{ctx: ctx, source: source, check: check}, b.File.Size, b.File.SHA256, check)
+	connecting, err := s.Custody.DB.Connecting(ctx, scope.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	if profile.ICAP != nil {
+		if err = egress.Check(connecting, profile.ICAP.Address); err != nil {
+			return nil, err
+		}
+	}
+	result, err := scanner.Scan(connecting, *profile, now, scanSource{ctx: ctx, source: source, check: check}, b.File.Size, b.File.SHA256, check)
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +255,19 @@ func (s *Service) scan(ctx context.Context, scope store.Scope, c *store.FileChec
 		return nil, err
 	}
 	return &ScanProof{Profile: ref, Result: result, StartedAt: now, CompletedAt: completed, ValidUntil: until}, nil
+}
+
+// scanFailure names why the scanner gave no answer. Two reasons are ours: the
+// operator's network rules do not allow the scanner's address, or its name
+// has none.
+func scanFailure(err error) string {
+	switch {
+	case errors.Is(err, egress.ErrNotAllowed):
+		return "network_not_allowed"
+	case errors.Is(err, egress.ErrName):
+		return "scanner_name_unknown"
+	}
+	return "scanner_unavailable"
 }
 func minTime(a, b time.Time) time.Time {
 	if a.Before(b) {

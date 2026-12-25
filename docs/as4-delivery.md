@@ -61,9 +61,11 @@ promise. It never contains a key.
 
 Create it with `freightctl delivery-create --request-file <file>`.
 
-- `address` is the access point's IP address and port. No name resolution
-  decides where bytes go. `server_name` is the name its TLS certificate must
-  carry, and `ca_reference`/`ca_sha256` pin the one CA that must issue it.
+- `address` is the access point's IP address or DNS name, and its port. The
+  operator's [network rules](networks.md) decide whether it may be reached.
+  Who answers there is checked separately: `server_name` is the name its TLS
+  certificate must carry, and `ca_reference`/`ca_sha256` pin the one CA that
+  must issue it.
 - The signing key is an unencrypted PKCS#8 RSA key of at least 3072 bits;
   its certificate is DER, not a CA, with the digitalSignature key usage, and
   must match the key. The partner's receipt certificate follows the same
@@ -84,8 +86,8 @@ request returns the original delivery and the original ids. Every attempt
 signs exactly the same message, so a resend is byte-identical.
 
 The definition is checked twice, in Go and again in PostgreSQL (migration
-101). Both refuse: a host name instead of an IP address, a port of 0 or with
-a leading zero; a path with `..`, `//`, a trailing `/` or a query; relative
+101). Both refuse: a host name of one label such as `localhost`, a port of 0
+or with a leading zero; a path with `..`, `//`, a trailing `/` or a query; relative
 or dotted references; unpinned files; the key reference equal to the
 certificate reference; the same pin for signer and receiver; the same party
 on both sides; a message id outside `@freightctl.invalid`; a timestamp that

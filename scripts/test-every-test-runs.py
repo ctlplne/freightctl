@@ -22,6 +22,7 @@ ORDINARY = ({"integration", "linux", "unix", "amd64"}, {"windows", "amd64"})
 # longer needed fails the check too, so this list can only shrink honestly.
 NOT_RUN = {
     "TestAS2CommandProcess": "not a test of its own: other tests start it as a second process",
+    "TestStockFTPSServerByNameWithinTheRules": "runs: TestDeliveriesReachServersByNameWithinTheOperatorsRules builds it and starts it inside its network",
     "TestStockFTPSProducerToAgentAndSeparatelyApprovedStockSFTP": "runs: scripts/qualify-stock-ftps-producer.py puts its name together",
 }
 

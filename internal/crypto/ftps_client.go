@@ -17,13 +17,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/protectedfs"
 )
 
 var ErrFTPSClient = errors.New("FTPS receiver identity, credential or channel policy failed")
 
 // FTPSDestination contains references and fingerprints, never a password value.
-// This initial profile, like SSHDestination, accepts only numeric loopback peers.
+// Address is host:port with an IP address or a DNS name, like SSHDestination.
 type FTPSDestination struct {
 	Address        string `json:"address"`
 	ServerName     string `json:"server_name"`
@@ -51,9 +52,7 @@ func ftpsText(value string, max int) bool {
 // credential or opening a socket. Work reopens and verifies the exact CA and
 // password bytes; a syntactically valid reference does not grant authority.
 func ValidateFTPSDestination(d FTPSDestination) error {
-	host, port, err := net.SplitHostPort(d.Address)
-	n, pErr := strconv.Atoi(port)
-	if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() || pErr != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port || (d.Mode != "explicit" && d.Mode != "implicit") || !ftpsText(d.ServerName, 253) || strings.ContainsAny(d.ServerName, "/\\ ") || (strings.Contains(d.ServerName, ":") && net.ParseIP(d.ServerName) == nil) || !ftpsText(d.User, 256) {
+	if !egress.ValidAddress(d.Address) || (d.Mode != "explicit" && d.Mode != "implicit") || !ftpsText(d.ServerName, 253) || strings.ContainsAny(d.ServerName, "/\\ ") || (strings.Contains(d.ServerName, ":") && net.ParseIP(d.ServerName) == nil) || !ftpsText(d.User, 256) {
 		return ErrFTPSClient
 	}
 	for _, ref := range []string{d.CAFile, d.PasswordFile} {
@@ -189,7 +188,6 @@ type FTPSClientTransport struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	done        chan struct{}
-	peer        string
 	port        int
 	leaf        string
 	leafExpiry  time.Time
@@ -202,18 +200,18 @@ func DialFTPSClient(ctx context.Context, d FTPSDestination) (*FTPSClientTranspor
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	raw, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", d.Address)
+	raw, err := egress.Dial(ctx, d.Address, 5*time.Second)
 	if err != nil {
 		cancel()
-		return nil, ErrFTPSClient
+		return nil, fmt.Errorf("%w: %w", ErrFTPSClient, err)
 	}
 	deadline, _ := ctx.Deadline()
 	wrapped := &idleConn{Conn: raw, deadline: deadline, idle: 15 * time.Second}
 	wrapped.active.Store(true)
 	wrapped.touch()
-	peer, port, _ := net.SplitHostPort(d.Address)
+	_, port, _ := net.SplitHostPort(d.Address)
 	n, _ := strconv.Atoi(port)
-	t := &FTPSClientTransport{raw: wrapped, control: &controlBudget{Conn: wrapped, remaining: 512 << 10}, destination: d, config: cfg, ticket: &controlTicket{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), peer: peer, port: n, deadline: deadline}
+	t := &FTPSClientTransport{raw: wrapped, control: &controlBudget{Conn: wrapped, remaining: 512 << 10}, destination: d, config: cfg, ticket: &controlTicket{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), port: n, deadline: deadline}
 	go func() { defer close(t.done); <-ctx.Done(); t.closeSockets() }()
 	if d.Mode == "implicit" {
 		if err = t.SecureControl(); err != nil {
@@ -304,8 +302,10 @@ func (t *FTPSClientTransport) closeSockets() {
 }
 func (t *FTPSClientTransport) Close() error { t.cancel(); t.closeSockets(); <-t.done; return nil }
 
-// OpenData connects only to the approved control peer's unprivileged port. TLS
-// starts after the protocol's preliminary transfer reply, as some peers require.
+// OpenData connects only to an unprivileged port of the machine that the
+// control connection leads to; the address a server names in its reply is
+// ignored. TLS starts after the protocol's preliminary transfer reply, as some
+// peers require.
 func (t *FTPSClientTransport) OpenData(port int) (*FTPSClientData, error) {
 	t.mu.Lock()
 	if t.closed || !t.secured || t.leaf == "" || t.data != nil || t.opening || port < 1024 || port > 65535 || port == t.port {
@@ -313,7 +313,7 @@ func (t *FTPSClientTransport) OpenData(port int) (*FTPSClientData, error) {
 		return nil, ErrFTPSClient
 	}
 	t.opening = true
-	leaf := t.leaf
+	leaf, control := t.leaf, t.raw
 	cfg := t.config.Clone()
 	cfg.ClientSessionCache = dataTicket{t.ticket}
 	cfg.VerifyConnection = func(s tls.ConnectionState) error {
@@ -323,7 +323,7 @@ func (t *FTPSClientTransport) OpenData(port int) (*FTPSClientData, error) {
 		return nil
 	}
 	t.mu.Unlock()
-	raw, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(t.ctx, "tcp", net.JoinHostPort(t.peer, strconv.Itoa(port)))
+	raw, err := egress.Again(t.ctx, control, port, 5*time.Second)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.opening = false

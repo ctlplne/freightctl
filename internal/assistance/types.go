@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 	"github.com/ctlplne/freightctl/internal/workflow"
 )
@@ -130,12 +131,25 @@ func canonical(v any) (json.RawMessage, string, error) {
 	data, err := json.Marshal(v)
 	return data, secure.Digest(data), err
 }
+
+// server is the endpoint's host and port, as the network rules know it.
+func (p Profile) server() string {
+	endpoint, err := url.Parse(p.Endpoint)
+	if err != nil {
+		return ""
+	}
+	port := endpoint.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[endpoint.Scheme]
+	}
+	return net.JoinHostPort(endpoint.Hostname(), port)
+}
 func normalizeProfile(p Profile) (Profile, error) {
 	if p.Schema != 1 || !modelPattern.MatchString(p.Model) || !hashPattern.MatchString(p.ModelDigest) || !hashPattern.MatchString(p.TokenizerDigest) {
 		return p, ErrInput
 	}
 	endpoint, err := url.Parse(p.Endpoint)
-	if err != nil || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Path != "" && endpoint.Path != "/") || endpoint.Hostname() == "" || len(p.Endpoint) > 2048 {
+	if err != nil || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Path != "" && endpoint.Path != "/") || !egress.ValidAddress(p.server()) || len(p.Endpoint) > 2048 {
 		return p, ErrInput
 	}
 	ip := net.ParseIP(endpoint.Hostname())
@@ -170,7 +184,7 @@ func normalizeProfile(p Profile) (Profile, error) {
 }
 
 // Bump this version whenever a change affects which operator text can leave.
-const operatorTextPolicy = "credential-guard-v4"
+const operatorTextPolicy = "credential-guard-v5"
 
 var credentialField = regexp.MustCompile(`(?i)\b(?:[a-z0-9]+[-_])*(?:authorization|cookie|password|passwd|secret|api[-_ ]?key|access[-_ ]?key|token)["']?\s*[:=]`)
 

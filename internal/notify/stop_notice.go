@@ -78,6 +78,7 @@ func (w *NoticeWorker) Once(ctx context.Context) (*NoticeResult, error) {
 	if send == nil {
 		send = SendMessage
 	}
+	send = underRules(w.DB, w.Scope.Tenant, send)
 	for {
 		j, err := w.DB.ClaimAccountStopNotice(ctx, w.Scope, 5*time.Minute)
 		if errors.Is(err, store.ErrNotFound) {
@@ -98,7 +99,7 @@ func (w *NoticeWorker) Once(ctx context.Context) (*NoticeResult, error) {
 				refused := "relay_refused"
 				o = store.AccountStopNoticeOutcome{State: "failed", Status: &status, Error: &refused}
 			default:
-				o = noticeRetry(j, "relay_unanswered")
+				o = noticeRetry(j, unreached(err, "relay_name_unknown", "relay_unanswered"))
 				if err == nil {
 					o.Status = &status
 				}

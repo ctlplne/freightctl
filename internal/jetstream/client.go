@@ -22,6 +22,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/egress"
 )
 
 var (
@@ -109,8 +110,7 @@ func readLine(r *bufio.Reader) (string, error) {
 // Dial connects, requires TLS 1.3 before credentials, authenticates and
 // subscribes one private reply inbox.
 func Dial(ctx context.Context, d Destination) (*Conn, error) {
-	dialer := net.Dialer{Timeout: 5 * time.Second}
-	raw, err := dialer.DialContext(ctx, "tcp", d.Address)
+	raw, err := egress.Dial(ctx, d.Address, 5*time.Second)
 	if err != nil {
 		return nil, err
 	}

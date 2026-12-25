@@ -60,7 +60,7 @@ The blob name is `<prefix>/<delivery id>-<filename>`, so each delivery names
 a blob of its own. The definition is checked twice, in Go and again in
 PostgreSQL. Both refuse:
 
-- a host name instead of an IP address;
+- an address that is no IP address or DNS name with a port;
 - a `server_name` that is not `<account>.blob.<domain>`, so the TLS identity
   always names the account;
 - account names other than 3–24 lower-case letters and digits, and container
@@ -74,9 +74,11 @@ PostgreSQL. Both refuse:
 
 ## How freightctl talks to the service
 
-- **Requests.** Production-style requests: `/<container>/<blob>` sent to the
-  IP address, with `server_name` as SNI and `Host`. The service reads the
-  account from the host name.
+- **Requests.** Production-style requests: `/<container>/<blob>` sent to
+  `address`, usually the account's own `<account>.blob.core.windows.net:443`,
+  with `server_name` as SNI and `Host`. The service reads the account from the
+  host name. The operator's [network rules](networks.md) decide whether the
+  address may be reached.
 - **TLS.** TLS 1.3 only, trusting only the CA file whose SHA-256 is pinned,
   never the system roots.
 - **Connections.** HTTP/1.1 with one request per connection, so a broken
@@ -268,8 +270,8 @@ unit test covers that mapping.
   inbound collector from Azure.
 - Authority is a service SAS only: no account key, Microsoft Entra ID,
   managed identity or user delegation SAS.
-- Production-style requests to an IP address: no DNS endpoints, private
-  endpoint discovery or proxy.
+- Production-style requests only, and no proxy. A private endpoint works by
+  its name or address if the [network rules](networks.md) allow it.
 - Block blobs only. No access tiers, encryption scopes, customer-provided
   keys, immutability policies, legal holds or tags. A version id is recorded
   when the service returns one, but versioned accounts are not exercised.

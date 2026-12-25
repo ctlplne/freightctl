@@ -120,7 +120,7 @@ Secure mail is off unless the [mail drop](mail-drop.md) configuration has a
   recipients and drop addresses never share a message.
 - Links last `expires_in_seconds` (5 minutes to 30 days, default 7 days) and
   allow `max_downloads` each (1 to 20, default 3).
-- **Relay**: TLS 1.3 to a numeric address, verified against a CA file
+- **Relay**: TLS 1.3 to an IP address or DNS name, verified against a CA file
   pinned by SHA-256. A replaced CA file stops sending (`451 4.7.5`). TLS
   starts at once (implicit TLS, port 465), or with `"starttls": true` after
   STARTTLS (submission, port 587): then nothing but the greeting, EHLO and

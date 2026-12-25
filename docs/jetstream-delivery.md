@@ -21,7 +21,7 @@ receiver's written promise. It never contains the password itself.
   "filename": "invoices.csv",
   "jetstream": {
     "destination": {
-      "address": "10.0.0.5:4222",
+      "address": "nats.partner.example:4222",
       "server_name": "nats.partner.example",
       "ca_reference": "/etc/freightctl/partner-nats-ca.pem",
       "ca_sha256": "<sha256 of that CA file>",
@@ -50,7 +50,8 @@ its own. Every part of the definition is checked twice, in Go and again in
 PostgreSQL. Both refuse:
 
 - wildcards (`*`, `>`) or empty tokens in the subject;
-- a host name instead of an IP address;
+- an address that is no IP address or DNS name with a port (the operator's
+  [network rules](networks.md) decide whether it may be reached);
 - relative or `..` references;
 - an unpinned CA or password;
 - any weaker receiver contract;

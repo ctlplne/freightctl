@@ -2,13 +2,14 @@ import { useState, type FormEvent } from "react";
 import { Api } from "./api";
 import { asAttentionDigest, cadenceWords, digestRequest, durationWords, type AttentionDigest } from "./attention-digest-types";
 import { attentionKinds, type AttentionKind } from "./attention-types";
+import { maxServerAddress } from "./server-address";
 import { ApiError } from "./types";
 
 const cadences = [3600, 4 * 3600, 12 * 3600, 86400, 7 * 86400];
 const lookAheads = [3600, 86400, 3 * 86400, 7 * 86400, 30 * 86400, 90 * 86400];
 const pin = "[0-9a-fA-F]{64}";
 
-// Making a digest names the operator's mail relay: its numeric address, the
+// Making a digest names the operator's mail relay: its address and port, the
 // name its certificate carries, and the CA file (and, if it asks for a user,
 // the password file) on the freightctl server with their SHA-256 pins.
 // freightctl stores those names and pins and opens the files only when it
@@ -112,7 +113,7 @@ export function AttentionDigestForm({ api, sectionTitle, onMade }: { api: Api; s
         </p>
         <label>
           Relay address and port
-          <input required placeholder="10.0.0.25:465" maxLength={64} value={address} onChange={(e) => setAddress(e.target.value)} />
+          <input required placeholder="mail.example.com:465" maxLength={maxServerAddress} value={address} onChange={(e) => setAddress(e.target.value)} />
         </label>
         <label>
           Name on the relay's certificate

@@ -17,6 +17,7 @@ import (
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
 	"github.com/ctlplne/freightctl/internal/custody"
+	"github.com/ctlplne/freightctl/internal/egress"
 	"github.com/ctlplne/freightctl/internal/store"
 )
 
@@ -107,12 +108,17 @@ func (w *Worker) Once(ctx context.Context) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if ctx, err = db.Connecting(ctx, w.Scope.Tenant); err != nil {
+		return nil, err
+	}
 	var status int
 	if j.Mail != nil {
-		var b Body
-		_ = json.Unmarshal(body, &b)
-		status, err = SendMail(ctx, j.Mail, b)
-	} else {
+		if err = egress.Check(ctx, j.Mail.Address); err == nil {
+			var b Body
+			_ = json.Unmarshal(body, &b)
+			status, err = SendMail(ctx, j.Mail, b)
+		}
+	} else if err = egress.Check(ctx, j.Endpoint.Address); err == nil {
 		status, err = post(ctx, *j.Endpoint, j.ID, body)
 	}
 	o := store.NotificationOutcome{}
@@ -131,7 +137,7 @@ func (w *Worker) Once(ctx context.Context) (*Result, error) {
 		if err == nil {
 			o.Status, o.Error = ptr(status), ptr("receiver_unavailable")
 		} else {
-			o.Error = ptr("no_response")
+			o.Error = ptr(unreached(err, "receiver_name_unknown", "no_response"))
 		}
 		o.State = "queued"
 		if attempt >= MaxAttempts {

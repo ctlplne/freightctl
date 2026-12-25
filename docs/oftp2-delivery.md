@@ -59,9 +59,10 @@ never contains a password.
 
 Create it with `freightctl delivery-create --request-file <file>`.
 
-- `address` is the partner's IP address and port. No name resolution
-  decides where bytes go. `server_name` is the name its TLS certificate must
-  carry, and `ca_reference`/`ca_sha256` pin the one CA (or self-signed
+- `address` is the partner's IP address or DNS name, and the port. The
+  operator's [network rules](networks.md) decide whether it may be reached. Who
+  answers there is checked separately: `server_name` is the name its TLS
+  certificate must carry, and `ca_reference`/`ca_sha256` pin the one CA (or self-signed
   certificate) that must issue it. Only TLS 1.3 is offered.
 - `station_code` and `partner_code` are OFTP strings (upper-case letters,
   digits and `/ - . & ( )`, at most 25 characters) and must differ.
@@ -164,8 +165,8 @@ create request returns the original delivery and the original stamp. Every
 attempt offers exactly the same virtual file.
 
 The definition is checked in Go, again in PostgreSQL (migration 109), and in
-the browser review. All three refuse: a host name instead of an IP address,
-a port of 0 or with a leading zero; relative or dotted references; the
+the browser review. All three refuse: a host name of one label such as
+`localhost`, a port of 0 or with a leading zero; relative or dotted references; the
 password, EERP certificate and CA sharing a reference; equal pins for the CA
 and the EERP certificate; lower-case or over-long codes; the same code on
 both sides; a dataset with spaces; a description with control characters;

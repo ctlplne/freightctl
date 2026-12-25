@@ -13,9 +13,10 @@ recipient to read the whole letter back to you.
 
 ## Three Microsoft services
 
-A delivery talks to three services. Each is reached at a pinned numeric
-address, with TLS 1.3, under its own server name, trusting only the CA
-bundle pinned by SHA-256:
+A delivery talks to three services. Each is reached at its own address, an
+IP address or a DNS name with a port that the operator's
+[network rules](networks.md) allow, with TLS 1.3, under its own server name,
+trusting only the CA bundle pinned by SHA-256:
 
 | Service | Typical server name | What freightctl does there |
 | --- | --- | --- |
@@ -43,11 +44,11 @@ definition, but Microsoft enforces what the application may touch.
   "filename": "invoices.csv",
   "graph_drive": {
     "destination": {
-      "address": "<pinned address of graph.microsoft.com>:443",
+      "address": "graph.microsoft.com:443",
       "server_name": "graph.microsoft.com",
-      "token_address": "<pinned address of login.microsoftonline.com>:443",
+      "token_address": "login.microsoftonline.com:443",
       "token_server_name": "login.microsoftonline.com",
-      "content_address": "<pinned address of contoso.sharepoint.com>:443",
+      "content_address": "contoso.sharepoint.com:443",
       "content_server_name": "contoso.sharepoint.com",
       "ca_reference": "/etc/freightctl/microsoft-ca.pem",
       "ca_sha256": "<sha256 of that CA bundle>",

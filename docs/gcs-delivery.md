@@ -60,7 +60,8 @@ The object name is `<prefix>/<delivery id>-<filename>`, so each delivery
 names an object of its own. The definition is checked twice, in Go and again
 in PostgreSQL. Both refuse:
 
-- a host name instead of an IP address, and an IP address as `server_name`;
+- an address that is no IP address or DNS name with a port, and an IP address
+  as `server_name`;
 - bucket names outside Cloud Storage's rules (3–63 characters of lower-case
   letters, digits, `.`, `_` and `-`, no `..`), names shaped like an IP
   address, and names that start with `goog` or contain `google`;
@@ -75,8 +76,9 @@ in PostgreSQL. Both refuse:
 ## How freightctl talks to the service
 
 - **Requests.** The JSON API (`/storage/v1/...` and
-  `/upload/storage/v1/...`) sent to the IP address, with `server_name` as SNI
-  and `Host`.
+  `/upload/storage/v1/...`) sent to `address`, usually
+  `storage.googleapis.com:443`, with `server_name` as SNI and `Host`. The
+  operator's [network rules](networks.md) decide whether it may be reached.
 - **TLS.** TLS 1.3 only, trusting only the CA file whose SHA-256 is pinned,
   never the system roots.
 - **Connections.** HTTP/1.1 with one request per connection, so a broken
@@ -290,8 +292,9 @@ expects zero.
 - Authority is a service account key only: no workload identity federation,
   metadata-server credentials, OAuth user credentials, HMAC keys or signed
   URLs.
-- Production-style requests to an IP address: no DNS endpoints, Private
-  Service Connect discovery or proxy.
+- Production-style requests only, and no proxy. A Private Service Connect
+  endpoint works by its name or address if the [network rules](networks.md)
+  allow it.
 - Objects only. No storage classes, customer-managed or customer-supplied
   encryption keys, retention policies, holds or object contexts.
 - Direct deliveries only: no workflow step and no recipient encryption.
