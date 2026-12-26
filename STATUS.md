@@ -5,6 +5,13 @@ from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
 
+[F1101](docs/qualification/evidence/F1101-one-worker-for-the-calendars.json) adds
+[`freightctl worker`](docs/worker.md), one process that does everything that is due in
+a workspace: it follows everybody's schedules, fetches what partners put out, and
+sends. Until now each schedule needed a process of its own with the credential of the
+person who had approved it. The [evaluation deployment](docs/containers.md) starts one
+by itself.
+
 [F1100](docs/qualification/evidence/F1100-patient-collections.json) makes fetching
 as patient as sending: a [collection](docs/collection-workflows.md) waits for about a
 day while a partner's server is away, and a [scheduled

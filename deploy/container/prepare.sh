@@ -22,6 +22,9 @@
 #   gateway  write the edge and link configurations from the two certificate
 #            fingerprints in LINK_PIN and EDGE_PIN (each 64 lowercase hex
 #            digits, as gateway-identity prints them). Refuses to overwrite.
+#   worker   write the request for the worker's account: it may carry out what
+#            others approved, and nothing else. Keeps one that is already there,
+#            because its account may exist.
 set -eu
 umask 077
 refuse_existing() {
@@ -68,8 +71,16 @@ gateway)
 	chmod 700 /edge
 	echo "prepared: the edge trusts only the link's certificate, and the link only the edge's"
 	;;
+worker)
+	if [ ! -e /state/worker.json ]; then
+		id=$(cat /proc/sys/kernel/random/uuid)
+		printf '{"operation":"create","account_id":"%s","expected_revision":0,"policy":{"label":"Worker","namespace_root":"/","permissions":["operate"]}}\n' "$id" >/state/worker.json.new
+		chown 65532:65532 /state/worker.json.new
+		mv /state/worker.json.new /state/worker.json
+	fi
+	;;
 *)
-	echo "usage: sh -s secrets|gateway < deploy/container/prepare.sh (inside the toolbox container)" >&2
+	echo "usage: sh -s secrets|gateway|worker < deploy/container/prepare.sh (inside the toolbox container)" >&2
 	exit 2
 	;;
 esac

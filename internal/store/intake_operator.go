@@ -37,10 +37,13 @@ func (t *Transaction) Operates() bool { return t.Root == "/" && t.Has("operate")
 // the owner has approved.
 func (t *Transaction) CarriesOut() bool { return t.Operator != "" && t.Scope.WorkOwner != "" }
 
-// carried are the rights of an owner that carrying out needs. The transaction
-// has no others, so it can neither approve anything in the owner's name nor make
-// a delivery or a connection.
-var carried = []string{"read", "deliver", "workflow_execute"}
+// carried are the rights of an owner that sending needs, and fetched those that
+// calendars need. The transaction has no others, so it can neither approve
+// anything in the owner's name nor make a delivery, a connection or a schedule.
+var (
+	carried = []string{"read", "deliver", "workflow_execute"}
+	fetched = []string{"read", "deliver", "workflow_execute", "write", "list", "check_run"}
+)
 
 // opensAll says whether the modes of files and folders do not bind this account.
 // It is the one thing for which an operator uses the "admin" of an owner: what an
@@ -99,8 +102,12 @@ func (t *Transaction) actForOwner(ctx context.Context) error {
 	if canonical, err := vpath.Canonical(root); err != nil || canonical != root || vpath.ControlPath(root) {
 		return ErrIsolation
 	}
+	theirs := carried
+	if t.Scope.WorkFetches {
+		theirs = fetched
+	}
 	for _, p := range permissions {
-		if t.Scope.WorkOwner != "" && slices.Contains(carried, p) || t.Scope.CheckOwner != "" && !slices.Contains(mine, p) {
+		if t.Scope.WorkOwner != "" && slices.Contains(theirs, p) || t.Scope.CheckOwner != "" && !slices.Contains(mine, p) {
 			has = append(has, p)
 		}
 	}

@@ -30,7 +30,7 @@ For reviewed calendars, bounded published-file selection and restartable ordered
 
 For a protected SFTPGo Community export, see the [offline migration planner](docs/sftpgo-migration.md). Review its rule/action links and calendar fragments before drafting destination workflows. Before a cut-over or rollback, [pause and drain](docs/partner-automation.md) stops a partner's schedules from starting new work and counts what is still under way; freeze windows stop cut-overs during busy periods.
 
-A [delivery worker](docs/delivery-worker.md) sends whatever an account has approved as soon as it is due. It keeps trying for about a day while a partner's server is away, and looks up uncertain outcomes instead of sending twice.
+One [worker](docs/worker.md) carries out everything that the people of a workspace have approved, as soon as it is due: it follows their schedules, fetches what partners put out, and [sends files](docs/delivery-worker.md). It keeps trying for about a day while a partner's server is away, and looks up uncertain outcomes instead of sending twice.
 
 Tenants name the servers their files go to and come from, by address or DNS name. Whoever runs the installation decides once which networks those servers may be in: see [where freightctl may connect](docs/networks.md).
 

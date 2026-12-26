@@ -1,8 +1,8 @@
 #!/bin/sh
 # The containerised evaluation deployment of freightctl (docs/containers.md):
-# PostgreSQL, serve, gateway-link and the gateway edge as four containers on
-# one private Docker network, with everything they must remember in four
-# named volumes.
+# PostgreSQL, serve, the worker, gateway-link and the gateway edge as five
+# containers on one private Docker network, with everything they must remember in
+# four named volumes.
 #
 #   sh deploy/container/evaluate.sh up <image> <host-port> <output-dir> [name]
 #   sh deploy/container/evaluate.sh stop [name]
@@ -11,8 +11,10 @@
 #
 # ELI5: up builds the house once -- rolls the database passwords inside the
 # volumes, creates the database, the first tenant, partner and administrator,
-# the development certificate and the two gateway certificates -- then opens
-# the front door. stop closes every door but keeps the furniture (the
+# the development certificate, the two gateway certificates and the worker's
+# account -- then opens the front door and puts the worker to its work: it follows
+# schedules, fetches and sends whatever people approve. stop closes every door but
+# keeps the furniture (the
 # volumes). start reopens the doors with the same furniture, first letting
 # init bring the database up to the image's schema. delete-data is the only
 # command that throws the furniture away, and it wants the name typed out.
@@ -91,6 +93,33 @@ start_postgres() {
 		sleep 1
 	done
 }
+# plan_id reads one ID of the first run out of the serve volume.
+plan_id() { read_out setup.json | tr '{},' '[\n*]' | sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*:[[:space:]]*\"\([0-9a-f-]*\)\".*/\1/p" | head -n 1; }
+# worker_account gives the worker an account of its own, unless it has one. The
+# account may carry out what others approved and nothing else (docs/worker.md),
+# and its credential never leaves the volume. It can go on wherever an earlier
+# attempt ended.
+worker_account() {
+	tenant=$(plan_id tenant_id) partner=$(plan_id partner_id)
+	[ -n "$tenant" ] && [ -n "$partner" ] || return 1
+	toolbox worker || return 1
+	if ! read_out worker.token >/dev/null 2>&1; then
+		box state token --token-file .private/worker.token || return 1
+	fi
+	if ! box state identity --tenant "$tenant" --partner "$partner" --token-file .private/worker.token >/dev/null 2>&1; then
+		box state account-create --tenant "$tenant" --partner "$partner" --token-file .private/first-admin.token \
+			--new-token-file .private/worker.token --request-file .private/worker.json --idempotency-key evaluation-worker >/dev/null || return 1
+	fi
+}
+start_worker() {
+	if ! worker_account; then
+		echo "no worker: the first administrator's credential in the volume cannot make its account. Give it one as docs/containers.md says, and start again" >&2
+		return 0
+	fi
+	# shellcheck disable=SC2086 # hardened is a fixed list of words
+	docker run -d --name "$name-worker" --network "$name" $hardened -v "$name-state:/var/lib/freightctl/.private" "$image" \
+		worker --tenant "$tenant" --partner "$partner" --token-file .private/worker.token >/dev/null
+}
 start_services() {
 	# shellcheck disable=SC2086 # hardened is a fixed list of words
 	docker run -d --name "$name-serve" --network "$name" $hardened -v "$name-state:/var/lib/freightctl/.private" "$image" serve >/dev/null
@@ -145,13 +174,14 @@ up)
 		read_out localhost.crt >"$out/freightctl-ca.pem"
 	)
 	start_services
+	start_worker
 	echo "first run: $out holds workspace.json, first-admin.token (your administrator credential) and freightctl-ca.pem (the development certificate to trust)"
 	;;
 stop)
 	[ "$#" -le 1 ] || usage
 	name=${1:-freightctl}
 	check_name "$name"
-	for c in edge link serve pg; do
+	for c in edge link worker serve pg; do
 		if container_exists "$name-$c"; then
 			docker stop --time 30 "$name-$c" >/dev/null
 			docker rm "$name-$c" >/dev/null
@@ -168,18 +198,19 @@ start)
 	for v in pgsecret pgdata state edgestate; do
 		volume_exists "$name-$v" || refuse "volume $name-$v is missing; use up for a new deployment"
 	done
-	for c in pg serve link edge; do
+	for c in pg serve worker link edge; do
 		if container_exists "$name-$c"; then refuse "$name-$c is still running; stop first"; fi
 	done
 	start_postgres
 	box state init
 	start_services
+	start_worker
 	;;
 delete-data)
 	[ "$#" -eq 1 ] || usage
 	name=$1
 	check_name "$name"
-	for c in pg serve link edge; do
+	for c in pg serve worker link edge; do
 		if container_exists "$name-$c"; then refuse "$name-$c still exists; stop first, nothing deleted"; fi
 	done
 	for v in pgsecret pgdata state edgestate; do

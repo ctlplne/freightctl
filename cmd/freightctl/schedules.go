@@ -183,7 +183,7 @@ func scheduleWorker(ctx context.Context, service *workflow.Service, scope store.
 				stepID := ""
 				if runStatus.Processing != nil {
 					var wait string
-					stepID, wait, e = processingScheduleWork(runStatus.Processing)
+					stepID, wait, e = workflow.ProcessingWork(runStatus.Processing)
 					if e != nil {
 						return e
 					}

@@ -140,7 +140,7 @@ Enrollment supports `--permissions read,list` and `--namespace-root /inbox`. Thi
 | `intake_manage` | Register/revoke the partner intake policy; root admin authority also required. |
 | `check_run` | Validate this actor’s held immutable revision under the current bound policy; read also required. |
 | `check_release` | Approve exact passing bytes/policy/report for publication; read/write also required. |
-| `operate` | Carry out what other accounts approved, [in their place](delivery-worker.md#in-the-owners-place): their deliveries and runs. Root `/` required. It reads, approves and creates nothing for itself. |
+| `operate` | Carry out what other accounts approved, [in their place](worker.md#in-the-owners-place): their schedules, collections, deliveries and runs. Root `/` required. It reads, approves and creates nothing for itself. |
 
 Virtual modes use owner bits for the creating actor and group bits for other authorized actors in the same partner. They do not create host users or POSIX groups. Tenant/partner SQL policies still isolate a mode-0777 file. Setstat requires owner or admin authority; replacement requires write authority, parent search/write bits and the expected path revision. Current authority is checked again before commit. A changed account policy increments its authority revision, invalidating an in-flight operation that used the old policy.
 

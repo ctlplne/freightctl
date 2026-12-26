@@ -126,24 +126,33 @@ func listed(names []string) []string {
 // longer send, or has other rights than when it was approved.
 type WaitingForSomebody struct{ Consent, Owner int }
 
-// OwnersWhoSend lists the accounts whose approved deliveries an operator may
-// carry out now, by the same rule as actForOwner, as three lists that
-// PostgreSQL's functions of migration 212 take: their IDs, their authority and
-// whether each may run workflows.
-type OwnersWhoSend struct {
+// Owners are the accounts for which an operator may carry something out now, by
+// the same rule as actForOwner, as three lists that PostgreSQL's functions of
+// migrations 212 and 214 take: their IDs, their authority and whether each may run
+// workflows.
+type Owners struct {
 	id        []string
 	authority []int64
 	mayRun    []bool
 }
 
-// OwnersWhoSend asks for them.
-func (t *Transaction) OwnersWhoSend(ctx context.Context) (*OwnersWhoSend, error) {
+// OwnersWhoSend are those whose deliveries may be sent.
+func (t *Transaction) OwnersWhoSend(ctx context.Context) (*Owners, error) {
+	return t.owners(ctx, `c.namespace_root='/' AND c.permissions @> ARRAY['read','deliver']::text[]`)
+}
+
+// OwnersWhoPlan are those whose calendars may be followed.
+func (t *Transaction) OwnersWhoPlan(ctx context.Context) (*Owners, error) {
+	return t.owners(ctx, `c.permissions @> ARRAY['read','workflow_execute']::text[]`)
+}
+
+func (t *Transaction) owners(ctx context.Context, who string) (*Owners, error) {
 	if !t.Operates() {
 		return nil, ErrForbidden
 	}
-	o := &OwnersWhoSend{id: []string{}, authority: []int64{}, mayRun: []bool{}}
+	o := &Owners{id: []string{}, authority: []int64{}, mayRun: []bool{}}
 	rows, err := t.Tx.Query(ctx, `SELECT c.actor_id::text,c.authority_revision,'workflow_execute'=ANY(c.permissions) FROM credentials c
-		WHERE c.namespace_root='/' AND c.permissions @> ARRAY['read','deliver']::text[] AND c.revoked_at IS NULL
+		WHERE `+who+` AND c.revoked_at IS NULL
 		 AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp() OR freightctl_links_until(c.tenant_id,c.partner_id,c.signed_in_at)>clock_timestamp())
 		 AND freightctl_account_in_use(c.tenant_id,c.partner_id,c.actor_id)`)
 	if err != nil {
@@ -164,15 +173,9 @@ func (t *Transaction) OwnersWhoSend(ctx context.Context) (*OwnersWhoSend, error)
 
 // DueForAll is DueDeliveries for the deliveries of all owners. The caller hears
 // which delivery is next, whose it is and where it goes, and nothing else of it.
-func (t *Transaction) DueForAll(ctx context.Context, owners *OwnersWhoSend, ask DueQuestion) ([]DueDelivery, error) {
-	// The reader that may look at everybody's deliveries must still be the
-	// isolated role that owns only its three functions.
-	var safe bool
-	if err := t.Tx.QueryRow(ctx, `SELECT freightctl_drain_reader_safe()`).Scan(&safe); err != nil {
+func (t *Transaction) DueForAll(ctx context.Context, owners *Owners, ask DueQuestion) ([]DueDelivery, error) {
+	if err := t.drainReaderSafe(ctx); err != nil {
 		return nil, err
-	}
-	if !safe {
-		return nil, ErrIsolation
 	}
 	rows, err := t.Tx.Query(ctx, `SELECT delivery_id::text,owner_id::text,coalesce(run_id::text,''),coalesce(step_id,''),state,server,changed_at FROM freightctl_deliveries_due($1::uuid[],$2,$3,$4::uuid[],$5,$6,$7,$8)`,
 		owners.id, owners.authority, owners.mayRun, listed(ask.Skip), listed(ask.Closed), listed(ask.Served), ask.Limit, uncertainFor.Seconds())
@@ -186,7 +189,66 @@ func (t *Transaction) DueForAll(ctx context.Context, owners *OwnersWhoSend, ask 
 }
 
 // WaitingForAll counts what waits for somebody.
-func (t *Transaction) WaitingForAll(ctx context.Context, owners *OwnersWhoSend) (w WaitingForSomebody, err error) {
+func (t *Transaction) WaitingForAll(ctx context.Context, owners *Owners) (w WaitingForSomebody, err error) {
 	err = t.Tx.QueryRow(ctx, `SELECT consent,access FROM freightctl_deliveries_waiting($1::uuid[],$2)`, owners.id, owners.authority).Scan(&w.Consent, &w.Owner)
 	return w, err
+}
+
+// drainReaderSafe asks whether the reader that may look at everybody's work is
+// still the isolated role that owns only its own few functions.
+func (t *Transaction) drainReaderSafe(ctx context.Context) error {
+	var safe bool
+	err := t.Tx.QueryRow(ctx, `SELECT freightctl_drain_reader_safe()`).Scan(&safe)
+	if err == nil && !safe {
+		err = ErrIsolation
+	}
+	return err
+}
+
+// DueCalendar is one thing that a schedule, a collection or a run asks for now.
+type DueCalendar struct {
+	// Kind is start (a schedule whose time has come), look or admit (an arrival),
+	// fetch or route (a collection), or run (a run that goes on without a transfer).
+	Kind, ID string
+	// Version is that of the schedule, for start.
+	Version int
+	Owner   string
+}
+
+// CalendarsDue lists what the calendars of these owners ask for, at most so many
+// of each kind.
+func (t *Transaction) CalendarsDue(ctx context.Context, owners *Owners, skip []string, most int) ([]DueCalendar, error) {
+	if err := t.drainReaderSafe(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT kind,id::text,version,owner_id::text FROM freightctl_calendars_due($1::uuid[],$2,$3::uuid[],$4)`, owners.id, owners.authority, listed(skip), most)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[DueCalendar])
+}
+
+// OpenRuns looks at the next open runs after beyond, in the order of their IDs, and
+// says which of them go on without a transfer. last is where the next question goes
+// on, or empty if there was none.
+func (t *Transaction) OpenRuns(ctx context.Context, owners *Owners, beyond string, most int) (runs []DueCalendar, last string, err error) {
+	if err = t.drainReaderSafe(ctx); err != nil {
+		return nil, "", err
+	}
+	if beyond == "" {
+		beyond = "00000000-0000-0000-0000-000000000000"
+	}
+	rows, err := t.Tx.Query(ctx, `SELECT id::text,owner_id::text,goes_on FROM freightctl_runs_open($1::uuid[],$2,$3::uuid,$4)`, owners.id, owners.authority, beyond, most)
+	if err != nil {
+		return nil, "", err
+	}
+	var id, owner string
+	var goesOn bool
+	_, err = pgx.ForEachRow(rows, []any{&id, &owner, &goesOn}, func() error {
+		if last = id; goesOn {
+			runs = append(runs, DueCalendar{Kind: "run", ID: id, Owner: owner})
+		}
+		return nil
+	})
+	return runs, last, err
 }

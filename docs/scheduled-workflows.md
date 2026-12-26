@@ -1,6 +1,6 @@
 # Scheduled workflows
 
-A schedule selects complete, published file revisions and queues the same typed workflow used by manual runs. A separate worker executes those intents. It uses the ordinary file permissions, current connection and key checks, transfer leases, retry limits and independent dispatch approval. A schedule cannot approve a file on a reviewer's behalf.
+A schedule selects complete, published file revisions and queues the same typed workflow used by manual runs. A separate [worker](worker.md) executes those intents. It uses the ordinary file permissions, current connection and key checks, transfer leases, retry limits and independent dispatch approval. A schedule cannot approve a file on a reviewer's behalf.
 
 Each schedule family claims a file revision once, including across configuration versions. Renaming a file or keeping its size unchanged does not make it new input. An interrupted upload is not published input. The selector requires the accepted-file event and the current published-path event to precede the occurrence's due time; backdating a file's displayed modification time cannot change that fact. It checks current read/list/traversal permissions and required intake checks before claiming bytes.
 
@@ -44,9 +44,27 @@ The configured bounds allow 1–100 catch-up decisions, 1–64 current active ru
 
 ## Run the worker
 
+One worker for the whole workspace follows every active schedule, whoever approved it:
+
+```sh
+freightctl worker --dsn-file .private/pg-runtime.dsn --storage .private/custody \
+  --token-file .private/worker.token --tenant "$tenant" --partner "$partner"
+```
+
+[One worker for everything that is due](worker.md) says how to give it an account. A new
+schedule needs no new process: it starts when somebody activates it.
+
+## Schedules on the command line
+
 All CLI operations use protected database/token references and the ordinary tenant, partner and storage flags. Use `workflow-schedule-workflows`, `workflow-schedule-preview`, `workflow-schedule-draft`, `workflow-schedule-status`, `workflow-schedule-list`, `workflow-schedule-history` and `workflow-schedule-occurrence` to inspect metadata. Version controls are `workflow-schedule-activate`, `workflow-schedule-suspend` and `workflow-schedule-revoke`. They require the exact definition hash and expected revision in a bounded `--request-file`, plus `--idempotency-key`.
 
 `workflow-schedule-tick` takes `{"limit":1}` and queues metadata only. The limit cannot exceed the configured catch-up bound. A lost response is retried with its original operation key; the first response and replays use the same stored receipt. A historical receipt cannot restore current authority.
+
+### One schedule only
+
+`workflow-schedule-worker` follows a single schedule with the credential of its owner. It
+suits a machine that shall do nothing else, or a schedule whose queue you want to look at
+before anything is sent:
 
 ```sh
 freightctl workflow-schedule-worker \

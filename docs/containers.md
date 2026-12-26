@@ -1,7 +1,7 @@
 # Container image and evaluation deployment
 
 freightctl ships as one container image built from the reproducible release
-binary, plus a four-container evaluation deployment with PostgreSQL. Both are
+binary, plus a five-container evaluation deployment with PostgreSQL. Both are
 local: nothing here pushes to a registry, publishes an image or fetches
 freightctl from anywhere.
 
@@ -75,6 +75,7 @@ this on one private Docker network named `freightctl`:
 |---|---|---|---|
 | `freightctl-pg` | pinned `postgres:16.15-alpine`, password from `POSTGRES_PASSWORD_FILE` | `freightctl`, alias `pg`, nothing published | `freightctl-pgsecret` (read-only), `freightctl-pgdata` |
 | `freightctl-serve` | `serve` on its own loopback `127.0.0.1:28446` | `freightctl`, nothing published | `freightctl-state` |
+| `freightctl-worker` | [`worker`](worker.md): follows schedules, fetches and sends what people approved | `freightctl`, nothing published | `freightctl-state` |
 | `freightctl-link` | `gateway-link` | serve's own network namespace (`container:freightctl-serve`) | `freightctl-state` |
 | `freightctl-edge` | `gateway` | `freightctl`, alias `edge`, publishes `127.0.0.1:<host-port>` → 8443 | `freightctl-edgestate` |
 
@@ -126,6 +127,9 @@ terminating it: your client checks serve's own certificate, end to end.
    - `first-admin.token`: your administrator credential.
    - `freightctl-ca.pem`: the development certificate to trust.
 7. **Start serve, the link and the edge.**
+8. **Give the worker an account and start it.** The account may only `operate`:
+   carry out what others approved, [in their place](worker.md#in-the-owners-place).
+   Its credential is made inside the volume and never leaves it.
 
 To change the labels, set these before `up`: `FREIGHTCTL_TENANT_LABEL`,
 `FREIGHTCTL_PARTNER_LABEL` and `FREIGHTCTL_ADMIN_LABEL`.
@@ -149,7 +153,7 @@ sh deploy/container/evaluate.sh start freightctl:local 8443
 sh deploy/container/evaluate.sh delete-data freightctl
 ```
 
-- **`stop`** stops the edge, the link, serve and PostgreSQL, in that order,
+- **`stop`** stops the edge, the link, the worker, serve and PostgreSQL, in that order,
   with 30 seconds each to finish, and removes the containers. The four
   volumes keep every byte and every record.
 - **`start`** reopens the same volumes:
@@ -157,6 +161,8 @@ sh deploy/container/evaluate.sh delete-data freightctl
   - It runs `init`, which checks the migration ledger and applies any
     migrations the image carries that the database lacks.
   - It starts serve, the link and the edge.
+  - It starts the worker, and gives it an account first if the deployment is from
+    before 2026-12-26 and has none.
 
   It refuses if a volume is missing or a container is still there. The
   deployment does not restart by itself after a reboot; run `start`.
@@ -170,6 +176,32 @@ default; `delete-data` requires it. With a different name, several
 deployments can run side by side, each with its own network, volumes and
 host port. Names must start with `freightctl` and contain only `a-z`, `0-9`
 and `-`.
+
+### If there is no worker
+
+`start` makes the worker's account with the credential of the first administrator that
+the volume still holds. If that one was revoked or replaced since, `start` says `no
+worker` and opens everything else. Then make the account yourself:
+
+1. Sign in, open **Accounts** and **New account**, and give it the root `/` and only
+   `operate`. Keep the credential that the browser shows in a file `worker.token`.
+2. Put that file into the volume, with `$pg` set to the `pg_image` line of
+   `evaluate.sh`:
+
+   ```sh
+   docker run --rm -i -v freightctl-state:/state --entrypoint sh "$pg" -c 'umask 077; cat > /state/worker.token; chown 65532:65532 /state/worker.token' < worker.token
+   ```
+3. `stop` and `start`.
+
+### What the worker says
+
+```sh
+docker logs --follow freightctl-worker
+```
+
+Each thing that it does is one line ([what they mean](worker.md#what-it-does)). It
+reaches partners on the Internet at once. For servers in your own network you say
+first [which ones](networks.md).
 
 ## What this proves, and what it does not
 
@@ -189,9 +221,12 @@ It checks:
   stock curl, trusting only serve's certificate, plus the sign-in page and
   readiness.
 - **Container settings:**
-  - serve, the link and the edge each run as 65532 with a read-only root,
-    `CapDrop ALL` and `no-new-privileges`.
+  - serve, the worker, the link and the edge each run as 65532 with a read-only
+    root, `CapDrop ALL` and `no-new-privileges`.
   - Only the edge publishes, and only on `127.0.0.1`.
+- **The worker:** it has an account with nothing but `operate`, and tries an approved
+  delivery by itself, also after `stop` and `start`. The server that this delivery
+  names does not answer, and the delivery says so.
 - **Stop and start:** after `stop` and `start`, the uploaded artifact
   downloads unchanged.
 
@@ -203,6 +238,8 @@ It does not prove the following. Each is still required work:
 - **Production TLS.** The evaluation runs serve's development profile and
   development certificate. Production needs your own TLS identity and the
   production listener configuration.
+- **A worker for an older deployment.** `start` gives it an account. That, and the way
+  by hand above, were only rehearsed with a stand-in for Docker.
 - **Container upgrades.** `start` runs `init`, but replacing an image with a
   newer schema has not been qualified here; see [upgrades](upgrades.md).
 - **Other listeners.** SFTP, FTPS and the other listeners are not in the

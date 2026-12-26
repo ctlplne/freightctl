@@ -197,12 +197,8 @@ func (s *Store) PartnerAutomationStatus(ctx context.Context, scope Scope) (*Part
 	if t.requireAccountManager() == nil {
 		// The reader that may count every account's work must still be the
 		// isolated role migration 173 made, owning only the drain count.
-		var safe bool
-		if err = t.Tx.QueryRow(ctx, `SELECT freightctl_drain_reader_safe()`).Scan(&safe); err != nil {
+		if err = t.drainReaderSafe(ctx); err != nil {
 			return nil, err
-		}
-		if !safe {
-			return nil, ErrIsolation
 		}
 		var raw []byte
 		if err = t.Tx.QueryRow(ctx, `SELECT freightctl_partner_drain($1,$2)`, t.Scope.Tenant, t.Scope.Partner).Scan(&raw); err != nil {

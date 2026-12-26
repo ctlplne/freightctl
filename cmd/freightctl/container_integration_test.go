@@ -18,6 +18,7 @@ import (
 	"time"
 
 	secure "github.com/ctlplne/freightctl/internal/crypto"
+	"github.com/ctlplne/freightctl/internal/store"
 )
 
 // postgresImage is the PostgreSQL the evaluation deployment runs, pinned; it
@@ -97,7 +98,7 @@ func TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot(t *testin
 		c, stop := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer stop()
 		if t.Failed() {
-			for _, part := range []string{"pg", "serve", "link", "edge"} {
+			for _, part := range []string{"pg", "serve", "worker", "link", "edge"} {
 				stdout, stderr, _ := command(c, nil, nil, "docker", "logs", name+"-"+part)
 				os.WriteFile(filepath.Join(private, part+".log"), []byte(stdout+stderr), 0o600)
 			}
@@ -240,7 +241,7 @@ func TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot(t *testin
 	if page, err := curl(origin + "/"); err != nil || !bytes.Contains(page, []byte("<title>freightctl · File exchange</title>")) {
 		t.Fatalf("the sign-in page through the edge: %v", err)
 	}
-	for _, part := range []string{"serve", "link", "edge"} {
+	for _, part := range []string{"serve", "worker", "link", "edge"} {
 		if got := strings.TrimSpace(must("docker", "inspect", "--format", "{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}}", name+"-"+part)); got != `65532:65532 true ["ALL"] ["no-new-privileges"]` {
 			t.Fatalf("%s runs as %s", part, got)
 		}
@@ -254,11 +255,60 @@ func TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot(t *testin
 	if published := strings.TrimSpace(must("docker", "port", name+"-edge")); published != "8443/tcp -> 127.0.0.1:"+port {
 		t.Fatalf("the edge publishes %q", published)
 	}
-	for _, part := range []string{"pg", "serve"} {
+	for _, part := range []string{"pg", "serve", "worker"} {
 		if published := strings.TrimSpace(must("docker", "port", name+"-"+part)); published != "" {
 			t.Fatalf("%s publishes %q", part, published)
 		}
 	}
+
+	// The worker may only carry out what others approved, and takes up an approved
+	// delivery by itself. Nobody listens where this one goes, so it says that and
+	// tries again.
+	box := func(args ...string) []byte {
+		t.Helper()
+		return []byte(must("docker", append([]string{"run", "--rm", "--network", name, "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+			"-v", name + "-state:/var/lib/freightctl/.private", image}, args...)...))
+	}
+	as := func(token string, args ...string) []byte {
+		t.Helper()
+		return box(append(args, "--tenant", workspace.Tenant, "--partner", workspace.Partner, "--token-file", ".private/"+token)...)
+	}
+	const mine = "first-admin.token"
+	var worker store.Identity
+	if json.Unmarshal(as("worker.token", "identity"), &worker) != nil || strings.Join(worker.Permissions, " ") != "operate" {
+		t.Fatalf("the worker's account: %+v", worker)
+	}
+	var entry store.PathEntry
+	if json.Unmarshal(as(mine, "namespace-stat", "--path", "/via-container.dat"), &entry) != nil || entry.FileID == "" {
+		t.Fatalf("the uploaded file: %+v", entry)
+	}
+	box("ssh-host-keygen", "--ssh-host-key-file", ".private/closed")
+	closed, _ := json.Marshal(map[string]string{"file_id": entry.FileID, "address": "127.0.0.1:9", "user": "nobody", "directory": "/inbox", "filename": "never.dat",
+		"host_public_file": ".private/closed.pub", "key_file": ".private/closed", "key_public_file": ".private/closed.pub"})
+	if _, stderr, err := command(ctx, closed, nil, "docker", "run", "--rm", "-i", "--user", "65532:65532", "-v", name+"-state:/state", "--entrypoint", "sh", postgresImage, "-c", "umask 077; cat > /state/closed.json"); err != nil {
+		t.Fatal(err, stderr)
+	}
+	var made struct {
+		Delivery store.Delivery `json:"delivery"`
+	}
+	if json.Unmarshal(as(mine, "delivery-create", "--request-file", ".private/closed.json", "--idempotency-key", "closed"), &made) != nil || made.Delivery.ID == "" {
+		t.Fatal("no delivery")
+	}
+	as(mine, "delivery-approve", "--delivery-id", made.Delivery.ID, "--definition-hash", made.Delivery.DefinitionHash, "--expected-revision", strconv.FormatInt(made.Delivery.Revision, 10), "--idempotency-key", "closed-approve")
+	tried := func(attempts int) {
+		t.Helper()
+		for deadline := time.Now().Add(90 * time.Second); ; time.Sleep(time.Second) {
+			body, err := curl(base + "/outbound-deliveries/" + made.Delivery.ID)
+			var now store.Delivery
+			if err == nil && json.Unmarshal(body, &now) == nil && now.State == "retry" && now.Attempts >= attempts {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the worker did not try the delivery %d times: %.600s %v", attempts, body, err)
+			}
+		}
+	}
+	tried(1)
 
 	// stop keeps every byte; start runs init again and reopens the door.
 	evaluate("stop", name)
@@ -270,6 +320,7 @@ func TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot(t *testin
 	if got, err := curl(base + "/namespace/file?path=/via-container.dat"); err != nil || !bytes.Equal(got, payload) {
 		t.Fatal("the artifact did not survive stop and start", err)
 	}
+	tried(4)
 	t.Logf("image %s (%s): up, %d bytes up and down through the edge, stop and start kept them; every freightctl container ran as 65532 on a read-only root",
 		image, runtime.GOARCH, len(payload))
 }

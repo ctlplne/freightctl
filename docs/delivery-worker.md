@@ -10,6 +10,9 @@ opened. However long one of them waits at a slow partner's door, another stays
 free for everybody else. The parts of one job are carried in their order. Where
 nobody is sure that a parcel was taken they look, and never leave a second one.
 
+[`freightctl worker`](worker.md) does the same and also follows schedules and fetches
+files. Use it unless you want these jobs in processes of their own.
+
 ## Start one
 
 One worker serves a whole workspace. It gets an account of its own whose only
@@ -43,8 +46,7 @@ Each attempt is one line of JSON on standard output:
 ```
 
 `account_id` is the account that approved it. Several workers may work side by
-side. The [schedule worker](scheduled-workflows.md#run-the-worker) also sends the
-runs of its schedule.
+side.
 
 ### In the owner's place
 

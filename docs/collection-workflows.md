@@ -122,7 +122,7 @@ Collection exposes no source write, rename or deletion operation. Use a separate
 
 ## Durable capture and intake
 
-Queueing commits metadata only. A confirmed worker first records a durable reading lease and captures one immutable manifest. Retries cannot silently switch the job to a different producer batch.
+Queueing commits metadata only. The [worker for the whole workspace](worker.md) takes the job up by itself; without one, **Review reading source batch** or `workflow-collection-work` does one attempt. A confirmed worker first records a durable reading lease and captures one immutable manifest. Retries cannot silently switch the job to a different producer batch.
 
 Payloads are copied into private task-owned staging objects, verified, synced and sealed read-only. The exact file record, normal intake binding, collection input claim, event and acceptance retry receipt then commit together. Storage and PostgreSQL do not share one transaction: a crash can leave a sealed object without a confirmed file record. Recovery verifies that same object before reuse; it does not guess from an existing filename. Uncertain objects remain retained for reconciliation.
 

@@ -1,16 +1,16 @@
-package main
+package workflow
 
 import (
 	"encoding/hex"
 	"strconv"
 
 	"github.com/ctlplne/freightctl/internal/store"
-	"github.com/ctlplne/freightctl/internal/workflow"
 )
 
-// Restarting a running attempt uses its original receipt key. Only a recorded
+// ProcessingWork says with which key the next attempt of a run goes on that
+// processes its files, or what it waits for. Restarting a running attempt uses its original receipt key. Only a recorded
 // failed attempt can advance to the next of the engine's three attempts.
-func processingScheduleWork(p *workflow.ProcessingObservation) (string, string, error) {
+func ProcessingWork(p *ProcessingObservation) (string, string, error) {
 	if p == nil || !store.ValidID(p.ID) || len(p.Hash) != 64 || p.Revision < 1 || p.Attempts < 0 || p.Attempts > 3 {
 		return "", "", store.ErrState
 	}

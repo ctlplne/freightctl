@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "F1101",
+  "observed_at": "2026-12-26",
+  "base_candidate": "aedf2348",
+  "qualification_claim": false,
+  "scope": "freightctl worker: one process does everything that is due in a workspace. It follows every schedule, looks for announced files, fetches them, goes on with runs and sends, for everybody (docs/worker.md).",
+  "contract": [
+    "One process with one account that may only operate is enough for a workspace. A schedule that somebody activates later is followed without a new process or a restart.",
+    "It takes the place of the owner for each thing, as the delivery worker does since F1099. For schedules, fetching and processing it also uses write, list and check_run of the owner, if the owner has them. It approves, activates and creates nothing. Each entry in the journal names the owner and the worker's account.",
+    "With the rule for what people leave behind, the schedules of people who sign in through an identity provider go on for so many days after their latest sign-in. Before, they stopped with it.",
+    "One hand looks after the diary, two look at partners' folders, and two fetch (1 to 4). A partner whose server says nothing holds up no schedule.",
+    "PostgreSQL answers what is due from small indexes: among five thousand schedules, arrivals and collections that are over it reads fewer than a hundred rows. Of ten thousand runs that wait for a partner it looks at two hundred for each question (migration 214).",
+    "If one half of the process has to end, so does the other, and whoever watches over it starts both again. When it is stopped it hands back at once what it was doing.",
+    "The evaluation deployment starts one by itself, and gives it an account of its own, also when a deployment from before is opened again."
+  ],
+  "first_failures": [
+    "Before: each schedule needed a process of its own with the credential of the person who had approved it, and a collection that somebody started by hand needed somebody to press on.",
+    "PostgreSQL's guards compared a journal entry with its row exactly and refused the additional name of who carried it out ('collection requires its exact journal event').",
+    "The first version asked for every open run at each question: 260 ms with ten thousand of them, every five seconds. It now takes one page at a time.",
+    "An answer that PostgreSQL had given before counted as progress, and a worker that does what is due and ends would never have ended."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64) shared with other work, load 60 to 180; Go 1.27.5; private native PostgreSQL 16.16 at schema 214; stock OpenSSH as the partner. No inference.",
+    "journeys": "Two people have calendars, and one of them signed in twenty hours ago. One worker starts what is due, fetches what the partner puts out three seconds late, sends it on, and does a collection that was started by hand; each file arrives once (F1101-calendar.log). The documented commands make the account and start the process; a schedule activated afterwards sends its file; SIGTERM ends it cleanly, and the end of its account ends it with an error (F1101-command.log).",
+    "deployment": "deploy/container/evaluate.sh was rehearsed with a stand-in for Docker that runs the real program and PostgreSQL: up, stop, start, a deployment of the earlier script, and one whose administrator credential no longer works. Docker itself was not running here; the container test of CI runs it for real.",
+    "tests": "On the final tree (F1101-focus.log): the calendar worker, the operator's and the delivery worker's tests with the race detector (23); the whole store and architecture packages; 35 tests of the commands and 38 of the API about workers, schedules, collections, processing, partners and Attention; 120 of the workflows about schedules, runs, processing and routing. One test fails as before, because it dumps a database with the pg_dump of a Docker container that is stopped here. Four hundred and seventy-six console tests pass, and 52 of 52 API contracts are valid.",
+    "breaks": "Each of seventeen rules was taken out once, and a test noticed it (F1101-breaks.log); one of them only after a test was added for it. A setting that no test needed is gone.",
+    "logs": {
+      "calendar": {
+        "sha256": "9786a21bef8e49118e1a7d1b38b19e72802508278c0f9a303eeee1fbcf8260ea",
+        "bytes": 606
+      },
+      "command": {
+        "sha256": "d18c9c853ce44d06c159091f2d59b4859ba7ffcde61426469aeb97c2198b0459",
+        "bytes": 492
+      },
+      "breaks": {
+        "sha256": "aa7e81a41159bd43276931d480338407ec308ce5d4b510ac4c11ce15a5fb951b",
+        "bytes": 2649
+      },
+      "focus": {
+        "sha256": "2071f373ab7777417cbb8d931c5234bf4059003bdc6d5e985c8ce981fe1805d7",
+        "bytes": 91397
+      }
+    }
+  },
+  "native": "Not run on GitHub yet; the container deployment has not run at all with the worker in it.",
+  "limits": "Checks of held files, notifications, retention, digests and account notices are separate workers still. Workers on several machines were not run. One process serves one workspace."
+}
