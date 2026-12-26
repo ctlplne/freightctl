@@ -362,7 +362,7 @@ same rooms its old key did, and no more:
 
 ```sh
 freightctl migration-import-sftpgo-accounts --tenant "$tenant_id" --partner "$partner_id" \
-  --token-file .private/manager.token --admin-dsn-file .private/pg-admin.dsn \
+  --token-file .private/manager.token \
   --source-file .private/sftpgo-dump.json --users acme,globex \
   --target-root /accounts --token-dir .private/imported --out .private/import.json
 ```
@@ -375,10 +375,13 @@ freightctl migration-import-sftpgo-accounts --tenant "$tenant_id" --partner "$pa
   entries to `manage_paths`; `*` is all four. A permission with no
   equivalent (`chmod`, `chown`, `create_symlinks`, …) is listed, never
   widened into something else.
-- Each SSH public key is enrolled for the new account (keys outside
-  freightctl's key policy, or with authorized-keys options, are listed and
-  skipped). The partner keeps signing in with the same key **and the same
-  username**: the import sets the SFTPGo username as the account's SFTP
+- The manager registers [SSH public keys](ssh-keys.md) under the same
+  permissions as a manual enrollment. No database administrator reference
+  is needed. Review each account's skipped items before cutover. These include
+  unsupported keys, keys with authorization options, keys owned by another
+  account and keys removed earlier. Ask affected partners to generate a new pair
+  and register its public half. For accepted keys the partner keeps the same
+  username because the import sets the SFTPGo username as the account's SFTP
   login alias (migration 117). Start the listener with
   `--sftp-login-alias-scope <tenant>/<partner>` and a plain username is
   resolved in that one partner only, to that account, whose registered key

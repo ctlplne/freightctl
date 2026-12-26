@@ -109,12 +109,13 @@ func TestSSHKeyLifecycleRevokesOpenReadersAndWriters(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		key, err := store.ManageSSHKey(f.ctx, os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), token, scope.Tenant, scope.Partner, pub, "")
+		added, err := f.db.AddSSHKey(f.ctx, scope, "", store.SSHKeyCommand{Label: "client", Public: pub})
 		if err != nil {
 			t.Fatal(err)
 		}
-		repeated, err := store.ManageSSHKey(f.ctx, os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), token, scope.Tenant, scope.Partner, pub, "")
-		if err != nil || repeated.ID != key.ID || repeated.EventID != key.EventID {
+		key := &added.Key
+		repeated, err := f.db.AddSSHKey(f.ctx, scope, "", store.SSHKeyCommand{Label: "client", Public: pub})
+		if err != nil || repeated.Key.ID != key.ID || repeated.Key.EventID != key.EventID {
 			t.Fatal("enrollment repeat", err)
 		}
 		principal, err := f.db.AllowSSHKey(f.ctx, identity.SSHUsername, pub)
@@ -125,8 +126,8 @@ func TestSSHKeyLifecycleRevokesOpenReadersAndWriters(t *testing.T) {
 	}
 	revoke := func(key *store.SSHKey) {
 		t.Helper()
-		result, err := store.ManageSSHKey(f.ctx, os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), token, scope.Tenant, scope.Partner, secure.SSHPublic{}, key.ID)
-		if err != nil || !result.Revoked {
+		result, err := f.db.RemoveSSHKey(f.ctx, scope, "", key.ID)
+		if err != nil || !result.Key.Removed {
 			t.Fatal(err)
 		}
 	}
@@ -156,7 +157,7 @@ func TestSSHKeyLifecycleRevokesOpenReadersAndWriters(t *testing.T) {
 	if _, err = f.db.AllowSSHKey(f.ctx, identity.SSHUsername, pub); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatal("revoked key authenticated", err)
 	}
-	if _, err = store.ManageSSHKey(f.ctx, os.Getenv("FREIGHTCTL_TEST_ADMIN_FILE"), token, scope.Tenant, scope.Partner, pub, ""); !errors.Is(err, store.ErrState) {
+	if _, err = f.db.AddSSHKey(f.ctx, scope, "", store.SSHKeyCommand{Label: "client", Public: pub}); !errors.Is(err, store.ErrSSHKeyTaken) {
 		t.Fatal("revoked key resurrected", err)
 	}
 	key, _, sshScope = enroll()

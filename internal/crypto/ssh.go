@@ -8,11 +8,13 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"io"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -97,6 +99,52 @@ func ValidateSSHPublic(public SSHPublic) (SSHPublic, error) {
 	return SSHPublic{Wire: key.Marshal(), Fingerprint: fingerprint}, nil
 }
 
+// publicKeyText reads one public key and what stands beside it: the line that
+// ssh-keygen writes, or the block that PuTTY and other programs write (RFC 4716).
+// Options before the key are refused, because they would be policy carried in from
+// outside.
+func publicKeyText(data []byte) (ssh.PublicKey, string, error) {
+	const begin, end = "---- BEGIN SSH2 PUBLIC KEY ----", "---- END SSH2 PUBLIC KEY ----"
+	refused := errors.New("one SSH public key without options is required")
+	lines := strings.Split(strings.ReplaceAll(string(bytes.TrimSpace(data)), "\r\n", "\n"), "\n")
+	if lines[0] != begin {
+		key, comment, options, rest, err := ssh.ParseAuthorizedKey(data)
+		if err != nil || len(options) != 0 || len(bytes.TrimSpace(rest)) != 0 {
+			return nil, "", refused
+		}
+		return key, comment, nil
+	}
+	if lines[len(lines)-1] != end {
+		return nil, "", refused
+	}
+	var body, comment string
+	header := false
+	for _, line := range lines[1 : len(lines)-1] {
+		name, value, named := strings.Cut(line, ":")
+		switch {
+		case header: // a header goes on in the next line after a backslash
+		case !named:
+			body += strings.TrimSpace(line)
+			continue
+		case strings.EqualFold(name, "Comment"):
+			comment = strings.Trim(strings.TrimSpace(value), `"`)
+		}
+		header = strings.HasSuffix(line, "\\")
+	}
+	wire, err := base64.StdEncoding.DecodeString(body)
+	if err != nil {
+		return nil, "", refused
+	}
+	key, err := ssh.ParsePublicKey(wire)
+	if err != nil {
+		return nil, "", refused
+	}
+	return key, comment, nil
+}
+
+// ErrSSHKeyKind says that a public key is one, but not of a kind that may sign in.
+var ErrSSHKeyKind = errors.New("an SSH key must be Ed25519, ECDSA P-256, or RSA of 3072 to 8192 bits")
+
 func publicPolicy(key ssh.PublicKey) error {
 	switch key.Type() {
 	case ssh.KeyAlgoED25519:
@@ -114,7 +162,7 @@ func publicPolicy(key ssh.PublicKey) error {
 			}
 		}
 	}
-	return errors.New("SSH public key violates the configured algorithm policy")
+	return ErrSSHKeyKind
 }
 
 // transitionHostKeys reads an earlier server's other host keys. Each must
@@ -312,27 +360,34 @@ func keyFingerprints(files []string) ([]string, error) {
 }
 
 func ReadSSHPublic(path string) (SSHPublic, error) {
+	public, _, err := ReadSSHPublicComment(path)
+	return public, err
+}
+
+// ReadSSHPublicComment also gives what stands behind the key, where ssh-keygen
+// writes whose it is.
+func ReadSSHPublicComment(path string) (SSHPublic, string, error) {
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() < 1 || st.Size() > 16384 {
-		return SSHPublic{}, errors.New("SSH public reference must be a bounded regular file")
+		return SSHPublic{}, "", errors.New("SSH public reference must be a bounded regular file")
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return SSHPublic{}, errors.New("cannot open SSH public reference")
+		return SSHPublic{}, "", errors.New("cannot open SSH public reference")
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, 16385))
 	if err != nil || len(data) > 16384 {
-		return SSHPublic{}, errors.New("SSH public reference exceeds its bound")
+		return SSHPublic{}, "", errors.New("SSH public reference exceeds its bound")
 	}
-	key, _, options, rest, err := ssh.ParseAuthorizedKey(data)
-	if err != nil || len(options) != 0 || len(bytes.TrimSpace(rest)) != 0 {
-		return SSHPublic{}, errors.New("one SSH public key is required; embedded authorization options cannot grant policy")
+	key, comment, err := publicKeyText(data)
+	if err != nil {
+		return SSHPublic{}, "", err
 	}
 	if err = publicPolicy(key); err != nil {
-		return SSHPublic{}, err
+		return SSHPublic{}, "", err
 	}
-	return SSHPublic{Wire: key.Marshal(), Fingerprint: ssh.FingerprintSHA256(key)}, nil
+	return SSHPublic{Wire: key.Marshal(), Fingerprint: ssh.FingerprintSHA256(key)}, comment, nil
 }
 func GenerateSSHHostIdentity(privatePath, publicPath string) error {
 	if privatePath == publicPath {
@@ -591,9 +646,9 @@ func ParseSSHAuthorizedKey(line []byte) (SSHPublic, error) {
 	if len(line) < 1 || len(line) > 16384 {
 		return SSHPublic{}, errors.New("SSH public key exceeds its bound")
 	}
-	key, _, options, rest, err := ssh.ParseAuthorizedKey(line)
-	if err != nil || len(options) != 0 || len(bytes.TrimSpace(rest)) != 0 {
-		return SSHPublic{}, errors.New("one SSH public key without options is required")
+	key, _, err := publicKeyText(line)
+	if err != nil {
+		return SSHPublic{}, err
 	}
 	if err = publicPolicy(key); err != nil {
 		return SSHPublic{}, err

@@ -4096,6 +4096,21 @@
       "regression_evidence": [
         "docs/qualification/evidence/F1100-patient-collections.json"
       ]
+    },
+    {
+      "id": "D257",
+      "severity": "High for onboarding. A retry with changed input could silently record another key.",
+      "state": "fixed locally",
+      "observed_on": "2026-12-26",
+      "candidate": "ece50e19b23d39f6ded99424fb0631be1df1f08f plus the in-progress SSH key API",
+      "journey": "TestAKeyAddedOverHTTPSOpensStockSFTP",
+      "title": "An SSH key change ignored its request ID",
+      "first_failure": "A POST with the same Idempotency-Key and a different label returned 200 instead of 409.",
+      "cause": "The first version looked up the public key by fingerprint alone. It had no record of the original request.",
+      "resolution": "Save the request hash and event in a private receipt in the same transaction as the change. Recheck permission on retry and refuse changed input.",
+      "regression_evidence": [
+        "docs/qualification/evidence/F1103-ssh-key-management.json"
+      ]
     }
   ]
 }

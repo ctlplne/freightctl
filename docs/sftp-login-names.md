@@ -5,7 +5,7 @@ names exactly one account of one partner on a server that may host many.
 Partners moving from another server usually have a short username baked
 into their scripts and jobs. An **SFTP login name** (alias) is a forwarding
 note on the door: it says which account an old, short name now means. The
-lock is unchanged: the account's own registered key must still verify.
+lock is unchanged: the account's own [registered key](ssh-keys.md) must still verify.
 
 ## The rules
 

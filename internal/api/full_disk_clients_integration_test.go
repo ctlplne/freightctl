@@ -39,7 +39,7 @@ func TestStockClientsOnAFullDisk(t *testing.T) {
 	if version, err := exec.Command("curl", "--version").Output(); err != nil || !bytes.Contains(bytes.SplitN(version, []byte("\n"), 2)[0], []byte("OpenSSL/")) {
 		t.Fatal("stock curl built on OpenSSL must be first on PATH for FTPS data connections", err)
 	}
-	service, scope, admin, _, references := browserAPIWithReferences(t, 10*time.Minute)
+	service, scope, admin, _ := browserAPI(t, 10*time.Minute)
 	mount := smallDisk(t)
 	storage := filepath.Join(mount, "custody")
 	disk, err := custody.Open(storage)
@@ -53,9 +53,6 @@ func TestStockClientsOnAFullDisk(t *testing.T) {
 	path := func(name string) string { return filepath.Join(private, name) }
 
 	// SSH: one key for the partner, one host key pinned by address.
-	if err = os.WriteFile(path("owner.token"), admin.Bytes, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path("client")).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
@@ -63,7 +60,7 @@ func TestStockClientsOnAFullDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.ManageSSHKey(ctx, references.Admin, path("owner.token"), scope.Tenant, scope.Partner, public, ""); err != nil {
+	if _, err = service.DB.AddSSHKey(ctx, scope, "", store.SSHKeyCommand{Label: "client", Public: public}); err != nil {
 		t.Fatal(err)
 	}
 	identity, err := service.DB.Identity(ctx, scope)

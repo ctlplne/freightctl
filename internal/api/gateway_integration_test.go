@@ -45,16 +45,11 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 
 	// Internal services: the HTTPS API on PostgreSQL and the product SFTP server.
 	service, scope, admin, https := browserAPI(t, 10*time.Minute)
-	adminReference := browserAdminReference(t, service)
 	identity, err := service.DB.Identity(ctx, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
 	token := string(admin.Bytes)
-	tokenPath := filepath.Join(private, "owner.token")
-	if err = os.WriteFile(tokenPath, admin.Bytes, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	clientKey := filepath.Join(private, "client.key")
 	if out, err := exec.CommandContext(ctx, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", clientKey).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
@@ -63,7 +58,7 @@ func TestGatewayProcessesCarryStockClientsWithoutHoldingPayloadOrServerKeys(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.ManageSSHKey(ctx, adminReference, tokenPath, scope.Tenant, scope.Partner, public, ""); err != nil {
+	if _, err = service.DB.AddSSHKey(ctx, scope, "", store.SSHKeyCommand{Label: "client", Public: public}); err != nil {
 		t.Fatal(err)
 	}
 	hostKey, hostPublic := filepath.Join(private, "host.key"), filepath.Join(private, "host.pub")

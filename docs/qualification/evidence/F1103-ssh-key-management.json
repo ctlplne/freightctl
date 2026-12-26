@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "id": "F1103",
+  "observed_at": "2026-12-26",
+  "base_candidate": "ece50e19b23d39f6ded99424fb0631be1df1f08f",
+  "qualification_claim": false,
+  "scope": "F1103 (D257) lets partners and account managers rotate SFTP login keys over HTTPS, CLI and the browser. A lost reply replays the original receipt without reviving removed keys. Local OpenSSH, browser, upgrade and metadata restore passed. Native CI, PuTTY and rotation during queued outbound work remain open.",
+  "contract": [
+    "Migration 215 records who registered a public key and when. Managers use their own authority and the runtime role, including during SFTPGo imports. A public key offer alone updates neither the key nor account activity.",
+    "Migration 216 saves a private receipt under the acting account in the transaction that records the key and its event. The original result is recoverable after removal. GET reports current access. Earlier CLI commands keep their original result format."
+  ],
+  "first_failures": [
+    "At the base commit enrollment needed both the administrator database reference and target account credential. The in-progress HTTPS implementation returned 200 for a changed label under the same request ID. TestAKeyAddedOverHTTPSOpensStockSFTP expected 409 (D257).",
+    "The next run caught an undocumented invalid_idempotency_key refusal. The contract now names the header and all related refusals. The API tests passed on replay.",
+    "A fresh restore granted temporary tables by default. The runtime refused access as designed. Running freightctl init on that copy reset its database privileges before replay."
+  ],
+  "focused_green": {
+    "environment": {
+      "os": "Darwin",
+      "arch": "arm64",
+      "go": "go1.27.5",
+      "ssh": "OpenSSH_10.5p1, LibreSSL 3.3.6",
+      "postgres": "16.16 on loopback, schema 216",
+      "browser": "Sandboxed Chromium 159.0.8154.113, Node v26.0.0",
+      "inference": false
+    },
+    "binary_sha256": "10aa54930b2ca77d1edaff47b17c809fe12ebd3b9d716777a58d743466772e7b",
+    "browser_sha256": "1c6e5ccbbba486e751ee732e9345938b1f02639c8a2ef22829f3fc74f269caf6",
+    "journey": {
+      "command": "python3 scripts/qualify-sftp.py --binary <tested build> --database-dir <private test references>",
+      "steps": 40,
+      "elapsed_seconds": 40.362,
+      "manifest": "evidence/raw/sftp-c19d16b92f5c472593ae0c3dd402c37f/manifest.json",
+      "sha256": "34718c0242a704bf9ef5167c75decf643ec0406f305e08b33d59d8a39d550bd3",
+      "result": "Stock sftp, modern scp and curl agreed on the bytes. The CLI listed each new key. Revoking a key stopped an active upload without publication. A server crash left a detectable partial file and retry created a separate complete revision."
+    },
+    "api_browser": "TestAKeyAddedOverHTTPSOpensStockSFTP and TestSSHKeysNativeBrowserAddsAndRemovesThem passed. The page kept the private key local, registered two formats, lost a committed 201 response, recovered the same receipt with 200 and removed one key. A manager saw the remaining key. One axe check, zero external page requests.",
+    "store": "Two simultaneous retries produced one event. Other accounts could not see the receipt. Refusing receipt writes rolled back the removal and event. A later retry succeeded. Account inactivity, database guard, open reader and writer revocation, guest suspension and row security checks passed.",
+    "recovery": "A schema 214 key survived upgrade with its original identity and no invented history, then could be removed. Clean migration and version-one upgrade passed. A same-host pg_dump and pg_restore preserved five receipts, seven keys and 85 events row for row. Replaying the CLI receipt did not restore access. 163 public tables, 162 with forced row security including ssh_key_commands.",
+    "checks": "Architecture tests, affected go vet including sharebrowser, scppeer and sftpgopeer tags, SSH transport, SFTPGo permission mapping, route index, OpenAPI validation, browser unit checks, TypeScript, built assets, actionlint, metadata and CI test coverage checks passed. An earlier crypto package timeout was in Graph resume. All five subcases passed on focused replay.",
+    "private_log_sha256": {
+      "requests-red": "069330679645823dbad15ac4648c3ae87e81347770cdb7c2feb917c3e869024a",
+      "requests-green": "c4976f74bc9a572ed01f3671db589b552cd95debb96080e6d7c0292df16d2610",
+      "replay": "33db53fd80f335bbe33ed788bb6500066326ea694b0a9ec7306f04f07b4882d4",
+      "browser-replay": "9769e042851ccdab0b5536f69e5d9e0d8522b6279b2162f4eabd773dfda3581c",
+      "upgrade": "7a707945ebed3e71b25f7416a2ea649f6d158875493e5302bad720dd630e5e5e",
+      "stock": "058f65e41cb55c4f2ee1693fdb38de07fc4052694a63f085fa88e0c2b2e9449f",
+      "restore": "0489614efeb22b16ffdfba02c18d0d9fae28a313b8e7133e57d9a541abf00cb3",
+      "restore-replay": "20d96ea90d7026a37a26f5b38554b1f2a776b521adb6f2b33241715fdbf2e0b6",
+      "static": "765b98425ee150dcd642c2de5280578a418436563dc89f73abfe5f81a17215bd",
+      "vet": "801fc66a89432a6fd69c4e499852748645187efd64721c83ae136e3fa317b483"
+    }
+  },
+  "previous_ci": {
+    "candidate": "ece50e19b23d39f6ded99424fb0631be1df1f08f",
+    "runs": 20,
+    "passed": 9,
+    "failed": 11,
+    "jobs": 47,
+    "security": "Core and native source checks passed. The independent rclone DAV peer remains blocked by its source gate on both Linux architectures (D180). Symbol GO-2026-7051, package GO-2026-7052, module GO-2026-5932. Other failures remain for FINISH.",
+    "columns": [
+      "run_id",
+      "workflow",
+      "conclusion",
+      "job_id_and_conclusion"
+    ],
+    "originals": [
+      [
+        51883439029,
+        "Native FTPS client and independent stock receiver",
+        "failure",
+        [
+          [
+            160407961622,
+            "failure"
+          ],
+          [
+            160407961832,
+            "success"
+          ],
+          [
+            160407961893,
+            "success"
+          ],
+          [
+            160407961938,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438485,
+        "Native artifact receive browser",
+        "failure",
+        [
+          [
+            160407959470,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438486,
+        "Native tus stock client and custody checkpoints",
+        "success",
+        [
+          [
+            160407959500,
+            "success"
+          ],
+          [
+            160407959754,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438245,
+        "Stock Prometheus and OpenTelemetry observability",
+        "success",
+        [
+          [
+            160407959143,
+            "success"
+          ],
+          [
+            160407959307,
+            "success"
+          ],
+          [
+            160407959459,
+            "success"
+          ],
+          [
+            160407959476,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438279,
+        "Native document container contracts",
+        "success",
+        [
+          [
+            160407959332,
+            "success"
+          ],
+          [
+            160407959658,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438246,
+        "Core correctness and security",
+        "success",
+        [
+          [
+            160407959367,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438273,
+        "Native browser and FTPS operator qualification",
+        "failure",
+        [
+          [
+            160407959153,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438291,
+        "Native first enrollment and browser exchange",
+        "success",
+        [
+          [
+            160407959342,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438398,
+        "Native immutable HTTPS stock resume",
+        "success",
+        [
+          [
+            160407959182,
+            "success"
+          ],
+          [
+            160407959655,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438247,
+        "Native FTPS workflow consent qualification",
+        "failure",
+        [
+          [
+            160407958955,
+            "failure"
+          ],
+          [
+            160407959357,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438241,
+        "Native JSON intake and custody interfaces",
+        "success",
+        [
+          [
+            160407959040,
+            "success"
+          ],
+          [
+            160407959179,
+            "success"
+          ],
+          [
+            160407959450,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438419,
+        "Native FTPS dispatch approval qualification",
+        "failure",
+        [
+          [
+            160407959088,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438194,
+        "Native reproducible core binaries",
+        "failure",
+        [
+          [
+            160407958856,
+            "failure"
+          ],
+          [
+            160407959370,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438248,
+        "Native FTPS stock clients and custody",
+        "failure",
+        [
+          [
+            160407959089,
+            "failure"
+          ],
+          [
+            160407959428,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438242,
+        "Native source vulnerability configurations",
+        "success",
+        [
+          [
+            160407958962,
+            "success"
+          ],
+          [
+            160407959291,
+            "success"
+          ],
+          [
+            160407959383,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438239,
+        "Native independent DAV application",
+        "failure",
+        [
+          [
+            160407959172,
+            "failure"
+          ],
+          [
+            160407959432,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438406,
+        "Native legacy SCP regular-file custody",
+        "success",
+        [
+          [
+            160407959158,
+            "success"
+          ],
+          [
+            160407959418,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438395,
+        "Native Windows and macOS unit checks",
+        "failure",
+        [
+          [
+            160407958843,
+            "failure"
+          ],
+          [
+            160407959468,
+            "success"
+          ]
+        ]
+      ],
+      [
+        51883438420,
+        "Stock peer and browser qualification",
+        "failure",
+        [
+          [
+            160407959354,
+            "success"
+          ],
+          [
+            160407959589,
+            "success"
+          ],
+          [
+            160407959647,
+            "success"
+          ],
+          [
+            160407959680,
+            "success"
+          ],
+          [
+            160407959885,
+            "failure"
+          ]
+        ]
+      ],
+      [
+        51883438253,
+        "Native Linux Go, PostgreSQL and fuzz",
+        "failure",
+        [
+          [
+            160407959164,
+            "failure"
+          ],
+          [
+            160407959550,
+            "success"
+          ],
+          [
+            160407959553,
+            "failure"
+          ],
+          [
+            160407959607,
+            "success"
+          ],
+          [
+            160407959609,
+            "success"
+          ]
+        ]
+      ]
+    ]
+  },
+  "limits": "Assisted single-host tests. Independent adoption, production restore, actual PuTTY, full SFTPGo import replay, native CI and complete J05 remain open. F026 is still deferred."
+}

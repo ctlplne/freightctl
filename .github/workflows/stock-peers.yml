@@ -169,6 +169,15 @@ jobs:
           test "$(uname -m)" = x86_64
           sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
             -run '^TestShareNativeBrowserCreatesDownloadsAndRecalls$' -v ./internal/api
+      - name: Browser stops a private SSH key, adds two public ones and removes one, and a manager sees the other
+        if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        env:
+          FREIGHTCTL_TEST_ADMIN_FILE: ${{ github.workspace }}/.private/pg-admin.dsn
+          FREIGHTCTL_TEST_RUNTIME_FILE: ${{ github.workspace }}/.private/pg-runtime.dsn
+        run: |
+          test "$(uname -m)" = x86_64
+          sh scripts/go.sh test -p 1 -race -tags=integration,sharebrowser -timeout=180s -count=1 \
+            -run '^TestSSHKeysNativeBrowserAddsAndRemovesThem$' -v ./internal/api
       - name: Browser limits what one partner stores over a lost answer, hears of somebody else's change and takes the limit away
         if: ${{ !cancelled() && matrix.journey == 'arrivals-schedules' && steps.postgres.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:

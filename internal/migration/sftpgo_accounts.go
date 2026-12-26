@@ -64,10 +64,9 @@ type ImportOptions struct {
 	Users      []string // SFTPGo usernames to import
 	TargetRoot string   // each user's folder is TargetRoot/<username>
 	TokenDir   string   // a new 0700 folder of new 0600 token files
-	AdminRef   string   // protected administrator DSN, for key enrollment
 }
 
-var ErrImportInput = errors.New("account import needs users, an absolute target root, a private token folder and the administrator reference")
+var ErrImportInput = errors.New("account import needs users, an absolute target root and a private token folder")
 
 // mapPermissions maps an SFTPGo root permission list to freightctl's:
 // list (see names) is list, download is read, upload and overwrite are
@@ -106,7 +105,7 @@ func mapPermissions(perms []string) ([]string, []string) {
 // Running it again finds the same accounts and keys and changes nothing.
 func ImportSFTPGoAccounts(ctx context.Context, svc *custody.Service, manager store.Scope, dump []byte, o ImportOptions) (*AccountImport, error) {
 	root, err := vpath.Canonical(o.TargetRoot)
-	if err != nil || root != o.TargetRoot || root == "/" || len(o.Users) == 0 || len(o.Users) > 1000 || o.TokenDir == "" || o.AdminRef == "" {
+	if err != nil || root != o.TargetRoot || root == "/" || len(o.Users) == 0 || len(o.Users) > 1000 || o.TokenDir == "" {
 		return nil, ErrImportInput
 	}
 	if err = os.MkdirAll(o.TokenDir, 0o700); err != nil {
@@ -232,11 +231,15 @@ func ImportSFTPGoAccounts(ctx context.Context, svc *custody.Service, manager sto
 				a.NotImported = append(a.NotImported, "an SSH key outside freightctl's key policy")
 				continue
 			}
-			key, err := store.ManageSSHKey(ctx, o.AdminRef, token, manager.Tenant, manager.Partner, public, "")
+			key, err := svc.DB.AddSSHKey(ctx, manager, "", store.SSHKeyCommand{Account: r.Account.ID, Label: "Imported from SFTPGo", Public: public})
+			if errors.Is(err, store.ErrSSHKeyTaken) {
+				a.NotImported = append(a.NotImported, "an SSH key that was registered here before")
+				continue
+			}
 			if err != nil {
 				return out, err
 			}
-			a.Keys = append(a.Keys, key.Fingerprint)
+			a.Keys = append(a.Keys, key.Key.Fingerprint)
 		}
 		a.Outcome = "imported"
 		if r.Replayed {

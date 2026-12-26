@@ -99,7 +99,7 @@ func TestAccountInactivityStopsUnusedAccountsUntilReactivated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = ManageSSHKey(ctx, f.adminPath, tokenPath, f.scope.Tenant, f.scope.Partner, pub, ""); err != nil {
+	if _, err = f.db.AddSSHKey(ctx, f.scope, "", SSHKeyCommand{Account: ids["worker"], Label: "worker", Public: pub}); err != nil {
 		t.Fatal(err)
 	}
 	sshName := f.scope.Tenant + "." + f.scope.Partner + "." + ids["worker"]

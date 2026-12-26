@@ -1,9 +1,16 @@
 # freightctl status
 
-Updated 2026-12-22. Owner decision S009 resumes the full [GOAL.md](GOAL.md)
+Updated 2026-12-26. Owner decision S009 resumes the full [GOAL.md](GOAL.md)
 from actual local main `9d823e64385ff28e3abac6fec6251288d9b35b4f`. All 83 whole
 parity rows, twelve full journeys and AX01–AX08 remain open. Assisted deployment,
 independent adoption and enterprise readiness remain separately unqualified.
+
+[F1103](docs/qualification/evidence/F1103-ssh-key-management.json) lets partners
+and account managers [register and remove SFTP keys](docs/ssh-keys.md) in the
+browser, over HTTPS and from the CLI. A retry recovers the original receipt
+without bringing back a removed key (D257). Local OpenSSH, browser, schema
+upgrade and metadata restore passed. Native CI and queued outbound rotation
+remain open.
 
 [F1102](docs/qualification/evidence/F1102-licences-in-every-copy.json) lets every
 copy of the program and the container image carry its [license](docs/license.md) and

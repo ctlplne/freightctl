@@ -36,7 +36,6 @@ func TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked(t *testing.T) {
 	}
 	private := t.TempDir()
 	service, root, _, _ := browserAPI(t, 10*time.Minute)
-	adminReference := browserAdminReference(t, service)
 	const size = 24 << 20
 	if service.MaxFile < 64<<20 {
 		service.MaxFile = 64 << 20
@@ -104,8 +103,6 @@ func TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	guestToken := filepath.Join(private, "guest.token")
-	err = os.WriteFile(guestToken, credential.Bytes, 0o600)
 	guest := store.Scope{Tenant: root.Tenant, Partner: root.Partner, TokenHash: secure.Digest(credential.Bytes)}
 	credential.Close()
 	if err != nil {
@@ -123,7 +120,7 @@ func TestGuestSFTPSessionStopsWhenTheGuestIsSuspendedOrRevoked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.ManageSSHKey(ctx, adminReference, guestToken, root.Tenant, root.Partner, public, ""); err != nil {
+	if _, err = db.AddSSHKey(ctx, guest, "", store.SSHKeyCommand{Label: "guest", Public: public}); err != nil {
 		t.Fatal("enroll the guest's key", err)
 	}
 

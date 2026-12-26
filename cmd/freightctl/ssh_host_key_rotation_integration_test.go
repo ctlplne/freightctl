@@ -76,7 +76,7 @@ func TestStockOpenSSHLearnsAnnouncedHostKeysBeforeTheRotation(t *testing.T) {
 	run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path("next"))
 	run("ssh-keygen", "-q", "-t", "rsa", "-b", "3072", "-N", "", "-f", path("next-rsa"))
 	run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path("client"))
-	run(binary, "ssh-key-enroll", "--tenant", scope.Tenant, "--partner", scope.Partner, "--admin-dsn-file", adminRef, "--token-file", path("partner.token"),
+	run(binary, "ssh-key-enroll", "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--token-file", path("partner.token"),
 		"--ssh-public-file", path("client.pub"))
 	keyOf := func(name string) string {
 		raw, _ := os.ReadFile(path(name + ".pub"))

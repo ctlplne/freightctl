@@ -46,7 +46,7 @@ func waitForArrivals(t *testing.T, service *custody.Service, scope store.Scope, 
 // tenant upload at once. Then one address holds its share of the connections
 // without a word, and a client from another address signs in as usual.
 func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
-	service, scope, credential, _, references := browserAPIWithReferences(t, time.Minute)
+	service, scope, _, _, references := browserAPIWithReferences(t, time.Minute)
 	service.MaxFile, service.MaxStored = 64<<20, 256<<20
 	dir := t.TempDir()
 	hostKey, hostPublic := filepath.Join(dir, "host.key"), filepath.Join(dir, "host.pub")
@@ -76,7 +76,7 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 
 	// Three accounts: two of one tenant, one of another.
 	type person struct{ key, name string }
-	enroll := func(label string, scope store.Scope, token string) person {
+	enroll := func(label string, scope store.Scope) person {
 		t.Helper()
 		key := filepath.Join(dir, label+".key")
 		if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
@@ -86,7 +86,7 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = store.ManageSSHKey(ctx, references.Admin, token, scope.Tenant, scope.Partner, public, ""); err != nil {
+		if _, err = service.DB.AddSSHKey(ctx, scope, "", store.SSHKeyCommand{Label: label, Public: public}); err != nil {
 			t.Fatal(err)
 		}
 		identity, err := service.DB.Identity(ctx, scope)
@@ -108,23 +108,19 @@ func TestSlowSFTPClientsTakeOnlyTheirShare(t *testing.T) {
 		defer secret.Close()
 		return path, secure.Digest(secret.Bytes)
 	}
-	slowToken := filepath.Join(dir, "slow.token")
-	if err = os.WriteFile(slowToken, credential.Bytes, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	slow := enroll("slow", scope, slowToken)
-	colleagueToken, colleagueHash := tokenOf("colleague")
+	slow := enroll("slow", scope)
+	_, colleagueHash := tokenOf("colleague")
 	if _, err = service.DB.ChangeAccount(ctx, scope, "colleague", store.AccountCommand{Operation: "create", ID: secure.NewID(), CredentialHash: colleagueHash,
 		Policy: &store.AccountPolicy{Label: "colleague", Root: "/", Permissions: []string{"read", "write", "list"}}}); err != nil {
 		t.Fatal(err)
 	}
-	colleague := enroll("colleague", store.Scope{Tenant: scope.Tenant, Partner: scope.Partner, TokenHash: colleagueHash}, colleagueToken)
+	colleague := enroll("colleague", store.Scope{Tenant: scope.Tenant, Partner: scope.Partner, TokenHash: colleagueHash})
 	otherToken, otherHash := tokenOf("other")
 	otherScope := store.Scope{Tenant: secure.NewID(), Partner: secure.NewID(), TokenHash: otherHash}
 	if err = store.Provision(ctx, references.Admin, otherScope.Tenant, otherScope.Partner, otherToken); err != nil {
 		t.Fatal(err)
 	}
-	other := enroll("other", otherScope, otherToken)
+	other := enroll("other", otherScope)
 
 	big, small := filepath.Join(dir, "big.bin"), filepath.Join(dir, "small.txt")
 	if err = os.WriteFile(big, bytes.Repeat([]byte("slow line "), 400_000), 0o600); err != nil {

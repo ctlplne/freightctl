@@ -608,7 +608,7 @@ func TestMigrationCopiesAndComparesAStockSFTPGoEstate(t *testing.T) {
 		t.Fatal(err)
 	}
 	importArgs := func(out string) []string {
-		return []string{"migration-import-sftpgo-accounts", "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef, "--admin-dsn-file", adminRef,
+		return []string{"migration-import-sftpgo-accounts", "--tenant", scope.Tenant, "--partner", scope.Partner, "--dsn-file", runtimeRef,
 			"--token-file", tokenFile, "--storage", storage, "--source-file", path("sftpgo-dump.json"), "--users", "acme,ghost",
 			"--target-root", "/accounts", "--token-dir", path("imported-tokens"), "--out", path(out)}
 	}

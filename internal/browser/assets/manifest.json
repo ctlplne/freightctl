@@ -67,7 +67,7 @@
     },
     {
       "path": "web/src/accounts.tsx",
-      "sha256": "e9523e664458fffad29897ada928aa0b42f6018ed92d2b682bc77b6ec860f8df"
+      "sha256": "261d77b8c9dbffb31ea5322653e76a3ab53fa590ec657ca60f29399f4d5a04d8"
     },
     {
       "path": "web/src/activity-report-types.ts",
@@ -87,11 +87,11 @@
     },
     {
       "path": "web/src/api.ts",
-      "sha256": "2ebcdbb824ebe6d204c3c4218e03874381d10f876f1efd939691e3eac46ac93a"
+      "sha256": "2ddcf26e569f508548cd78212ca7e31034b4980ddd7a9f1b64af048c87753b7f"
     },
     {
       "path": "web/src/app.tsx",
-      "sha256": "1c7fc253ccf8b94bf5cbf0a424124666339534be49c791f823e12db2de153786"
+      "sha256": "78d747de7504cf1b38540cbf10348a6e11e01d10dd1dea11392485cc94d91c9e"
     },
     {
       "path": "web/src/arrivals-types.ts",
@@ -646,6 +646,14 @@
       "sha256": "44398e1774b37fbf4da60e79ffdd99549037c109ccf4efd05b5b3542f3665428"
     },
     {
+      "path": "web/src/ssh-key-types.ts",
+      "sha256": "426df2c54d426c7436dbb34d360dd34a66d81c003986d764b2d75985313cf01d"
+    },
+    {
+      "path": "web/src/ssh-keys.tsx",
+      "sha256": "379fc7c76bbabbd10e42e03bb9643afb3c1a7c837d16a09fe4119d102531af3d"
+    },
+    {
       "path": "web/src/ssh-metadata.ts",
       "sha256": "b6fd50172dcdcfe1a1fddd7e98f8324ab02db5a4a381f29344263dfa72c1b7ce"
     },
@@ -686,8 +694,8 @@
     },
     {
       "name": "app.js",
-      "sha256": "6d86de0f3ef060faf262579d2a62f11f200d133b26ca590f4191f5c1a7afd830",
-      "size": 1495217
+      "sha256": "1c6e5ccbbba486e751ee732e9345938b1f02639c8a2ef22829f3fc74f269caf6",
+      "size": 1504396
     },
     {
       "name": "app.js.LEGAL.txt",

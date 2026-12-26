@@ -29,6 +29,7 @@ import { asForm, asFormFileProgress, asFormIssue, asFormList, asFormResult, asFo
 import { asDelegationList, asDelegationResult, asGuest, asGuestCredential, asGuestIssue, asGuestOverview, asGuestResult, validDelegationInput, validGuestInput, type GuestCredential, type GuestDelegation, type GuestDelegationInput, type GuestInput, type GuestIssue, type GuestOverview, type InvitationFragment } from "./guest-types";
 import type { PathCommandInput } from "./file-manager-plan";
 import { asLoginNamePage, validLoginName } from "./sftp-alias-types";
+import { asSSHAccess, asSSHKeyResult } from "./ssh-key-types";
 import { asAccountGroupList, asAccountGroupResult, validGroupInput, type AccountGroup, type AccountGroupInput } from "./account-group-types";
 import { asConfigApplied, asConfigPlan, type ConfigApplied, type ConfigPlan } from "./partner-config-types";
 import { asAccountTemplateList, asAccountTemplateResult, asTemplateAccount, validTemplateInput, type AccountTemplate, type AccountTemplateInput, type TemplateAccount } from "./account-template-types";
@@ -1183,6 +1184,31 @@ export class Api {
       const o = object(v);
       if (o.account_id !== accountID || o.alias !== alias) throw new ApiError("invalid_server_response", 502);
       return { account_id: accountID, alias };
+    });
+  }
+  // SSH keys for SFTP: the caller's own, or as a manager those of another account.
+  sshKeys(accountID = "", signal?: AbortSignal) {
+    const account = accountID || this.session?.identity.actor_id;
+    if (!account || !uuid(account)) throw new ApiError("not_found", 404);
+    return this.request(`${this.prefix}/ssh-keys${accountID ? `?account_id=${accountID}` : ""}`, { method: "GET", ...(signal ? { signal } : {}) }, (v) => asSSHAccess(v, account));
+  }
+  addSSHKey(accountID: string, label: string, publicKey: string, nonce: string) {
+    const account = accountID || this.session?.identity.actor_id;
+    if (!account || !uuid(account)) throw new ApiError("not_found", 404);
+    const body = JSON.stringify({ ...(accountID ? { account_id: accountID } : {}), label, public_key: publicKey });
+    const request = this.mfaKey("ssh-add", [body, nonce]);
+    return this.request(`${this.prefix}/ssh-keys`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": request }, body }, (v) => {
+      const result = asSSHKeyResult(v);
+      if (result.key.account_id !== account || result.key.removed) throw new ApiError("invalid_server_response", 502);
+      return result;
+    });
+  }
+  removeSSHKey(keyID: string) {
+    if (!uuid(keyID)) throw new ApiError("not_found", 404);
+    return this.request(`${this.prefix}/ssh-keys/${keyID}/remove`, { method: "POST", headers: { "Idempotency-Key": this.mfaKey("ssh-remove", [keyID]) } }, (v) => {
+      const result = asSSHKeyResult(v);
+      if (result.key.key_id !== keyID || !result.key.removed) throw new ApiError("invalid_server_response", 502);
+      return result;
     });
   }
   // Account groups (account managers only). Members are sent sorted.

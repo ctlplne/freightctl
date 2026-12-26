@@ -111,6 +111,11 @@ func (s *Store) renewUse(ctx context.Context, scope Scope, actor string) {
 		ON CONFLICT(tenant_id,partner_id,actor_id) DO UPDATE SET last_used_at=now() WHERE account_activity.last_used_at<now()-interval '1 hour'`, scope.Tenant, scope.Partner, actor); err != nil {
 		return
 	}
+	if scope.SSHKeyFingerprint != "" {
+		if _, err = tx.Exec(ctx, `UPDATE ssh_keys SET last_used_at=now() WHERE actor_id=$1 AND fingerprint=$2 AND revoked_at IS NULL AND (last_used_at IS NULL OR last_used_at<now()-interval '1 hour')`, actor, scope.SSHKeyFingerprint); err != nil {
+			return
+		}
+	}
 	_ = tx.Commit(ctx)
 }
 

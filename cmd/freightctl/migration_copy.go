@@ -315,7 +315,6 @@ func runMigrationImportAccounts(args []string, stdout, stderr io.Writer) error {
 	tenant := f.String("tenant", "", "tenant UUID")
 	partner := f.String("partner", "", "partner UUID")
 	dsn := f.String("dsn-file", ".private/pg-runtime.dsn", "protected runtime database reference")
-	admin := f.String("admin-dsn-file", ".private/pg-admin.dsn", "protected administrator database reference (SSH key enrollment)")
 	token := f.String("token-file", "", "protected credential of an account manager with write")
 	storage := f.String("storage", ".private/custody", "private custody directory")
 	dumpFile := f.String("source-file", "", "protected SFTPGo format-17 dump")
@@ -353,7 +352,7 @@ func runMigrationImportAccounts(args []string, stdout, stderr io.Writer) error {
 	}
 	defer dump.Close()
 	result, err := migration.ImportSFTPGoAccounts(ctx, &custody.Service{DB: db, Disk: disk, MaxFile: 1, MaxStored: 1}, scope, dump.Bytes,
-		migration.ImportOptions{Users: strings.Split(*users, ","), TargetRoot: *targetRoot, TokenDir: *tokenDir, AdminRef: *admin})
+		migration.ImportOptions{Users: strings.Split(*users, ","), TargetRoot: *targetRoot, TokenDir: *tokenDir})
 	if result != nil {
 		if _, werr := writeResult(*out, result); werr != nil {
 			return werr

@@ -1,19 +1,31 @@
 #!/usr/bin/env python3
 """Real OpenSSH/curl exchange against task-owned loopback services; no secrets logged."""
-import hashlib,json,os,signal,socket,struct,subprocess,time,uuid,traceback,select
+import argparse,hashlib,json,os,signal,socket,struct,subprocess,time,uuid,traceback,select
 from pathlib import Path
 from urllib.parse import urlencode
 os.umask(0o077)
 root=Path(__file__).resolve().parents[1];os.chdir(root)
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--binary',type=Path,help='test an existing freightctl build and record its digest')
+parser.add_argument('--database-dir',type=Path,help='task-owned directory with admin.dsn, runtime.dsn and pg-runtime-password')
+options=parser.parse_args()
 run_id='sftp-'+uuid.uuid4().hex
 private=root/'.private'/run_id;private.mkdir(mode=0o700)
 raw=root/'evidence/raw'/run_id;raw.mkdir(parents=True,mode=0o700)
-binary=root/'.cache/freightctl';steps=[];servers={};logs={};client=None;started=time.monotonic()
+binary=options.binary.resolve() if options.binary else root/'.cache/freightctl';steps=[];servers={};logs={};client=None;started=time.monotonic()
 def command(args,timeout=60):
  r=subprocess.run(args,capture_output=True,timeout=timeout)
  if r.returncode:raise RuntimeError(f'{Path(args[0]).name} failed ({r.returncode}): '+r.stderr.decode(errors='replace')[:1000])
  return r.stdout
-def cli(*args):return command([str(binary),*args])
+def invocation(name,*args):
+ refs=[]
+ if options.database_dir:
+  folder=options.database_dir
+  if name in ('init','enroll'):refs=['--admin-dsn-file',str(folder/'admin.dsn')]
+  if name=='init':refs+=['--runtime-password-file',str(folder/'pg-runtime-password')]
+  if name in ('identity','ssh-key-list','ssh-key-enroll','ssh-key-revoke','serve','serve-sftp'):refs=['--dsn-file',str(folder/'runtime.dsn')]
+ return [str(binary),name,*refs,*args]
+def cli(*args):return command(invocation(*args))
 def port():
  with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
 def stop(name):
@@ -34,7 +46,7 @@ def batch(label,text,identity,success=True,known=None):
  if (r.returncode==0)!=success:raise RuntimeError(f'{label}: unexpected OpenSSH exit {r.returncode}; '+r.stderr.decode(errors='replace')[:1000])
  return r
 try:
- command(['sh','scripts/go.sh','build','-trimpath','-buildvcs=false','-o',str(binary),'./cmd/freightctl'])
+ if not options.binary:command(['sh','scripts/go.sh','build','-trimpath','-buildvcs=false','-o',str(binary),'./cmd/freightctl'])
  cli('init');tenant,partner=str(uuid.uuid4()),str(uuid.uuid4())
  storage=private/'custody';ssh_port,http_port=port(),port()
  host_key=private/'host.key';host_pub=private/'host.pub'
@@ -51,12 +63,18 @@ try:
   result=json.loads(cli('ssh-key-enroll','--tenant',tid,'--partner',pid,'--token-file',str(token),'--ssh-public-file',str(key)+'.pub'))
   repeated=json.loads(cli('ssh-key-enroll','--tenant',tid,'--partner',pid,'--token-file',str(token),'--ssh-public-file',str(key)+'.pub'));assert repeated==result
   info=json.loads(cli('identity','--tenant',tid,'--partner',pid,'--token-file',str(token)))
+  access=json.loads(cli('ssh-key-list','--tenant',tid,'--partner',pid,'--token-file',str(token)))
+  assert access['ssh_username']==info['ssh_username'] and len(access['keys'])==1 and access['keys'][0]['key_id']==result['key_id']
+  def with_receipt():
+   return json.loads(cli('ssh-key-enroll','--tenant',tid,'--partner',pid,'--token-file',str(token),'--ssh-public-file',str(key)+'.pub','--idempotency-key','register-'+label))
+  receipt=with_receipt()
+  assert receipt['replayed'] and receipt['key']['key_id']==result['key_id'] and with_receipt()==receipt
   header=private/(label+'.headers');header.write_bytes(b'Authorization: Bearer '+token.read_bytes()+b'\n')
   return {'token':token,'key':key,'registered':result,'username':info['ssh_username'],'header':header,'tenant':tid,'partner':pid}
  owner=enroll('owner')
  def start_sftp():
   log=(raw/'sftp-server.log').open('ab');logs['sftp']=log
-  servers['sftp']=subprocess.Popen([str(binary),'serve-sftp','--listen',f'127.0.0.1:{ssh_port}','--storage',str(storage),'--ssh-host-key-file',str(host_key),'--max-file-bytes',str(8<<20),'--max-stored-bytes',str(128<<20)],stdout=log,stderr=log)
+  servers['sftp']=subprocess.Popen([*invocation('serve-sftp'),'--listen',f'127.0.0.1:{ssh_port}','--storage',str(storage),'--ssh-host-key-file',str(host_key),'--max-file-bytes',str(8<<20),'--max-stored-bytes',str(128<<20)],stdout=log,stderr=log)
   for _ in range(100):
    if servers['sftp'].poll() is not None:raise RuntimeError('SFTP server exited; inspect retained log')
    try:
@@ -65,7 +83,7 @@ try:
   raise RuntimeError('SFTP listener unavailable')
  def start_https():
   log=(raw/'https-server.log').open('ab');logs['https']=log
-  servers['https']=subprocess.Popen([str(binary),'serve','--listen',f'127.0.0.1:{http_port}','--storage',str(storage),'--cert',str(cert),'--key',str(tls_key),'--max-file-bytes',str(8<<20),'--max-stored-bytes',str(128<<20)],stdout=log,stderr=log)
+  servers['https']=subprocess.Popen([*invocation('serve'),'--listen',f'127.0.0.1:{http_port}','--storage',str(storage),'--cert',str(cert),'--key',str(tls_key),'--max-file-bytes',str(8<<20),'--max-stored-bytes',str(128<<20)],stdout=log,stderr=log)
   for _ in range(100):
    if servers['https'].poll() is not None:raise RuntimeError('HTTPS server exited')
    r=subprocess.run(['curl','--silent','--cacert',str(cert),'--max-time','1',f'https://127.0.0.1:{http_port}/healthz'],capture_output=True)
@@ -225,7 +243,7 @@ try:
  revoked=json.loads(cli('ssh-key-revoke','--tenant',tenant,'--partner',partner,'--token-file',str(reader['token']),'--ssh-key-id',reader['registered']['key_id']));assert revoked['revoked']
  batch('revoked-key-login-denied','pwd',reader,False)
  # Revoked enrollment retries must not silently restore access.
- r=subprocess.run([str(binary),'ssh-key-enroll','--tenant',tenant,'--partner',partner,'--token-file',str(reader['token']),'--ssh-public-file',str(reader['key'])+'.pub'],capture_output=True);assert r.returncode!=0
+ r=subprocess.run([*invocation('ssh-key-enroll'),'--tenant',tenant,'--partner',partner,'--token-file',str(reader['token']),'--ssh-public-file',str(reader['key'])+'.pub'],capture_output=True);assert r.returncode!=0
  steps.append({'name':'revoked key cannot be resurrected by enrollment retry','exit_code':r.returncode})
  state='passed';failure=None
 except Exception as error:state='failed';failure=traceback.format_exc()
@@ -236,7 +254,8 @@ finally:
  for name in list(servers):stop(name)
 paths=command(['git','ls-files','--cached','--others','--exclude-standard','-z']).decode().split('\0')
 sources=[{'path':p,'sha256':hashlib.sha256((root/p).read_bytes()).hexdigest()} for p in sorted(set(paths)) if p and ((root/p).suffix in ('.go','.sql','.sh','.py') or p in ('go.mod','go.sum'))]
-manifest={'schema_version':1,'id':run_id,'state':state,'failure':failure,'starting_commit':command(['git','rev-parse','HEAD']).decode().strip(),'source_files':sources,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'environment':{'os':os.uname().sysname,'arch':os.uname().machine,'go':command(['sh','scripts/go.sh','version']).decode().strip(),'ssh':subprocess.run(['ssh','-V'],capture_output=True).stderr.decode().strip()},'elapsed_seconds':round(time.monotonic()-started,3),'steps':steps,'private_fixture_reference':str(private.relative_to(root)),'raw_evidence_reference':str(raw.relative_to(root)),'limits':['Assisted synthetic exchange on one Mac and one local PostgreSQL container.','Server receive/download role only; no outbound SFTP connection adapter or independent enterprise peer.','Reput resumes a committed prefix; interrupted-upload session resume remains open.','One frame at a time, 256 KiB inbound frames, 100000 packets/session, eight handles/session, configured writers/time/file/storage budgets. No throughput claim.','Integrity-only: no malware scan, payload signature or business acknowledgment.','Legacy SCP, sparse expansion, read/write handles, ownership changes, fsync/hardlink/statvfs extensions are unsupported.','All full product journeys and release/native platform gates remain open.']}
-(raw/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n');(root/'.private/sftp-current').write_text(str(raw)+'\n')
+manifest={'schema_version':1,'id':run_id,'state':state,'failure':failure,'starting_commit':command(['git','rev-parse','HEAD']).decode().strip(),'source_files':sources,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'environment':{'os':os.uname().sysname,'arch':os.uname().machine,'go':command(['go','version',str(binary)]).decode().strip().split(': ')[-1],'ssh':subprocess.run(['ssh','-V'],capture_output=True).stderr.decode().strip()},'elapsed_seconds':round(time.monotonic()-started,3),'steps':steps,'private_fixture_reference':str(private.relative_to(root)),'raw_evidence_reference':str(raw.relative_to(root)),'limits':['Assisted synthetic exchange on one host with local PostgreSQL.','Server receive/download role only; no outbound SFTP connection adapter or independent enterprise peer.','Reput resumes a committed prefix; interrupted-upload session resume remains open.','One frame at a time, 256 KiB inbound frames, 100000 packets/session, eight handles/session, configured writers/time/file/storage budgets. No throughput claim.','Integrity-only: no malware scan, payload signature or business acknowledgment.','Legacy SCP, sparse expansion, read/write handles, ownership changes, fsync/hardlink/statvfs extensions are unsupported.','All full product journeys and release/native platform gates remain open.']}
+(raw/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+if not options.database_dir:(root/'.private/sftp-current').write_text(str(raw)+'\n')
 print(json.dumps({'state':state,'manifest':str(raw/'manifest.json'),'failure':failure},indent=2))
 if state!='passed':raise SystemExit(1)

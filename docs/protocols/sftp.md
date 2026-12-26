@@ -6,6 +6,8 @@ This is an assisted loopback development profile. No externally accessible deplo
 
 ## Setup and trust
 
+People add their SSH keys in the browser, over the API or on the command line; the guide is [SSH keys for SFTP](../ssh-keys.md).
+
 Create a host identity separately from a user's identity. Keep the host private file protected; give clients its public key through a trusted route. Do not replace a changed host key automatically.
 
 ```sh
@@ -15,7 +17,7 @@ sh scripts/go.sh run ./cmd/freightctl identity --tenant 11111111-1111-4111-8111-
 sh scripts/go.sh run ./cmd/freightctl serve-sftp
 ```
 
-The account must already exist through enrollment described in development.md. Use `ssh-keygen` or the client's ordinary key tooling to create the user key; only its public reference is registered. Enrollment/revocation requires the protected local admin database reference and the target account's token reference. It does not expose a remote account-management API. The returned key UUID is used by `ssh-key-revoke --ssh-key-id ...` with the same account references. Enrollment retries return the original receipt; revoked keys cannot be resurrected by a retry. Token access remains independent of revoking one public key.
+The account must already exist through enrollment described in development.md. Use `ssh-keygen` or the client's ordinary key tooling to create the user key; only its public half is registered. The command acts for the account whose credential it has, or with `--account-id` as a manager for another one. The returned `key_id` is used by `ssh-key-revoke --ssh-key-id ...`. Enrollment retries return the original receipt; revoked keys cannot be resurrected by a retry. Token access remains independent of revoking one public key.
 
 The SSH username is the `ssh_username` value from identity, formatted as tenant UUID, partner UUID and actor UUID separated by dots. These selectors do not grant access. The database verifies the exact active registered public wire key; SSH verifies the signature proving its private-key possession before starting the subsystem. Each operation uses the same grants, mounted root, mode checks and authority revision as CLI/HTTPS. Changing the account policy invalidates the session's frozen authority revision. Revoked keys stop new operations and active readers/writers; data already retrieved cannot be recalled.
 

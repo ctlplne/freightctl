@@ -34,6 +34,8 @@ One [worker](docs/worker.md) carries out everything that the people of a workspa
 
 Tenants name the servers their files go to and come from, by address or DNS name. Whoever runs the installation decides once which networks those servers may be in: see [where freightctl may connect](docs/networks.md).
 
+Partners sign in over SFTP with [SSH keys](docs/ssh-keys.md), which they or an account manager add in the browser.
+
 To try freightctl without real files, [seed safe sample data](docs/demo.md) into a folder of its own.
 
 For a checksummed export of selected authorized revisions, see the [portable file bundle](docs/file-bundle.md).

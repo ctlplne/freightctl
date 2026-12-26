@@ -224,7 +224,8 @@
         "docs/qualification/evidence/F816-signup-proof.json",
         "docs/qualification/evidence/F825-attention-digests.json",
         "docs/qualification/evidence/F838-digest-sections.json",
-        "docs/qualification/evidence/F957-rising-signup-proof.json"
+        "docs/qualification/evidence/F957-rising-signup-proof.json",
+        "docs/qualification/evidence/F1103-ssh-key-management.json"
       ],
       "failures": [],
       "limits": [
@@ -246,7 +247,8 @@
         "F795: people outside the company ask for a guest account through a sign-up form and the inviter approves (claim plus passcode collects the credential) or declines, through HTTPS, CLI and the browser. Owed: email notice of new requests, an Attention item, anti-automation beyond the link secret and caps, native Linux/Windows browser runs.",
         "F796, F816 and F825 settle three of F795's owed items: waiting sign-up requests are an Attention section (guest_registration_requests), each public request carries a 16-bit proof of work bound to the request, and an inviter or manager can have their Attention list mailed as counts only (the request's own words are never mailed). Still owed: a rising difficulty or CAPTCHA under load, mailing the passcode, native Linux/Windows browser runs.",
         "F838: attention digests may name the sections they mail, for example only sign-up requests waiting for a decision.",
-        "F957: the sign-up proof of work rises with a form's recent accepted requests (16 to 22 bits), checked when the request is saved; no CAPTCHA; mailing the passcode and native browser runs remain owed."
+        "F957: the sign-up proof of work rises with a form's recent accepted requests (16 to 22 bits), checked when the request is saved; no CAPTCHA; mailing the passcode and native browser runs remain owed.",
+        "F1103 (D257) lets partners and account managers rotate SFTP login keys over HTTPS, CLI and the browser. A lost reply replays the original receipt without reviving removed keys. Local OpenSSH, browser, upgrade and metadata restore passed. Native CI, PuTTY and rotation during queued outbound work remain open."
       ]
     },
     {

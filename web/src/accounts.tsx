@@ -1,3 +1,4 @@
+import { SSHKeys } from "./ssh-keys";
 import { useEffect, useRef, useState } from "react";
 import { Api } from "./api";
 import { newAccountCredential, operationKey } from "./crypto";
@@ -22,11 +23,13 @@ export function Accounts({
   session,
   refresh,
   onError,
+  onNotice,
 }: {
   api: Api;
   session: Session;
   refresh: number;
   onError: (e: unknown) => void;
+  onNotice: (message: string) => void;
 }) {
   const [failure, setFailure] = useState("");
   const [page, setPage] = useState<{ accounts: Account[]; next?: string }>({
@@ -409,6 +412,7 @@ export function Accounts({
           </p>
         )}
       </form>
+      {target?.state === "active" && <SSHKeys key={"keys:" + target.id} api={api} session={session} account={{ id: target.id, label: target.label || target.id }} onError={onError} onNotice={onNotice} />}
       {target && <NoticeAddressEditor key={target.id} api={api} accountId={target.id} own={false} label={target.label || target.id} />}
       <dialog
         ref={dialog}

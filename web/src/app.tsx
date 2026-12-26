@@ -43,6 +43,7 @@ import { dropAllowed } from "./file-manager-plan";
 import { PartnerConfiguration } from "./partner-config";
 import { AccountGroups, groupMessages } from "./account-groups";
 import { SFTPLoginNames, loginNameMessages } from "./sftp-aliases";
+import { SSHKeys, sshKeyMessages } from "./ssh-keys";
 import { BrandingSettings, PartnerBrand, brandingMessages } from "./branding";
 import { AccountTemplates, templateMessages } from "./account-templates";
 import { applyAccent, parseSignInFragment, type Branding, type SignInFragment } from "./branding-types";
@@ -122,6 +123,7 @@ const messages: Record<string, string> = {
   ...templateMessages,
   ...groupMessages,
   ...loginNameMessages,
+  ...sshKeyMessages,
   ...formMessages,
   ...signInMessages,
   // Shared refusals sit where the inline words were, so feature words for
@@ -1362,7 +1364,7 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                     : tab === "attention"
                       ? "Expiring credentials, stalled reports, undecided deliveries and held files you are allowed to see."
                       : tab === "security"
-                        ? "Turn on two-step sign-in for your account, and reset it for someone who lost their app."
+                        ? "Turn on two-step sign-in for your account, add the SSH keys with which you use SFTP, and reset two-step sign-in for someone who lost their app."
                         : tab === "shares"
                           ? "Send one exact file version to someone without an account, with a passcode, a download limit and an expiry."
                           : tab === "notifications"
@@ -1453,6 +1455,17 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                   api.clear();
                   resetWork();
                   setSession(null);
+                  setError("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            {tab === "security" && (
+              <SSHKeys
+                api={api}
+                session={session}
+                onError={reportError}
+                onNotice={(message) => {
                   setError("");
                   setNotice(message);
                 }}
@@ -1733,6 +1746,10 @@ function App({ signIn }: { signIn: SignInFragment | null }) {
                 session={session}
                 refresh={refresh}
                 onError={reportError}
+                onNotice={(message) => {
+                  setError("");
+                  setNotice(message);
+                }}
               />
             )}
             {tab === "accounts" && session && (

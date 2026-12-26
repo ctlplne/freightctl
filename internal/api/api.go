@@ -323,6 +323,9 @@ func newServer(service *custody.Service, audits *audit.Service, o Options) (*Ser
 	for _, pattern := range sftpAliasRoutes {
 		m.HandleFunc(pattern, s.sftpAliases)
 	}
+	for _, pattern := range sshKeyRoutes {
+		m.HandleFunc(pattern, s.sshKeys)
+	}
 	for _, pattern := range accountInactivityRoutes {
 		m.HandleFunc(pattern, s.accountInactivity)
 	}

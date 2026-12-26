@@ -1,0 +1,405 @@
+{
+  "components": {
+    "parameters": {
+      "key": {
+        "in": "path",
+        "name": "key",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "partner": {
+        "in": "path",
+        "name": "partner",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "request": {
+        "description": "Choose a fresh value per change. Use the same value to recover the original receipt if the reply is lost.",
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "tenant": {
+        "in": "path",
+        "name": "tenant",
+        "required": true,
+        "schema": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refusal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "description": "400 invalid_idempotency_key (supply one valid Idempotency-Key), invalid_ssh_key (supply one public key, or an empty body for removal), unsupported_ssh_key (use Ed25519, ECDSA P-256 or 3072 to 8192 bit RSA), ssh_private_key (replace the exposed private key) or invalid_ssh_key_label (use 1 to 128 printable UTF-8 bytes). 401 unauthorized. 403 permission_denied. 404 not_found. 409 idempotency_conflict (the request ID already means something else), ssh_key_taken (the key belongs to another account or was removed) or ssh_key_limit (fifty active keys)."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "SSHAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "account_id": {
+                  "type": "string"
+                },
+                "added_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "added_by": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "algorithm": {
+                  "type": "string"
+                },
+                "changed_event_id": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "key_id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "last_used_at": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "removed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "key_id",
+                "account_id",
+                "label",
+                "algorithm",
+                "fingerprint",
+                "added_by",
+                "added_at",
+                "last_used_at",
+                "removed",
+                "changed_event_id"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "login_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "most_keys": {
+            "type": "integer"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "ssh_username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "ssh_username",
+          "login_name",
+          "keys",
+          "most_keys",
+          "observed_at"
+        ],
+        "type": "object"
+      },
+      "SSHKeyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "public_key"
+        ],
+        "type": "object"
+      },
+      "SSHKeyResult": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "additionalProperties": false,
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "added_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "added_by": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "algorithm": {
+                "type": "string"
+              },
+              "changed_event_id": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              },
+              "key_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "last_used_at": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "removed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "key_id",
+              "account_id",
+              "label",
+              "algorithm",
+              "fingerprint",
+              "added_by",
+              "added_at",
+              "last_used_at",
+              "removed",
+              "changed_event_id"
+            ],
+            "type": "object"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "replayed"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "64 lowercase hexadecimal characters; send the actual credential, never its digest",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Register the public half of an SSH key for SFTP. Keep the private half on the client. An account can manage its own keys. A root account manager with admin and accounts_manage can manage keys for accounts whose permissions they hold, with operate allowed to all such managers. Each POST requires an Idempotency-Key. A retry returns the original receipt with replayed true, even after removal. Reusing the request ID for a different action, key, target or label returns 409. Removal permanently prevents new sign-ins with this key in this workspace and stops open sessions at their next request. GET lists active registrations and shows the full ssh_username and any shorter login_name for a workspace listener.",
+    "title": "freightctl SSH keys",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/tenants/{tenant}/partners/{partner}/ssh-keys": {
+      "get": {
+        "operationId": "listSSHKeys",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "description": "Whose keys; without it, the caller's own.",
+            "in": "query",
+            "name": "account_id",
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHAccess"
+                }
+              }
+            },
+            "description": "How the account signs in over SFTP, and its keys; removed ones are not listed"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "How an account signs in over SFTP"
+      },
+      "post": {
+        "operationId": "addSSHKey",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/request"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHKeyResult"
+                }
+              }
+            },
+            "description": "Original receipt on retry, or a registration that already existed. Read the list for current access."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHKeyResult"
+                }
+              }
+            },
+            "description": "The key works from now on"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add an SSH key to the caller's account, or as a manager to another"
+      }
+    },
+    "/v1/tenants/{tenant}/partners/{partner}/ssh-keys/{key}/remove": {
+      "post": {
+        "operationId": "removeSSHKey",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/tenant"
+          },
+          {
+            "$ref": "#/components/parameters/partner"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/request"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHKeyResult"
+                }
+              }
+            },
+            "description": "The key has ended (or had already)"
+          },
+          "default": {
+            "$ref": "#/components/responses/Refusal"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "End an SSH key at once and for good"
+      }
+    }
+  }
+}

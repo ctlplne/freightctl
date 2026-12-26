@@ -59,13 +59,8 @@ func TestLegacySCPOpenSSHNativeBytesAbortRevocationAndSFTPDefault(t *testing.T) 
 		}
 	}
 	service, scope, admin, https := browserAPI(t, 10*time.Minute)
-	adminReference := browserAdminReference(t, service)
 	identity, err := service.DB.Identity(t.Context(), scope)
 	if err != nil {
-		t.Fatal(err)
-	}
-	tokenPath := filepath.Join(private, "owner.token")
-	if err = os.WriteFile(tokenPath, admin.Bytes, 0600); err != nil {
 		t.Fatal(err)
 	}
 	clientKey, clientPublic := filepath.Join(private, "client.key"), filepath.Join(private, "client.key.pub")
@@ -74,7 +69,7 @@ func TestLegacySCPOpenSSHNativeBytesAbortRevocationAndSFTPDefault(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	registered, err := store.ManageSSHKey(t.Context(), adminReference, tokenPath, scope.Tenant, scope.Partner, public, "")
+	registered, err := service.DB.AddSSHKey(t.Context(), scope, "", store.SSHKeyCommand{Label: "client", Public: public})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +266,7 @@ func TestLegacySCPOpenSSHNativeBytesAbortRevocationAndSFTPDefault(t *testing.T) 
 			t.Fatal("native data stream write failed")
 		}
 		if revoke {
-			if result, err := store.ManageSSHKey(t.Context(), adminReference, tokenPath, scope.Tenant, scope.Partner, secure.SSHPublic{}, registered.ID); err != nil || !result.Revoked {
+			if result, err := service.DB.RemoveSSHKey(t.Context(), scope, "", registered.Key.ID); err != nil || !result.Key.Removed {
 				t.Fatal("ordinary SSH key revocation failed", err)
 			}
 		}
@@ -305,16 +300,13 @@ func TestLegacySCPOpenSSHNativeBytesAbortRevocationAndSFTPDefault(t *testing.T) 
 	if _, err = service.DB.ChangeAccount(t.Context(), scope, "scp-confined-policy", store.AccountCommand{Operation: "update", ID: participant.Actor, ExpectedRevision: 1, Policy: &store.AccountPolicy{Label: "Confined SCP reader", Root: "/confined", Permissions: []string{"read", "list"}}}); err != nil {
 		t.Fatal(err)
 	}
-	otherToken, otherKey := filepath.Join(private, "other.token"), filepath.Join(private, "other.key")
-	if err = os.WriteFile(otherToken, other.Bytes, 0600); err != nil {
-		t.Fatal(err)
-	}
+	otherKey := filepath.Join(private, "other.key")
 	run("ssh-keygen", []string{"-q", "-t", "ed25519", "-N", "", "-f", otherKey}, true)
 	otherPublic, err := secure.ReadSSHPublic(otherKey + ".pub")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.ManageSSHKey(t.Context(), adminReference, otherToken, scope.Tenant, scope.Partner, otherPublic, ""); err != nil {
+	if _, err = service.DB.AddSSHKey(t.Context(), store.Scope{Tenant: scope.Tenant, Partner: scope.Partner, TokenHash: secure.Digest(other.Bytes)}, "", store.SSHKeyCommand{Label: "other", Public: otherPublic}); err != nil {
 		t.Fatal(err)
 	}
 	otherIdentity, err := service.DB.Identity(t.Context(), store.Scope{Tenant: scope.Tenant, Partner: scope.Partner, TokenHash: secure.Digest(other.Bytes)})

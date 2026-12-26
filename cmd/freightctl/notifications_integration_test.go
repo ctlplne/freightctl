@@ -148,7 +148,7 @@ func TestFilePublishedNotificationsReachAnIndependentHTTPSReceiver(t *testing.T)
 	if out, err := exec.CommandContext(ctx, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path("client")).CombinedOutput(); err != nil {
 		t.Fatalf("ssh-keygen: %v %s", err, out)
 	}
-	run("ssh-key-enroll", "--tenant", a.Tenant, "--partner", a.Partner, "--admin-dsn-file", adminRef, "--token-file", path("a.token"), "--ssh-public-file", path("client.pub"))
+	run("ssh-key-enroll", "--tenant", a.Tenant, "--partner", a.Partner, "--dsn-file", runtimeRef, "--token-file", path("a.token"), "--ssh-public-file", path("client.pub"))
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	sftpListen := ln.Addr().String()
 	ln.Close()
