@@ -15,7 +15,11 @@
 # own container with the published port (docs/containers.md).
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 ARG TARGETARCH
+LABEL org.opencontainers.image.title="freightctl" org.opencontainers.image.licenses="BUSL-1.1"
 COPY --chmod=0555 freightctl-linux-${TARGETARCH} /usr/local/bin/freightctl
+# The same texts as `freightctl licenses`, where Linux keeps them. The base image
+# keeps those of its own packages there, too.
+COPY --chmod=0444 LICENSE THIRD_PARTY_NOTICES.txt /usr/share/doc/freightctl/
 # state/ holds one empty folder, .private, already made with mode 0700. Copying
 # its parent keeps that mode. Naming .private itself as the target would not:
 # image builders differ on whether --chmod reaches the target folder (BuildKit

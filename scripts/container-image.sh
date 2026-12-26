@@ -22,6 +22,6 @@ chmod 755 .cache/container-context/state
 chmod 700 .cache/container-context/state/.private
 GOOS=linux GOARCH="$arch" CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 sh scripts/go.sh build -mod=readonly -trimpath -buildvcs=false -ldflags=-buildid= \
   -o ".cache/container-context/freightctl-linux-$arch" ./cmd/freightctl
-cp deploy/container/Containerfile .cache/container-context/Containerfile
+cp deploy/container/Containerfile LICENSE THIRD_PARTY_NOTICES.txt .cache/container-context/
 docker build --quiet --platform "linux/$arch" --build-arg "TARGETARCH=$arch" -f .cache/container-context/Containerfile -t "$tag" .cache/container-context
 rm -rf .cache/container-context

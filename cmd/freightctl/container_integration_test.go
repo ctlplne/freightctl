@@ -131,6 +131,23 @@ func TestContainerEvaluationDeploymentServesThroughTheGatewayAsNonRoot(t *testin
 		strings.Join(inspect[0].Config.Entrypoint, " ") != "/usr/local/bin/freightctl" {
 		t.Fatalf("image configuration: %+v", inspect)
 	}
+	// Whoever gets the image gets its license and those of the libraries in it.
+	if text := must("docker", "run", "--rm", image, "licenses"); !strings.Contains(text, "Business Source License 1.1") || !strings.Contains(text, "github.com/jackc/pgx/v5 ") {
+		t.Fatalf("the image does not carry its licenses: %.300s", text)
+	}
+	if label := strings.TrimSpace(must("docker", "image", "inspect", "--format", `{{index .Config.Labels "org.opencontainers.image.licenses"}}`, image)); label != "BUSL-1.1" {
+		t.Fatalf("the image says that its license is %q", label)
+	}
+	must("docker", "create", "--name", name+"-texts", image)
+	texts := tar.NewReader(strings.NewReader(must("docker", "cp", name+"-texts:/usr/share/doc/freightctl", "-")))
+	must("docker", "rm", name+"-texts")
+	found := map[string]int64{}
+	for h, err := texts.Next(); err == nil; h, err = texts.Next() {
+		found[filepath.Base(h.Name)] = h.Size
+	}
+	if found["LICENSE"] < 1000 || found["THIRD_PARTY_NOTICES.txt"] < 1000 {
+		t.Fatalf("the texts in the image: %v", found)
+	}
 	if _, _, err := command(ctx, nil, nil, "docker", "run", "--rm", "--entrypoint", "/bin/sh", image, "-c", "true"); err == nil {
 		t.Fatal("the image has a shell")
 	}

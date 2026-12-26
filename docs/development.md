@@ -412,6 +412,14 @@ Chromium and stock curl independently retrieve the released bytes. Independent G
 
 This proves assisted same-host paths and completed-operation response loss. Worker/process death before completion, expired-lease recovery through the UI, governed re-scan/rebind, full onboarding/providers, actual malware detection, broader browser/platform/algorithm coverage, independent operator adoption and downstream business acceptance remain separate required work. Frontend contract tests (`npm --prefix web test`) validate proof graph/format/time handling; they perform no cryptographic interoperability test or inference.
 
+## Adding or updating a library
+
+`python3 scripts/third_party_notices.py` collects the license texts of all Go
+libraries in the program anew. Commit `THIRD_PARTY_NOTICES.txt` with the change; CI
+compares it (`--check`). The script knows the MIT, BSD, ISC and Apache 2.0 licenses,
+which all allow a library to be a part of freightctl. It stops at any other: somebody
+has to read that license first.
+
 ## Recovering a check after worker death
 
 A check worker first commits a 70-second lease: a temporary reservation for one attempt. Killing a worker does not erase that reservation. The server admits a replacement only after the original lease expires, while keeping the same immutable bytes, storage/root/authority binding and intake policy. The three-attempt budget stays unchanged. The old worker's reservation cannot save a later result after replacement.

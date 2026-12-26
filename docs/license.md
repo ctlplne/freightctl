@@ -43,8 +43,18 @@ accurate word for the time before.
 ## Other people's code
 
 The directories in `third_party/` keep the licenses that lie beside the code
-there. Libraries that are built into the program keep theirs; those in the
-browser code are listed in
-[THIRD_PARTY_NOTICES.txt](../web/THIRD_PARTY_NOTICES.txt).
+there. Libraries that are built into the program keep theirs. All texts are listed
+in [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt) and, for the browser pages,
+in [web/THIRD_PARTY_NOTICES.txt](../web/THIRD_PARTY_NOTICES.txt).
+
+Every copy of the program carries them, together with its own license:
+
+```sh
+freightctl licenses
+```
+
+The container image also has them as files in `/usr/share/doc/freightctl`. A check
+in CI fails when a library is added or updated and its text is missing, or when a
+library comes with a license that nobody has looked at yet.
 
 For another arrangement, contact certctl LLC, which holds the rights.

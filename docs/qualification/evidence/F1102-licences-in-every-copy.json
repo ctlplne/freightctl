@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "F1102",
+  "observed_at": "2026-12-26",
+  "base_candidate": "11249011",
+  "qualification_claim": false,
+  "scope": "Every copy of the program carries its own license and those of the libraries in it (docs/license.md#other-peoples-code).",
+  "contract": [
+    "freightctl licenses prints the license of freightctl, the texts of the Go standard library and of all 28 Go modules in the program, word for word, and those of the browser code. It needs no file, database or network.",
+    "scripts/third_party_notices.py asks Go which modules the program contains on Linux, Windows and macOS and collects their license files into THIRD_PARTY_NOTICES.txt. With --check it fails in CI when a library was added or updated and the file was not.",
+    "It knows the MIT, BSD, ISC and Apache 2.0 licenses. A module without a license, or with another one, stops it until a person has read that license.",
+    "The container image says BUSL-1.1 in its label and holds LICENSE and THIRD_PARTY_NOTICES.txt in /usr/share/doc/freightctl."
+  ],
+  "first_failures": [
+    "Before: only the browser code's notices were collected. The program and the image contained 28 other libraries without their texts, and no license of their own, which their licenses and the Business Source License ask for (R015)."
+  ],
+  "focused_green": {
+    "environment": "Development Mac (Darwin arm64); Go 1.27.5. No inference.",
+    "tests": "TestTheProgramCarriesItsLicenses builds the program, runs it in an empty folder without an environment, and compares the modules that Go wrote into it with the texts that it prints (F1102-licenses.log).",
+    "breaks": "A module taken out of the file, and a license of an unknown kind: both stop the check (F1102-breaks.log).",
+    "logs": {
+      "licenses": {
+        "sha256": "c37f41b3ac9b402f1b05799b448c64e7c066d14fafb084931920510ba96d51a0",
+        "bytes": 158
+      },
+      "breaks": {
+        "sha256": "e2a1f305a020dda09231e2acec09357681695b48252ee96fa3f182ed5afc1bff",
+        "bytes": 433
+      }
+    }
+  },
+  "native": "Not run on GitHub yet; the image has not been built with the texts in it.",
+  "limits": "The owner has not yet approved the wording of the grant for publication. There are no release archives or packages yet that would have to carry the texts, too (R013)."
+}

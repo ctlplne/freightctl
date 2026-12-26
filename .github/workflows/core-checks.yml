@@ -72,6 +72,7 @@ jobs:
           python3 scripts/test-ci-peer-image-summary.py
           python3 scripts/test-scan-peer-image.py
           python3 scripts/check-records.py
+          python3 scripts/third_party_notices.py --check
       - name: Exact frontend dependencies, contracts and browser build
         run: |
           npm --prefix web --cache "$GITHUB_WORKSPACE/.cache/freightctl-npm" ci --ignore-scripts --no-fund

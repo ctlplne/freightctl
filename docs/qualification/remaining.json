@@ -2811,10 +2811,12 @@
         2
       ],
       "state": "implementing",
-      "evidence": [],
+      "evidence": [
+        "docs/qualification/evidence/F1102-licences-in-every-copy.json"
+      ],
       "remaining_details": [
         "S010 (2026-12-25): LICENSE, docs/license.md and a test that keeps the official texts exist. Open: the owner's approval of the grant's exact wording before it is first distributed, which includes a push to the public repository.",
-        "Release binaries, images and bundles must carry LICENSE and the notices of the dependencies built into them (with R013). Today only the browser code's notices are collected (web/THIRD_PARTY_NOTICES.txt)."
+        "F1102: the program (freightctl licenses) and the container image carry LICENSE and the notices of the libraries in them, and CI compares the notices with the modules. Open: release archives, packages and the air-gapped bundle, which do not exist yet (R013)."
       ]
     },
     {
